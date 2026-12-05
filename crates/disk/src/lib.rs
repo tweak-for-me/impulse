@@ -109,6 +109,14 @@ impl Drop for Staged {
     }
 }
 
+/// Whether two paths name one folder: through links, else by their text in any case.
+pub fn same_dir(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a.as_os_str().eq_ignore_ascii_case(b.as_os_str()),
+    }
+}
+
 /// Bytes under `path`, a file or a folder (blocking); what cannot be read counts as nothing.
 pub fn size(path: &Path) -> u64 {
     let Ok(meta) = fs::symlink_metadata(path) else { return 0 };
@@ -148,6 +156,17 @@ mod tests {
         let names: Vec<_> = fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name()).collect();
         assert_eq!((names, fs::read(dir.join("kept")).unwrap()), (vec!["kept".into()], b"kept".to_vec()));
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn same_dir_treats_different_windows_casing_as_equal() {
+        let dir = std::env::temp_dir().join(format!("impulse-disk-case-{}", process::id()));
+        let sub = dir.join("WandApp");
+        fs::create_dir_all(&sub).unwrap();
+        let upper = PathBuf::from(sub.to_string_lossy().to_uppercase());
+        let lower = PathBuf::from(sub.to_string_lossy().to_lowercase());
+        assert!(same_dir(&upper, &lower));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[cfg(windows)]

@@ -2,7 +2,7 @@
 //! token it was given, then answers one JSON line per request (`rpc.lua`).
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::{
     env, fs,
@@ -24,13 +24,15 @@ use futures::{
     lock::Mutex,
 };
 use hidden::Hidden;
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
 
 use crate::table;
 
 const RPC: &str = include_str!("rpc.lua");
-const EXE: &str = "cheatengine-x86_64.exe";
+/// What `rpc.lua` answers: records kept from another are read again.
+pub const ANSWERS: u32 = 1;
+pub const EXE: &str = "cheatengine-x86_64.exe";
 /// CE's start up to its call; a cold one from a slow disk takes seconds.
 const DIAL: Duration = Duration::from_secs(30);
 /// A hello's line, once a peer called: anyone on this PC may call.
@@ -49,7 +51,7 @@ pub struct Engine {
 }
 
 /// A record of a loaded table, as CE reads it.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Record {
     pub id: i64,
     pub name: String,
@@ -70,13 +72,13 @@ pub struct Record {
 }
 
 /// A drop-down list's entry.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Choice {
     pub value: String,
     pub name: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Hotkey {
     pub id: i64,
     /// `mrhToggleActivation`, `mrhSetValue`, `mrhIncreaseValue`, ...
@@ -107,7 +109,7 @@ impl Engine {
     pub async fn start(folder: &Path) -> Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.context("listen for Cheat Engine")?;
         let port = listener.local_addr()?.port().to_string();
-        let token = token();
+        let token = crate::random();
         let (folder, given) = (folder.to_owned(), token.clone());
         let ce = blocking::unblock(move || launch(&folder, &port, &given)).await?;
         let link = within(DIAL, called(&listener, &token)).await.context("Cheat Engine did not answer")?;
@@ -143,7 +145,7 @@ fn stage(table: &str) -> Result<Temporary> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let name = format!("impulse-table-{}-{}.CT", process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
     let path = env::temp_dir().join(name);
-    disk::replace(&path, table::strip_lua(table)?.as_bytes())?;
+    disk::replace(&path, table::for_ce(table)?.as_bytes())?;
     Ok(Temporary(path))
 }
 
@@ -190,10 +192,4 @@ async fn within<T>(limit: Duration, work: impl Future<Output = Result<T>>) -> Re
         Either::Left((done, _)) => done,
         Either::Right(_) => bail!("no answer within {} s", limit.as_secs()),
     }
-}
-
-fn token() -> String {
-    let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).expect("the system's random source");
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

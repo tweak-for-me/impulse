@@ -103,9 +103,9 @@ impl Setup {
         self.parts.as_deref().unwrap_or_default()
     }
 
-    /// Some part is not on this PC.
+    /// Some part that is not optional is not on this PC.
     pub fn missing(&self) -> bool {
-        self.parts().iter().any(|part| part.found.is_none())
+        self.parts().iter().any(|part| part.found.is_none() && !part.optional)
     }
 
     pub fn newer(&self) -> bool {

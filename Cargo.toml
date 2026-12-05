@@ -28,6 +28,7 @@ remote = { path = "crates/remote" }
 sdk = { path = "crates/sdk" }
 shell = { path = "crates/shell" }
 sound = { path = "crates/sound" }
+tables = { path = "crates/tables" }
 topmost = { path = "crates/topmost" }
 tray = { path = "crates/tray" }
 # The UI kit: tweak-ui's repository, checked out beside this one.

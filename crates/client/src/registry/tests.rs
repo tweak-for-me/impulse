@@ -84,12 +84,40 @@ impl Caches for Fake {
     }
 }
 
+/// One trainer named after the source, which a stream keeps listing.
+impl Imports for Fake {
+    fn kind(&self) -> ImportKind {
+        ImportKind { name: Text::Plain(String::new()), extensions: vec![self.id.as_str().to_owned()] }
+    }
+
+    fn imported(&self) -> BoxStream<'static, Vec<Imported>> {
+        stream::once(future::ready(vec![self.trainer(self.id.as_str())])).chain(stream::pending()).boxed()
+    }
+
+    fn import(&self, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>> {
+        future::ready(Ok(self.trainer(&path.to_string_lossy()))).boxed()
+    }
+
+    fn remove(&self, offer: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
+        self.log.lock().unwrap().push(format!("remove {offer}"));
+        future::ready(Ok(())).boxed()
+    }
+}
+
+impl Fake {
+    fn trainer(&self, name: &str) -> Imported {
+        let offer = Offer { id: Ref::new(&self.id, "t"), cheats: 0, builds: Vec::new(), revision: None };
+        Imported { offer, name: name.to_owned() }
+    }
+}
+
 fn every(fake: &Arc<Fake>) -> Capabilities {
     Capabilities {
         maps: Some(fake.clone()),
         downloads: Some(fake.clone()),
         folders: Some(fake.clone()),
         caches: Some(fake.clone()),
+        imports: Some(fake.clone()),
         ..Capabilities::default()
     }
 }
@@ -150,6 +178,27 @@ fn a_game_whose_source_has_no_overlay_is_unsupported() {
         let refused = registry.enter(&Ref::parse(game).unwrap(), &process).err().map(|failure| failure.kind);
         assert_eq!(refused, Some(FailureKind::Unsupported), "{game}");
     }
+}
+
+#[test]
+fn imports_list_every_source_and_go_to_the_one_named() {
+    let (registry, a, _) = registry();
+    let first: Vec<Imported> = block_on(registry.imported().next()).unwrap();
+    let mut names: Vec<&str> = first.iter().map(|imported| imported.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["a", "b"], "once every source answered");
+    assert_eq!(block_on(Registry::default().imported().collect::<Vec<_>>()).len(), 1, "none imports: one empty list");
+    let kinds: Vec<Vec<String>> = registry.import_kinds().into_iter().map(|(_, kind)| kind.extensions).collect();
+    assert_eq!(kinds, [["a"], ["b"]]);
+
+    let imported = block_on(registry.import(&SourceId::new("b").unwrap(), PathBuf::from("file"))).ok().unwrap();
+    assert_eq!((imported.offer.id.to_string(), imported.name), ("b:t".into(), "file".into()));
+    assert_eq!(
+        block_on(registry.import(&SourceId::new("c").unwrap(), PathBuf::new())).err().map(|e| e.kind),
+        Some(FailureKind::Unsupported)
+    );
+    block_on(registry.remove_import(&Ref::parse("a:t").unwrap())).unwrap();
+    assert_eq!(a.logged(), ["remove a:t"]);
 }
 
 #[test]

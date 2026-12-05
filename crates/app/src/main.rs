@@ -13,6 +13,7 @@ use client::{
 use gpui_kit::{AppContext as _, TitlebarOptions, WindowOptions, px, size};
 use model::{Ref, SourceId};
 use shell::{CloudSync, Elevation, Pending, Provided, Root};
+use tables::Tables;
 use wand::Wand;
 
 use self::{host::Hosted, plugins::Host};
@@ -70,6 +71,14 @@ fn main() {
     });
     let drive = Arc::new(::drive::Drive::open(paths.drive()));
     let cloud = CloudSync { store: drive.clone(), account: drive };
+    let tables = Arc::new(Tables::new(&paths.tables()));
+    registry.add(Capabilities {
+        trainers: Some(tables.clone()),
+        imports: Some(tables.clone()),
+        setup: Some(tables.clone()),
+        folders: Some(tables),
+        ..Capabilities::default()
+    });
     let store = ::plugins::Store::new(paths.plugins(), paths.plugin_lock(), paths.plugin_cache());
     let plugins = Arc::new(client::plugins::Plugins::new(Arc::new(Host(store)), registry.clone()));
     plugins.start();

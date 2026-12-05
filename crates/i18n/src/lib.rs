@@ -13,7 +13,7 @@ use fluent_bundle::{FluentArgs, FluentBundle, FluentResource, FluentValue};
 use rust_embed::RustEmbed;
 use unic_langid::LanguageIdentifier;
 
-pub use check::{Count, Coverage, OUTDATED, PANEL, WAND, coverage, panel_projection};
+pub use check::{Count, Coverage, OUTDATED, PANEL, TABLES, WAND, coverage, panel_projection};
 pub use languages::{LANGUAGES, Language};
 pub use sync::{changed, lock, sync};
 

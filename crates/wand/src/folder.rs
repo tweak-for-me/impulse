@@ -2,7 +2,6 @@
 //! else our own copy of its files (`files`), which is never a choice.
 
 use std::{
-    fs,
     path::{Path, PathBuf},
     sync::{
         Mutex, MutexGuard, PoisonError,
@@ -82,7 +81,7 @@ impl Setting {
         let installs = install::installs();
         let found = install::resolve(&path);
         if let Some(found) = &found {
-            let is_newest = installs.first().is_some_and(|first| same_dir(found.root(), first.root()));
+            let is_newest = installs.first().is_some_and(|first| disk::same_dir(found.root(), first.root()));
             let wanted = (!is_newest && !files::is_ours(&self.data_dir, found)).then(|| path.clone());
             let mut chosen = self.chosen();
             if call == self.calls.load(Ordering::SeqCst) && (chosen.dir != wanted || !chosen.written) {
@@ -107,13 +106,6 @@ struct Choice {
     written: bool,
 }
 
-fn same_dir(a: &Path, b: &Path) -> bool {
-    match (fs::canonicalize(a), fs::canonicalize(b)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => a.as_os_str().eq_ignore_ascii_case(b.as_os_str()),
-    }
-}
-
 fn describe(path: Option<PathBuf>, found: Option<Install>, installs: Vec<Install>) -> Folder {
     Folder {
         id: Ref::new(&crate::source(), ID),
@@ -131,7 +123,7 @@ fn describe(path: Option<PathBuf>, found: Option<Install>, installs: Vec<Install
 
 #[cfg(test)]
 mod tests {
-    use std::env;
+    use std::{env, fs};
 
     use super::*;
 
@@ -176,18 +168,6 @@ mod tests {
         assert_eq!(folder.selected.as_deref(), Some(ours.root()));
         assert!(setting.chosen().dir.is_none() && Setting::load(&dir).chosen().dir.is_none(), "never saved");
         assert!(describe(Some(ours.root().to_owned()), Some(ours.clone()), Vec::new()).choices.is_empty());
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn same_dir_treats_different_windows_casing_as_equal() {
-        let dir = env::temp_dir().join(format!("impulse-wand-folder-case-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let sub = dir.join("WandApp");
-        fs::create_dir_all(&sub).unwrap();
-        let upper = PathBuf::from(sub.to_string_lossy().to_uppercase());
-        let lower = PathBuf::from(sub.to_string_lossy().to_lowercase());
-        assert!(same_dir(&upper, &lower));
         fs::remove_dir_all(&dir).unwrap();
     }
 }

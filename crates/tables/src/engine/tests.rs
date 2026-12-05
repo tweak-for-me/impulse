@@ -4,8 +4,8 @@ use super::*;
 
 /// Ours, written for the test: a group that switches its children, a hook with hotkeys, a value with a list, a script
 /// with Lua, and the table's own script, which would add a record if CE ran it.
-const TABLE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
-<CheatTable CheatEngineTableVersion="46">
+pub(crate) const TABLE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<CheatTable CheatEngineTableVersion="999">
   <CheatEntries>
     <CheatEntry>
       <ID>1</ID>

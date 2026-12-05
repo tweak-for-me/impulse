@@ -25,6 +25,7 @@ model.workspace = true
 plugins.workspace = true
 remote = { workspace = true, optional = true }
 shell.workspace = true
+tables.workspace = true
 tray.workspace = true
 updater.workspace = true
 wand.workspace = true

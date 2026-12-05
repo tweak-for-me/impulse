@@ -59,4 +59,4 @@ Small Windows and I/O crates with no dependency on our other crates but `model` 
 - `sections(CHANGELOG.md)`: `## [x.y.z] - YYYY-MM-DD`; a `-pre` shares its release's section.
 
 ## pe
-- `header`, `export`, `export_slot`, `code`. `header` reads headers only: executables can be gigabytes.
+- `header`, `export`, `export_slot`, `code`, `version`. `header` and `version` read headers and the one section only: executables can be gigabytes.

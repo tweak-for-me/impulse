@@ -74,6 +74,8 @@ fn parts(install: Option<&install::Install>, newer: Option<String>) -> Vec<Part>
             found: browser::found().map(model::Text::Plain),
             newer: None,
             elsewhere: None,
+            get: true,
+            optional: false,
         },
         Part {
             id: id(FILES),
@@ -83,6 +85,8 @@ fn parts(install: Option<&install::Install>, newer: Option<String>) -> Vec<Part>
             newer: newer.map(model::Text::Plain),
             // Wand itself brings them, and its sign-in; it does not run under Wine.
             elsewhere: (!agent::wine()).then(|| Elsewhere { text: text(PART_FILES_SITE), url: SITE.to_owned() }),
+            get: true,
+            optional: false,
         },
     ]
 }

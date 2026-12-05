@@ -4178,6 +4178,7 @@ dependencies = [
  "plugins",
  "remote",
  "shell",
+ "tables",
  "tray",
  "updater",
  "wand",
@@ -7897,10 +7898,13 @@ dependencies = [
  "getrandom 0.4.3",
  "hidden",
  "icu_normalizer",
+ "log",
  "model",
+ "pe",
  "roxmltree 0.21.2",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

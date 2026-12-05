@@ -15,9 +15,9 @@ use futures::{
     stream::{self, BoxStream},
 };
 use model::{
-    AccountMap, AccountMaps, Accounts, Caches, Canvas, Downloads, Failure, FailureKind, Files, Folder, Folders, Form, Game, Games, Locale,
-    Map, MapOffer, Maps, Offer, Overlays, Part, Process, Ref, Setup, SignIn, Snapshot, Source, SourceId, Step, Store, Text, Title, Titles,
-    Trainer, TrainerVersion, Trainers,
+    AccountMap, AccountMaps, Accounts, Caches, Canvas, Downloads, Failure, FailureKind, Files, Folder, Folders, Form, Game, Games,
+    ImportKind, Imported, Imports, Locale, Map, MapOffer, Maps, Offer, Overlays, Part, Process, Ref, Setup, SignIn, Snapshot, Source,
+    SourceId, Step, Store, Text, Title, Titles, Trainer, TrainerVersion, Trainers,
 };
 
 /// One source's capabilities, added and removed together; each is that source's own.
@@ -34,12 +34,13 @@ pub struct Capabilities {
     pub caches: Option<Arc<dyn Caches>>,
     pub overlays: Option<Arc<dyn Overlays>>,
     pub setup: Option<Arc<dyn Setup>>,
+    pub imports: Option<Arc<dyn Imports>>,
 }
 
 impl Capabilities {
     fn sources(&self) -> impl Iterator<Item = &dyn Source> {
-        let Self { accounts, games, trainers, maps, account_maps, titles, downloads, folders, caches, overlays, setup } = self;
-        let all: [Option<&dyn Source>; 11] = [
+        let Self { accounts, games, trainers, maps, account_maps, titles, downloads, folders, caches, overlays, setup, imports } = self;
+        let all: [Option<&dyn Source>; 12] = [
             accounts.as_deref().map(|source| source as _),
             games.as_deref().map(|source| source as _),
             trainers.as_deref().map(|source| source as _),
@@ -51,6 +52,7 @@ impl Capabilities {
             caches.as_deref().map(|source| source as _),
             overlays.as_deref().map(|source| source as _),
             setup.as_deref().map(|source| source as _),
+            imports.as_deref().map(|source| source as _),
         ];
         all.into_iter().flatten()
     }
@@ -322,6 +324,42 @@ impl Registry {
     pub fn get(&self, part: &Ref) -> BoxStream<'static, Step> {
         self.route(part.source(), |c| c.setup.as_ref())
             .map_or_else(|| stream::iter([Step::Done(Err(unserved(part)))]).boxed(), |(source, ended)| cut(source.get(part), ended))
+    }
+
+    /// What each source that imports takes, for a file picker.
+    pub fn import_kinds(&self) -> Vec<(SourceId, ImportKind)> {
+        self.every(|c| c.imports.as_ref()).iter().map(|source| (source.id(), source.kind())).collect()
+    }
+
+    /// Every importing source's trainers once each answered (a partial list would show some gone), then again after
+    /// any change. A source added later is not in it: ask again on its `Change`.
+    pub fn imported(&self) -> BoxStream<'static, Vec<Imported>> {
+        let sources: Vec<(Arc<dyn Imports>, Ended)> = {
+            let entries = self.entries();
+            entries.iter().filter_map(|entry| Some((entry.capabilities.imports.clone()?, entry.ended.clone()))).collect()
+        };
+        if sources.is_empty() {
+            return stream::iter([Vec::new()]).boxed();
+        }
+        let lists: Vec<Option<Vec<Imported>>> = vec![None; sources.len()];
+        let each = sources.into_iter().enumerate().map(|(at, (source, ended))| cut(source.imported(), ended).map(move |list| (at, list)));
+        stream::select_all(each)
+            .scan(lists, |lists, (at, list): (usize, Vec<Imported>)| {
+                lists[at] = Some(list);
+                future::ready(Some(lists.iter().map(Option::as_deref).collect::<Option<Vec<_>>>().map(|all| all.concat())))
+            })
+            .filter_map(future::ready)
+            .boxed()
+    }
+
+    pub fn import(&self, source: &SourceId, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>> {
+        let routed = self.route(source, |c| c.imports.as_ref());
+        routed.map_or_else(|| future::ready(Err(unserved(source.as_str()))).boxed(), |(source, _)| source.import(path))
+    }
+
+    pub fn remove_import(&self, offer: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
+        let routed = self.route(offer.source(), |c| c.imports.as_ref());
+        routed.map_or_else(|| future::ready(Err(unserved(offer))).boxed(), |(source, _)| source.remove(offer))
     }
 
     fn entries(&self) -> std::sync::RwLockReadGuard<'_, Vec<Entry>> {

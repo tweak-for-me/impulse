@@ -1,15 +1,16 @@
-//! The one dictionary, `locales/`: the code's ids match English's (the shell's unprefixed, wand's `wand-*`, the
-//! panel's `panel-*`), every translation passes `i18n`'s validator and follows English (`i18n::sync`), and
-//! `languages.json` names the files shipped.
+//! The one dictionary, `locales/`: the code's ids match English's (the shell's unprefixed, a built-in source's under
+//! its prefix, the panel's `panel-*`), every translation passes `i18n`'s validator and follows English
+//! (`i18n::sync`), and `languages.json` names the files shipped.
 
 use std::{collections::BTreeSet, env, fs};
 
-use i18n::{LANGUAGES, PANEL, WAND, coverage, panel_projection};
+use i18n::{LANGUAGES, PANEL, TABLES, WAND, coverage, panel_projection};
 
 use crate::{files, root, verdict};
 
-/// Where each domain's ids are named, and the prefix its ids carry (`None`: neither of the others).
-const DOMAINS: [(&str, Option<&str>); 3] = [("crates/shell/src/", None), ("crates/wand/src/", Some(WAND)), ("web/panel/src/", Some(PANEL))];
+/// Where each domain's ids are named, and the prefix its ids carry (`None`: none of the others).
+const DOMAINS: [(&str, Option<&str>); 4] =
+    [("crates/shell/src/", None), ("crates/wand/src/", Some(WAND)), ("crates/tables/src/", Some(TABLES)), ("web/panel/src/", Some(PANEL))];
 
 fn read(path: &str) -> String {
     fs::read_to_string(root().join(path)).unwrap().replace("\r\n", "\n")
@@ -52,7 +53,7 @@ fn used(path: &str) -> Vec<String> {
 }
 
 fn prefixed(id: &str) -> Option<&'static str> {
-    [WAND, PANEL].into_iter().find(|prefix| id.starts_with(prefix))
+    DOMAINS.into_iter().filter_map(|(_, prefix)| prefix).find(|prefix| id.starts_with(prefix))
 }
 
 #[test]

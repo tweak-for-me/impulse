@@ -11,6 +11,7 @@ workspace = true
 disk.workspace = true
 hidden.workspace = true
 model.workspace = true
+pe.workspace = true
 
 anyhow.workspace = true
 async-io.workspace = true
@@ -19,6 +20,8 @@ blocking.workspace = true
 futures.workspace = true
 getrandom.workspace = true
 icu_normalizer.workspace = true
+log.workspace = true
 roxmltree.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+sha2.workspace = true

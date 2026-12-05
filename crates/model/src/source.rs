@@ -71,6 +71,30 @@ pub trait Trainers: Source {
     }
 }
 
+/// Trainers the user brings as files; `Trainers` gives their sheets.
+pub trait Imports: Source {
+    /// What a file picker offers for it.
+    fn kind(&self) -> ImportKind;
+    /// The trainers imported, then again after every change to them.
+    fn imported(&self) -> BoxStream<'static, Vec<Imported>>;
+    /// Read through the source before it is kept: a file it cannot run is refused.
+    fn import(&self, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>>;
+    fn remove(&self, offer: &Ref) -> BoxFuture<'static, Result<(), Failure>>;
+}
+
+pub struct ImportKind {
+    pub name: Text,
+    /// Without the dot.
+    pub extensions: Vec<String>,
+}
+
+#[derive(Clone)]
+pub struct Imported {
+    pub offer: Offer,
+    /// The file's name as imported, without its extension.
+    pub name: String,
+}
+
 pub trait Maps: Source {
     fn map(&self, offer: &MapOffer, locale: &Locale) -> BoxStream<'static, Snapshot<Map>>;
 
@@ -140,6 +164,10 @@ pub struct Part {
     pub newer: Option<Text>,
     /// The maker's own way to it, offered beside `get` while it is missing.
     pub elsewhere: Option<Elsewhere>,
+    /// Whether `get` installs it; else only `elsewhere` does.
+    pub get: bool,
+    /// Only some of the source's work needs it: missing, it is listed, never asked for.
+    pub optional: bool,
 }
 
 /// A page where the user gets a part by hand.

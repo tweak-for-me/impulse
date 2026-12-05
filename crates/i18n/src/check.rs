@@ -10,8 +10,9 @@ use fluent_syntax::{
 
 /// A message id's prefix: the panel's messages, kept apart from the desktop's.
 pub const PANEL: &str = "panel-";
-/// The built-in source's messages in the app's catalogs.
+/// The built-in sources' messages in the app's catalogs.
 pub const WAND: &str = "wand-";
+pub const TABLES: &str = "tables-";
 /// A comment's line over a translation made from an English text that changed since (`sync` writes it).
 pub const OUTDATED: &str = "outdated, English now:";
 

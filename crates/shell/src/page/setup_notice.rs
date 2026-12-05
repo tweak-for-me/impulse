@@ -135,8 +135,8 @@ impl SetupNotice {
             None => text(Text::Meta, t(cx, key::SETUP_MISSING), cx).text_color(tk.color.warning.ink),
         };
         let label = match (&part.found, &part.newer) {
-            (None, _) => Some(t(cx, key::SETUP_DOWNLOAD)),
-            (Some(_), Some(newer)) => {
+            (None, _) if part.get => Some(t(cx, key::SETUP_DOWNLOAD)),
+            (Some(_), Some(newer)) if part.get => {
                 let version = words::text(cx, newer);
                 Some(tf(cx, key::SETUP_UPDATE, &[("version", Arg::Str(&version))]))
             }
