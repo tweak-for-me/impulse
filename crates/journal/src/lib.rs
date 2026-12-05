@@ -24,7 +24,7 @@ pub const CAPACITY: usize = 5000;
 const FILE_LIMIT: u64 = 2 << 20;
 const APP: &str = "impulse";
 /// The workspace's crates: their records are kept from Debug up, the others' from Warn.
-const OURS: [&str; 25] = [
+const OURS: [&str; 26] = [
     APP,
     "agent",
     "capture",
@@ -34,6 +34,7 @@ const OURS: [&str; 25] = [
     "drive",
     "fetch",
     "firewall",
+    "hidden",
     "i18n",
     "journal",
     "keyhook",
@@ -45,6 +46,7 @@ const OURS: [&str; 25] = [
     "sdk",
     "shell",
     "sound",
+    "tables",
     "topmost",
     "tray",
     "updater",

@@ -16,6 +16,7 @@ disk = { path = "crates/disk" }
 drive = { path = "crates/drive" }
 fetch = { path = "crates/fetch" }
 firewall = { path = "crates/firewall" }
+hidden = { path = "crates/hidden" }
 i18n = { path = "crates/i18n" }
 journal = { path = "crates/journal" }
 keyhook = { path = "crates/keyhook" }

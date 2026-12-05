@@ -1,6 +1,6 @@
 ---
 paths:
-  - "crates/{keyhook,topmost,tray,video,sound,capture,firewall,journal,disk,drive,fetch,pe,updater}/**"
+  - "crates/{keyhook,topmost,tray,video,sound,capture,firewall,hidden,journal,disk,drive,fetch,pe,updater}/**"
 ---
 
 # Platform leaves
@@ -28,6 +28,9 @@ Small Windows and I/O crates with no dependency on our other crates but `model` 
 ## firewall
 - `reach(program, port)` reads the policy without admin; a Block rule wins over an Allow; a rule scoped to a service, package, user, address or interface counts for nothing (a VPN's allow-all must not read as open).
 - `allow(program)`: an elevated hidden PowerShell through UAC adds the rule for Private and Domain only, never Public. The path goes in as base64, never into the script's text.
+
+## hidden
+- `Hidden::start(exe, env)` (blocking): the program on the desktop `impulse-<our pid>`, from its folder, our environment with `env` over it, in a kill-on-close job: dropping the value or this process's end ends it and what it started. Started suspended until it is in the job.
 
 ## journal
 - `init` first in `main`. `OURS` lists the workspace crates (a test fails when one is missing). Messages are one line, the profile path scrubbed.

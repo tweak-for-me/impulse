@@ -1,0 +1,22 @@
+[package]
+name = "tables"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+disk.workspace = true
+hidden.workspace = true
+
+anyhow.workspace = true
+async-io.workspace = true
+async-net.workspace = true
+blocking.workspace = true
+futures.workspace = true
+getrandom.workspace = true
+roxmltree.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
