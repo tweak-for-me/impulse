@@ -219,6 +219,7 @@ fn cheat(cheat: Cheat, strings: &HashMap<String, String>) -> model::Cheat {
         hotkeys: cheat.hotkeys.iter().map(|vks| Chord::from_vks(vks)).collect(),
         instructions: cheat.instructions.map(translate),
         description: cheat.description.map(translate),
+        parent: None,
     }
 }
 

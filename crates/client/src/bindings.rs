@@ -242,6 +242,7 @@ mod tests {
             hotkeys: vec![Chord::from_vks(&[112])],
             instructions: None,
             description: None,
+            parent: None,
         }
     }
 

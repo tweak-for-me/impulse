@@ -23,6 +23,7 @@ pub(crate) fn cheat(id: &str, kind: Kind, args: Args) -> Cheat {
         hotkeys: Vec::new(),
         instructions: None,
         description: None,
+        parent: None,
     }
 }
 

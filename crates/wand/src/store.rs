@@ -176,6 +176,7 @@ mod tests {
             hotkeys: vec![Chord::from_vks(&[112])],
             instructions: None,
             description: None,
+            parent: None,
         }];
         customize(&mut cheats, &custom["g"]);
         assert_eq!(cheats[0].hotkeys, [None, Chord::from_vks(&[17, 113])]);

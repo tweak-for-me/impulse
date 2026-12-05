@@ -60,6 +60,7 @@ gpui-pre-windows = { version = "=0.3.14", default-features = false }
 h2 = "0.4"
 httparse = "1"
 http = "1"
+icu_normalizer = "2"
 image = { version = "0.25", default-features = false }
 log = "0.4"
 markdown = "1.0.0"

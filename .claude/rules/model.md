@@ -25,7 +25,7 @@ What the UI, a run and the sources share, in no source's terms: data and traits,
 - `Runner::prepare` runs before the game is looked for and refuses what cannot run. A `Plan::rival` is waited for after it, never ended by the run.
 - `Plan::runner` runs exactly the cheat list of the `Trainer` that holds it: build both from one value.
 - A source answers in the closest locale it has; its copy in another locale is stale. Ids stay across locales.
-- `Cheat::id` is unique in its trainer. `key` may be shared, or `None`: it then sets nothing.
+- `Cheat::id` is unique in its trainer. `key` may be shared, or `None`: it then sets nothing. `parent` is another cheat's `id`: this one works only while that one is on.
 - `Kind::slots`: toggle and button 1, number, slider and selection 2 (decrease, increase), `Unknown` 0. `Cheat::hotkeys` may be shorter than the slots: a missing slot is unbound.
 - `Args::clamp` never panics: trainers send `min > max`. Do not replace it with `f64::clamp`.
 - Dropping a `Session` ends the run. `position` and `teleport` use the game's own coordinates, valid only when the trainer says so; an axis not told is NaN.
