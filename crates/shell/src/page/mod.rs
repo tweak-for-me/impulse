@@ -230,7 +230,7 @@ impl Page {
             })
             .detach();
             cx.subscribe(&runs, |sidebar: &mut Sidebar, _, event: &RunEvent, cx| {
-                if !matches!(event, RunEvent::Pressed(_)) {
+                if event.changes_state() {
                     sidebar.remark(cx);
                 }
             })

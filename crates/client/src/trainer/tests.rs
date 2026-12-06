@@ -127,9 +127,13 @@ fn game(id: &str) -> GameId {
 }
 
 fn sheet_of(build: u32, profile: &TrainerProfile) -> Sheet {
+    let cheats = vec![Cheat { category: "player".into(), ..cheat("god", Kind::Toggle, Args::default()) }];
+    sheet_with(cheats, build, profile)
+}
+
+fn sheet_with(cheats: Vec<Cheat>, build: u32, profile: &TrainerProfile) -> Sheet {
     let target = Target { image: None, minimum_age: Duration::ZERO, pick: Pick::Biggest, arguments: None };
     let plan = Plan { target, launch: Launch::User, launch_arguments: None, launch_within: None, rival: None, runner: Arc::new(Idle) };
-    let cheats = vec![Cheat { category: "player".into(), ..cheat("god", Kind::Toggle, Args::default()) }];
     let trainer = Trainer { cheats, pinned: Vec::new(), location: false, teleport: false, notes: None, version: None, plan };
     Sheet::new(trainer, self::trainer(), stamp(build), profile)
 }
@@ -242,6 +246,40 @@ fn sections_put_the_pins_first_then_categories_in_order() {
     sheet.cheats = vec![of("a", "world"), of("b", "player"), of("c", "world")];
     sheet.pinned = [1].into();
     assert_eq!(sheet.sections(), [(PINNED, vec![1]), ("world", vec![0, 2])]);
+}
+
+#[test]
+fn a_child_waits_for_its_parent_and_goes_to_rest_before_it() {
+    let child = |id, kind| Cheat { parent: Some("hook".into()), ..cheat(id, kind, Args::default()) };
+    let cheats = vec![cheat("hook", Kind::Toggle, Args::default()), child("gold", Kind::Number), child("orphan", Kind::Toggle)];
+    let mut sheet = sheet_with(cheats, 1, &TrainerProfile::default());
+    sheet.cheats[2].parent = Some("gone".into());
+    assert!(sheet.set(1, 5.).is_none() && sheet.values[1] == 0.);
+    let on: Values = [("hook", 1.), ("gold", 5.), ("orphan", 1.)].map(|(id, value)| (id.to_owned(), value)).into();
+    assert_eq!(sheet.changes(&on), [(0, 1.), (1, 5.), (2, 1.)], "parents first");
+    let hook = sheet.set(0, 1.).unwrap();
+    assert!(sheet.set(1, 5.).is_some() && !sheet.sendable(1, 5.), "its parent's activation not taken yet");
+    sheet.answered(0, hook, 1., true);
+    assert!(sheet.sendable(1, 5.) && sheet.sendable(2, 0.));
+    assert!(sheet.set(2, 1.).is_none(), "a parent not listed never comes");
+    assert_eq!(sheet.changes(&sheet.rest(&sheet.live_values())), [(1, 0.), (0, 0.)], "children first");
+    sheet.set(0, 0.);
+    assert!(sheet.set(1, 0.).is_some(), "to rest without its parent");
+}
+
+#[test]
+fn a_refused_value_goes_back_to_the_last_taken_unless_written_since() {
+    let mut sheet = sheet(1);
+    let on = sheet.set(0, 1.).unwrap();
+    sheet.answered(0, on, 1., true);
+    let off = sheet.set(0, 0.).unwrap();
+    sheet.answered(0, off, 0., false);
+    assert_eq!(sheet.values[0], 1., "back to the last taken");
+    let (off, on) = (sheet.set(0, 0.).unwrap(), sheet.set(0, 1.).unwrap());
+    sheet.answered(0, off, 0., false);
+    assert_eq!(sheet.values[0], 1., "written since: kept");
+    sheet.answered(0, on, 1., true);
+    assert_eq!(sheet.left(), Values::from([("god".to_owned(), 1.)]), "a run leaves what was taken");
 }
 
 #[test]

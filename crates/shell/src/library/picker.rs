@@ -144,7 +144,7 @@ impl GamePicker {
             Some(store) => format!("{}  {store}", game.name),
             None => game.name.to_string(),
         };
-        let purpose = Purpose::Trainer { game: id.clone(), current: game.trained_by().map(|record| record.id.clone()) };
+        let purpose = Purpose::Trainer { game: id.clone(), current: game.trainer_link().cloned() };
         let games = list.catalog.clone();
         self.open(purpose, games, choices, subject.into(), window, cx);
     }

@@ -103,7 +103,7 @@ impl Maps {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.subscribe(&runs, |maps, _, event: &RunEvent, cx| {
-            if !matches!(event, RunEvent::Pressed(_)) {
+            if event.changes_state() {
                 maps.follow(cx);
             }
         })

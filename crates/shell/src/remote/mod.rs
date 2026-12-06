@@ -105,7 +105,7 @@ impl Remote {
         cx.observe_global::<Theme>(|remote, cx| remote.touch(Dirty::THEME, cx)).detach();
         // Not `observe`: the run clock notifies every second.
         cx.subscribe(&runs, |remote, _, event: &RunEvent, cx| {
-            if !matches!(event, RunEvent::Pressed(_)) {
+            if event.changes_state() {
                 remote.touch(Dirty::LIBRARY | Dirty::RUN, cx);
             }
         })

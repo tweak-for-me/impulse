@@ -1,6 +1,7 @@
 //! The game list: the source's catalog joined with the installed games and the executables the user picked,
 //! and the game open in the page.
 
+mod imports;
 mod picker;
 mod sidebar;
 mod source_menu;
@@ -19,7 +20,7 @@ use client::{
 };
 use futures::StreamExt;
 use gpui_kit::{AsyncApp, Context, Entity, EventEmitter, Task, WeakEntity};
-use model::{Ref, Snapshot};
+use model::{Imported, Ref, Snapshot};
 
 use crate::{Load, settings::Settings};
 pub use picker::GamePicker;
@@ -54,6 +55,8 @@ pub struct Library {
     picked: Picked,
     links: Links,
     trainer_links: Links,
+    /// What the sources importing list now: a trainer link may name one.
+    imports: Vec<Imported>,
     list: Load<listing::Library>,
     /// The listed game open, kept in the prefs.
     open: Option<GameId>,
@@ -66,6 +69,7 @@ pub struct Library {
     _browsing: Option<Task<()>>,
     // Dropped by a reload.
     _listing: Task<()>,
+    _imports: Task<()>,
     // A newer scan's list or `installs.json` is never overwritten by an older one.
     scan_seq: u64,
 }
@@ -78,12 +82,14 @@ impl Library {
         let open = settings.read(cx).prefs().game.clone();
         Self {
             _listing: listen(&registry, cx),
+            _imports: imports::listen(&registry, cx),
             registry,
             settings,
             paths: paths.clone(),
             picked: Picked::load(paths),
             links: Links::maps(paths),
             trainer_links: Links::trainers(paths),
+            imports: Vec::new(),
             list: Load::Pending,
             open,
             browsed: None,
@@ -215,22 +221,16 @@ impl Library {
         }
     }
 
-    /// The user's choice of the catalog record whose trainer `id` uses; `None` or its own record is its own.
+    /// The user's choice of the trainer `id` uses: a catalog record's or an import's offer; `None` or its own record is
+    /// its own.
     pub fn set_trainer(&mut self, id: &GameId, record: Option<Ref>, cx: &mut Context<Self>) {
         // A list replaced meanwhile may have let the game go.
-        let Some((own, was)) = self.game(id).map(|game| (game.source.id.clone(), game.stamp.trainer.clone())) else { return };
+        let Some(own) = self.game(id).map(|game| game.source.id.clone()) else { return };
         match record.filter(|record| *record != own) {
             Some(record) => self.trainer_links.set(id, &record),
             None => drop(self.trainer_links.clear(id)),
         }
-        if let Load::Ready(list) = &mut self.list {
-            list.relink(|game| self.trainer_links.get(game));
-        }
-        // The trainer in use picked again reloads nothing.
-        if self.game(id).is_some_and(|game| game.stamp.trainer != was) {
-            cx.emit(LibraryEvent::Retrained(id.clone()));
-        }
-        cx.notify();
+        self.relink(cx);
     }
 
     /// Makes `exe` the source of a listed game.
@@ -313,7 +313,7 @@ impl Library {
 
     /// Shows `list` with the trainers chosen now: a scan that ran meanwhile has the old choice.
     fn set(&mut self, mut list: listing::Library, cx: &mut Context<Self>) {
-        list.relink(|game| self.trainer_links.get(game));
+        list.relink(|game| self.trainer_links.get(game), &self.imports);
         let was = self.open_id().cloned();
         // The browse under way, else the game shown.
         let browsed = self.wanted.clone().or_else(|| self.browsed.as_ref().map(|game| (game.source.id.clone(), false)));

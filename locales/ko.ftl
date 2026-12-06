@@ -286,6 +286,8 @@ run-elevate-restart = 관리자 권한으로 다시 시작
 run-rival-wait = { $app } 종료 대기 중
 run-rival-close = { $app } 닫기
 run-rival-elevated = { $app } 앱이 관리자 권한으로 실행 중입니다: 직접 닫은 후 다시 실행하세요
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1151,6 +1153,7 @@ panel-run-idle = 실행 중 아님
 panel-run-starting = 시작 중
 panel-run-live = 트레이너 켜짐
 panel-run-stopping = 중지 중
+# outdated, English now: Failed
 panel-run-failed = 시작되지 않음
 # panel-run-start = Start
 # panel-run-stop = Stop

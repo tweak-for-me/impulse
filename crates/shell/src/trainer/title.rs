@@ -68,7 +68,7 @@ fn meta(trainers: &Trainers, game: &Game, cx: &App) -> impl IntoElement {
         .child(slash())
         .child(text(Text::Meta, game.store.as_ref().map_or_else(|| t(cx, key::PAGE_CUSTOM), SharedString::from), cx))
         .when_some(game.trainer_from.as_ref(), |meta, from| {
-            meta.child(slash()).child(text(Text::Meta, tf(cx, key::TRAINER_FROM, &[("store", Arg::Str(&from.store))]), cx))
+            meta.child(slash()).child(text(Text::Meta, tf(cx, key::TRAINER_FROM, &[("store", Arg::Str(&from.name))]), cx))
         })
         .when(profile.sessions > 0, |meta| {
             let sessions = tf(cx, key::TRAINER_SESSIONS, &[("count", Arg::Num(profile.sessions as f64))]);

@@ -286,6 +286,8 @@ run-elevate-restart = Mulai ulang sebagai administrator
 run-rival-wait = Menunggu { $app } ditutup
 run-rival-close = Tutup { $app }
 run-rival-elevated = { $app } berjalan sebagai administrator: tutup sendiri, lalu jalankan lagi
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1151,6 +1153,7 @@ panel-run-idle = Tidak berjalan
 panel-run-starting = Menjalankan
 panel-run-live = Trainer aktif
 panel-run-stopping = Menghentikan
+# outdated, English now: Failed
 panel-run-failed = Gagal berjalan
 # panel-run-start = Start
 # panel-run-stop = Stop

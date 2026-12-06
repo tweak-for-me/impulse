@@ -289,6 +289,8 @@ run-elevate-restart = รีสตาร์ทด้วยสิทธิ์ผ�
 run-rival-wait = กำลังรอให้ { $app } ปิด
 run-rival-close = ปิด { $app }
 run-rival-elevated = { $app } รันด้วยสิทธิ์ผู้ดูแลระบบ: ปิดแอปนั้นเองแล้วเปิดใหม่อีกครั้ง
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1157,6 +1159,7 @@ panel-run-idle = ไม่ได้ทำงาน
 panel-run-starting = กำลังเริ่ม
 panel-run-live = เทรนเนอร์เปิดอยู่
 panel-run-stopping = กำลังหยุด
+# outdated, English now: Failed
 panel-run-failed = เริ่มไม่สำเร็จ
 # panel-run-start = Start
 # panel-run-stop = Stop

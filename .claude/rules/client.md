@@ -43,5 +43,6 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 - A rebind answers a held chord with its `Clash`; `reserved` chords are never bound; `Take` unbinds every holder.
 - A protocol change bumps `api::VERSION` and regenerates `web/panel/src/api.ts` (`IMPULSE_BLESS=1 cargo test -p client api`). No source id or name goes into a view.
 - `Devices` keeps token hashes only, never a token.
-- A game on another record's trainer keeps its `GameId`, install and launcher; its build outside the trainer's list is `Unverified`, never `UpdatePending`.
+- A game's trainer choice (`Choice`) is an offer: another record's or an import's (`relink` with the imports listed). `trainer-links.json` names the record, else the import's offer. A game on another trainer keeps its `GameId`, install and launcher; its build outside the trainer's list is `Unverified`, never `UpdatePending`; a trainer naming no builds is `NotChecked`.
+- A cheat is set on only while its parent is on (`Sheet::set`), and sent on only once the session took the parent's activation (`sendable`); to rest it always can. `changes` orders a batch: what goes to rest children first, the rest parents first. A refused write goes back to the last value the session took, unless written since (`answered`, by write number); a run leaves what was taken (`left`).
 - Stepping follows Wand's, except that `round_to` keeps the decimals of `min` too.

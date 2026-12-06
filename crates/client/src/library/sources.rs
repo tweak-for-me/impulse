@@ -168,7 +168,8 @@ mod tests {
     #[test]
     fn a_game_on_another_records_trainer_can_go_back_to_its_own() {
         let mut linked = game(install(Origin::Launcher(StoreId::parse("gog:1").unwrap())), None);
-        linked.trainer_from = Some(crate::library::Release::of(&record()));
+        let offer = model::Offer { id: Ref::parse("t:1").unwrap(), cheats: 1, builds: None, revision: None };
+        linked.trainer_from = Some(crate::library::Choice { offer, name: "T".into(), record: None });
         assert_eq!(entries(&linked).0.last(), Some(&(Entry::OwnTrainer, Label::OwnTrainer)));
     }
 

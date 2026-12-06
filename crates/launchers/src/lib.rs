@@ -119,7 +119,10 @@ fn launched(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>, apps: imp
 fn one_per_title<'a>(installs: impl Iterator<Item = (&'a Game, Installation)>) -> Vec<Installation> {
     let rank = |game: &Game, install: &Installation| {
         let offer = game.trainer.as_ref();
-        (offer.zip(install.build).is_some_and(|(offer, build)| offer.builds.contains(&build)), offer.is_some())
+        (
+            offer.zip(install.build).is_some_and(|(offer, build)| offer.builds.as_ref().is_some_and(|builds| builds.contains(&build))),
+            offer.is_some(),
+        )
     };
     let mut kept = Vec::<(&Game, Installation)>::new();
     for (game, install) in installs {
@@ -271,7 +274,7 @@ pub(crate) mod tests {
             record("4", "c", "Mafia III: Faster, Baby!", "dlc.jar"),
         ];
         let builds = version::build(&dir, "v.jar", false).into_iter().collect();
-        games[1].trainer = Some(model::Offer { id: games[1].id.clone(), cheats: 1, builds, revision: None });
+        games[1].trainer = Some(model::Offer { id: games[1].id.clone(), cheats: 1, builds: Some(builds), revision: None });
         let by_store_id = index_by_store_id(&games);
         let found = |name| {
             let app = App::new("steam:1".into(), dir.clone()).named(name);

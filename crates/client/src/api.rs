@@ -58,7 +58,7 @@ pub enum View {
         sheet: u32,
         values: Vec<f64>,
     },
-    /// `since`: when the run went live, in Unix seconds; `why`: a failed start's reason, worded.
+    /// `since`: when the run went live, in Unix seconds; `why`: why the last run failed, worded.
     Run {
         state: RunState,
         game: Option<u32>,
@@ -180,7 +180,7 @@ pub enum RunState {
     Starting,
     Live,
     Stopping,
-    /// The last start failed; `Run::why` says why, until the next run.
+    /// The last run failed to start or ended failing; `Run::why` says why, until the next.
     Failed,
 }
 

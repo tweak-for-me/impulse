@@ -137,7 +137,7 @@ impl InGame {
                 in_game.remode(cx);
                 in_game.enter(cx);
             }
-            RunEvent::Pressed(_) => {}
+            RunEvent::Pressed(_) | RunEvent::Refused { .. } => {}
             RunEvent::Starting | RunEvent::Failed | RunEvent::Stopping | RunEvent::Ended => {
                 in_game.remode(cx);
                 in_game.leave(cx)

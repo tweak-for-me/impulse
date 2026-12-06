@@ -298,6 +298,8 @@ run-elevate-restart = Als Administrator neu starten
 run-rival-wait = Warte, bis { $app } geschlossen wird
 run-rival-close = { $app } schließen
 run-rival-elevated = { $app } läuft als Administrator: schließe es selbst und starte dann erneut
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1184,6 +1186,7 @@ panel-run-idle = Trainer inaktiv
 panel-run-starting = Startet
 panel-run-live = Trainer aktiv
 panel-run-stopping = Stoppt
+# outdated, English now: Failed
 panel-run-failed = Start fehlgeschlagen
 # panel-run-start = Start
 # panel-run-stop = Stop

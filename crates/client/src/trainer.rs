@@ -30,6 +30,10 @@ pub struct Sheet {
     pub stale: bool,
     /// One per cheat: 0 or 1 for a toggle, the option index for a selection, else the number.
     pub values: Vec<f64>,
+    /// The last value the run's session took, per cheat: where a refused one goes back to, and what a run leaves on.
+    taken: Vec<f64>,
+    /// Per cheat, the number of its last write: only the answer to it puts a value back.
+    writes: Vec<u32>,
     pub pinned: HashSet<usize>,
     /// Section ids.
     pub folded: HashSet<String>,
@@ -58,6 +62,8 @@ impl Sheet {
         let mut sheet = Self {
             trainer: id,
             values: cheats.iter().map(initial).collect(),
+            taken: cheats.iter().map(initial).collect(),
+            writes: vec![0; cheats.len()],
             pinned: (0..cheats.len()).filter(|&index| pinned.contains(&cheats[index].id)).collect(),
             hotkeys: cheats.iter().map(slots).collect(),
             cheats,
@@ -132,6 +138,43 @@ impl Sheet {
 
     pub fn reset(&mut self) {
         self.values = self.cheats.iter().map(initial).collect();
+        self.taken.clone_from(&self.values);
+    }
+
+    /// Whether `index` can be set on: it has no parent, or its parent is on. Sent in order, a child's value reaches the
+    /// session after its parent's activation.
+    pub fn ready(&self, index: usize) -> bool {
+        self.parent_on(index, &self.values)
+    }
+
+    /// Whether `value` may reach the session now: to rest, or with its parent's activation taken.
+    pub fn sendable(&self, index: usize, value: f64) -> bool {
+        value == initial(&self.cheats[index]) || self.parent_on(index, &self.taken)
+    }
+
+    fn parent_on(&self, index: usize, values: &[f64]) -> bool {
+        let Some(parent) = &self.cheats[index].parent else { return true };
+        self.cheats.iter().position(|cheat| cheat.id == *parent).is_some_and(|at| values[at] != initial(&self.cheats[at]))
+    }
+
+    /// Sets `index`, unless it waits for its parent (`ready`): to rest it never does. The write's number, for `answered`.
+    pub fn set(&mut self, index: usize, value: f64) -> Option<u32> {
+        if value != initial(&self.cheats[index]) && !self.ready(index) {
+            return None;
+        }
+        self.values[index] = value;
+        self.writes[index] = self.writes[index].wrapping_add(1);
+        Some(self.writes[index])
+    }
+
+    /// The session's answer to `index`'s write `write` of `sent`, in the order sent: taken, or refused and back to the
+    /// last taken unless written since.
+    pub fn answered(&mut self, index: usize, write: u32, sent: f64, taken: bool) {
+        if taken {
+            self.taken[index] = sent;
+        } else if self.writes[index] == write {
+            self.values[index] = self.taken[index];
+        }
     }
 
     /// Whether the cheat was moved away from its resting value.
@@ -144,8 +187,12 @@ impl Sheet {
     }
 
     pub fn live_values(&self) -> Values {
-        let live = (0..self.cheats.len()).filter(|&index| self.is_live(index) && self.values[index].is_finite());
-        live.map(|index| (self.cheats[index].id.clone(), self.values[index])).collect()
+        live(&self.cheats, &self.values)
+    }
+
+    /// What the session took and keeps on: what a run leaves.
+    pub fn left(&self) -> Values {
+        live(&self.cheats, &self.taken)
     }
 
     /// The rest values of the cheats in `values`.
@@ -154,9 +201,12 @@ impl Sheet {
         named.map(|cheat| (cheat.id.clone(), initial(cheat))).collect()
     }
 
-    /// What setting `values` changes, by cheat index.
+    /// What setting `values` changes, by cheat index, in an order each is `ready` in: what goes to rest children first,
+    /// the others parents first (a parent comes before its children).
     pub fn changes(&self, values: &Values) -> Vec<(usize, f64)> {
-        changes(&self.cheats, &self.values, values)
+        let (resting, on): (Vec<_>, Vec<_>) =
+            changes(&self.cheats, &self.values, values).into_iter().partition(|&(index, value)| value == initial(&self.cheats[index]));
+        resting.into_iter().rev().chain(on).collect()
     }
 
     /// Every cheat of `values` present on this sheet is at its value.
@@ -209,6 +259,12 @@ fn changes(cheats: &[Cheat], current: &[f64], wanted: &Values) -> Vec<(usize, f6
         .enumerate()
         .filter_map(|(index, cheat)| wanted_value(cheat, wanted).filter(|&value| value != current[index]).map(|value| (index, value)))
         .collect()
+}
+
+/// The `values` not at rest, by cheat id.
+fn live(cheats: &[Cheat], values: &[f64]) -> Values {
+    let live = cheats.iter().zip(values).filter(|&(cheat, &value)| value != initial(cheat) && value.is_finite());
+    live.map(|(cheat, &value)| (cheat.id.clone(), value)).collect()
 }
 
 pub fn initial(cheat: &Cheat) -> f64 {

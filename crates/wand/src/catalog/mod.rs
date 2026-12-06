@@ -223,7 +223,7 @@ fn parse(json: &[u8], marks: &Marks) -> Result<Vec<Game>> {
             trainer: entry.trainer.map(|trainer| Offer {
                 id: Ref::new(&wand, &entry.id),
                 cheats: trainer.cheat_count,
-                builds: trainer.supported_versions,
+                builds: Some(trainer.supported_versions),
                 revision: trainer.updated_at,
             }),
             id: Ref::new(&wand, &entry.id),
@@ -299,8 +299,8 @@ mod tests {
         assert_eq!(game.cover.as_deref(), Some("https://api-cdn.wemod.com/t/460.jpg"));
         let offer = game.trainer.as_ref().unwrap();
         assert_eq!(
-            (offer.id.to_string(), offer.cheats, &offer.builds[..], offer.revision.as_deref()),
-            ("wand:1".into(), 3, &[7][..], Some("u"))
+            (offer.id.to_string(), offer.cheats, offer.builds.as_deref(), offer.revision.as_deref()),
+            ("wand:1".into(), 3, Some(&[7][..]), Some("u"))
         );
         let standalone: Vec<_> = game.standalone.iter().map(|app| (app.store_id.as_str(), app.locators.len())).collect();
         assert_eq!(standalone, [("standalone:app", 1), ("standalone:other", 0)]);

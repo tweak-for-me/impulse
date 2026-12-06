@@ -32,3 +32,5 @@ pub const RUN_ELEVATE_RESTART: Key = Key("run-elevate-restart");
 pub const RUN_RIVAL_WAIT: Key = Key("run-rival-wait");
 pub const RUN_RIVAL_CLOSE: Key = Key("run-rival-close");
 pub const RUN_RIVAL_ELEVATED: Key = Key("run-rival-elevated");
+pub const RUN_UNSTOPPED: Key = Key("run-unstopped");
+pub const RUN_REFUSED: Key = Key("run-refused");

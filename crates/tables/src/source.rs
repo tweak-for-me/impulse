@@ -144,6 +144,6 @@ async fn import(index: Arc<Index>, ce: Arc<CheatEngine>, path: &Path) -> Result<
 
 fn imported(entry: &Entry) -> Imported {
     let id = Ref::new(&crate::source(), &entry.id);
-    let offer = Offer { id, cheats: entry.cheats, builds: Vec::new(), revision: Some(entry.revision.clone()) };
+    let offer = Offer { id, cheats: entry.cheats, builds: None, revision: Some(entry.revision.clone()) };
     Imported { offer, name: entry.name.clone() }
 }

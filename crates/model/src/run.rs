@@ -28,8 +28,9 @@ pub trait Attach: Send {
 
 /// Dropping it ends the run; `stop` is the clean way.
 pub trait Session: Send + Sync {
-    /// Sets the variable a cheat's `key` names; `Err` when the trainer refuses it.
+    /// Sets the variable a cheat's `key` names; `Err` when the trainer refuses it. A run asks one at a time, in order.
     fn set<'a>(&'a self, key: &'a str, value: f64) -> BoxFuture<'a, Result<()>>;
+    /// `Err`: the trainer's cleanup is unconfirmed, so its cheats may stay on.
     fn stop(&self) -> BoxFuture<'_, Result<()>>;
     /// Where the player is, in the game's own coordinates; an axis the trainer does not tell is NaN.
     fn position(&self) -> BoxFuture<'_, Result<[f64; 3]>>;
@@ -45,4 +46,6 @@ pub struct Live {
 pub enum Event {
     Log(String),
     Status(String),
+    /// Why the run ends by itself, other than the game closing; the last event.
+    Failed(Failure),
 }

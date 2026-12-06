@@ -47,11 +47,12 @@ pub enum Locator {
 }
 
 /// What the game list knows about a trainer before it is opened.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Offer {
     pub id: Ref,
     pub cheats: u32,
-    pub builds: Vec<u32>,
+    /// The game builds it supports; `None`: it names none, so no build is checked.
+    pub builds: Option<Vec<u32>>,
     /// Changes whenever the trainer does.
     pub revision: Option<String>,
 }

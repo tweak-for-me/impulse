@@ -288,6 +288,8 @@ run-elevate-restart = 管理者として再起動
 run-rival-wait = { $app } の終了を待機中
 run-rival-close = { $app } を終了
 run-rival-elevated = { $app } は管理者として実行されています。手動で終了してから、もう一度起動してください
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1155,6 +1157,7 @@ panel-run-idle = 停止中
 panel-run-starting = 起動中
 panel-run-live = トレーナー有効
 panel-run-stopping = 停止処理中
+# outdated, English now: Failed
 panel-run-failed = 起動失敗
 # panel-run-start = Start
 # panel-run-stop = Stop

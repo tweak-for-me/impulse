@@ -2,6 +2,7 @@
 
 mod ask;
 mod blocked;
+mod cheats;
 mod clock;
 mod elevation;
 mod resume;
@@ -17,15 +18,14 @@ use std::{mem, sync::Arc, time::Instant};
 pub use ask::{Ask, Closed as AskClosed};
 pub use blocked::Blocked;
 use blocking::unblock;
+use cheats::Write;
 use client::{
     library::{Game, GameId},
-    profile::Values,
     run::{self, Stage},
-    trainer::Step,
 };
 use clock::Clock;
 pub use elevation::{Elevation, Hosted, Pending};
-use futures::{StreamExt, stream::BoxStream};
+use futures::{StreamExt, channel::mpsc::UnboundedSender, stream::BoxStream};
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
 use model::{Event, Failure, FailureKind, Installation, Live, Plan, Process, Rival, Session};
 use resume::Resume;
@@ -44,10 +44,16 @@ pub enum RunEvent {
     Live,
     /// STOP: the trainer is being taken down.
     Stopping,
-    /// No run any more: it ended by itself, its stop returned, its start was abandoned or its failure cleared.
+    /// No run any more: it ended by itself, its stop returned, its start was abandoned or its failure cleared. One that
+    /// failed says why in `state` until the next.
     Ended,
     /// A hotkey pressed a button cheat.
     Pressed(usize),
+    /// The trainer refused a cheat's value: it went back.
+    Refused {
+        index: usize,
+        failure: Failure,
+    },
 }
 
 /// A live run as the map follows it.
@@ -91,6 +97,9 @@ enum Play {
         clock: Entity<Clock>,
         _hold: Hold,
         _events: Task<()>,
+        /// The values on their way to the trainer (`cheats::writer`).
+        writes: UnboundedSender<Write>,
+        _writer: Task<()>,
     },
     /// The trainer is being taken down: a new run waits until it is gone.
     Stopping {
@@ -116,6 +125,13 @@ pub struct Runs {
     handing_over: bool,
     /// The game Steam handed to Impulse (`Pending::Exe`), once listed: under Wine only it starts in this prefix.
     hosted: Option<GameId>,
+}
+
+impl RunEvent {
+    /// The run's state changed: not a press or a refusal.
+    pub fn changes_state(&self) -> bool {
+        !matches!(self, Self::Pressed(_) | Self::Refused { .. })
+    }
 }
 
 impl EventEmitter<RunEvent> for Runs {}
@@ -301,10 +317,8 @@ impl Runs {
             Play::Live { game, run: Run { session, .. }, .. } => {
                 self.trainers.update(cx, |trainers, cx| trainers.reset(&game, cx));
                 let stop = cx.spawn(async move |runs, cx| {
-                    if let Err(e) = session.stop().await {
-                        log::warn!("stopping the trainer: {e:#}");
-                    }
-                    runs.update(cx, |runs, cx| runs.stopped(cx)).ok();
+                    let done = session.stop().await;
+                    runs.update(cx, |runs, cx| runs.stopped(done, cx)).ok();
                 });
                 self.play = Play::Stopping { game, _stop: stop };
                 cx.emit(RunEvent::Stopping);
@@ -319,65 +333,6 @@ impl Runs {
             Play::Idle => {}
         }
         cx.notify();
-    }
-
-    /// Sets a live cheat and sends it.
-    pub fn set(&mut self, index: usize, value: f64, cx: &mut Context<Self>) {
-        let Some(game) = self.live().cloned() else { return };
-        self.trainers.update(cx, |trainers, cx| trainers.set(&game, index, value, cx));
-        self.send(index, value, cx);
-    }
-
-    /// A hotkey slot of a live cheat.
-    pub fn step(&mut self, index: usize, slot: usize, cx: &mut Context<Self>) {
-        let Some(game) = self.live() else { return };
-        match self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.step(index, slot)) {
-            Some(Step::Press(pressed)) => {
-                self.send(index, pressed, cx);
-                cx.emit(RunEvent::Pressed(index));
-            }
-            Some(Step::Set(next)) => self.set(index, next, cx),
-            None => {}
-        }
-    }
-
-    /// A live button cheat's press: sent, kept nowhere.
-    pub fn press(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(game) = self.live() else { return };
-        if let Some(pressed) = self.trainers.read(cx).sheet(game).map(|sheet| sheet.cheats[index].args.pressed) {
-            self.send(index, pressed, cx);
-            cx.emit(RunEvent::Pressed(index));
-        }
-    }
-
-    /// Sets the live cheats to `values`, as moving each control would.
-    pub fn apply(&mut self, values: &Values, cx: &mut Context<Self>) {
-        let Some(game) = self.live() else { return };
-        let Some(changes) = self.trainers.read(cx).sheet(game).map(|sheet| sheet.changes(values)) else { return };
-        for (index, value) in changes {
-            self.set(index, value, cx);
-        }
-    }
-
-    /// RESET: every live mod at rest; with no run, the kept ones are forgotten.
-    pub fn reset(&mut self, game: &GameId, cx: &mut Context<Self>) {
-        if !self.is_live(game) {
-            return self.trainers.update(cx, |trainers, cx| trainers.forget_kept(game, cx));
-        }
-        if let Some(rest) = self.trainers.read(cx).sheet(game).map(|sheet| sheet.rest(&sheet.live_values())) {
-            self.apply(&rest, cx);
-        }
-    }
-
-    /// The live game's collection `at`: its mods on, or at rest when all of them are.
-    pub fn toggle_collection(&mut self, game: &GameId, at: usize, cx: &mut Context<Self>) {
-        if !self.is_live(game) {
-            return;
-        }
-        let trainers = self.trainers.read(cx);
-        let (Some(collection), Some(sheet)) = (trainers.trainer_profile(game).collections.get(at), trainers.sheet(game)) else { return };
-        let values = if sheet.holds(&collection.mods) { sheet.rest(&collection.mods) } else { collection.mods.clone() };
-        self.apply(&values, cx);
     }
 
     /// The run's game, whatever its state.
@@ -411,9 +366,10 @@ impl Runs {
         };
         log::info!("trainer is live in {game}");
         let session: Arc<dyn Session> = Arc::from(session);
+        let (writes, writer) = cheats::writer(session.clone(), cx);
         let watcher = cx.spawn(async move |runs, cx| {
-            watch(events).await;
-            runs.update(cx, |runs, cx| runs.ended(cx)).ok();
+            let failure = watch(events).await;
+            runs.update(cx, |runs, cx| runs.ended(failure, cx)).ok();
         });
         let since = Instant::now();
         let clock = cx.new(|cx| Clock::new(since, cx));
@@ -429,6 +385,8 @@ impl Runs {
             clock,
             _hold: hold,
             _events: watcher,
+            writes,
+            _writer: writer,
         };
         if let Some(kept) = self.trainers.update(cx, |trainers, cx| trainers.run_opened(&game, cx)) {
             self.apply(&kept, cx);
@@ -437,15 +395,13 @@ impl Runs {
         cx.notify();
     }
 
-    /// The session ended by itself: the game closed or the service left.
-    fn ended(&mut self, cx: &mut Context<Self>) {
+    /// The session ended by itself: the game closed, the service left, or the trainer failed.
+    fn ended(&mut self, failure: Option<Failure>, cx: &mut Context<Self>) {
         let Some(game) = self.live().cloned() else { return };
         log::info!("trainer session ended");
         self.close(cx);
-        self.play = Play::Idle;
         self.trainers.update(cx, |trainers, cx| trainers.reset(&game, cx));
-        cx.emit(RunEvent::Ended);
-        cx.notify();
+        self.over(game, failure, cx);
     }
 
     fn fail(&mut self, game: GameId, error: Failure, cx: &mut Context<Self>) {
@@ -455,12 +411,24 @@ impl Runs {
         cx.notify();
     }
 
-    fn stopped(&mut self, cx: &mut Context<Self>) {
-        if self.is_stopping() {
-            self.play = Play::Idle;
-            cx.emit(RunEvent::Ended);
-            cx.notify();
-        }
+    /// STOP returned; `Err`: the trainer may be left on.
+    fn stopped(&mut self, done: Result<(), Failure>, cx: &mut Context<Self>) {
+        let Play::Stopping { game, .. } = &self.play else { return };
+        let failure = done.err().map(|e| e.saying(app_text(key::RUN_UNSTOPPED)));
+        self.over(game.clone(), failure, cx);
+    }
+
+    /// No run any more; a `failure` stays in its place until the next one.
+    fn over(&mut self, game: GameId, failure: Option<Failure>, cx: &mut Context<Self>) {
+        self.play = match failure {
+            Some(error) => {
+                log::warn!("run ended: {error}");
+                Play::Failed { game, error }
+            }
+            None => Play::Idle,
+        };
+        cx.emit(RunEvent::Ended);
+        cx.notify();
     }
 
     /// Keeps the live run's time and what it leaves on, once: a run ends in several ways, and the window closing
@@ -473,25 +441,17 @@ impl Runs {
         let (game, secs) = (game.clone(), since.elapsed().as_secs());
         self.trainers.update(cx, |trainers, cx| trainers.run_closed(&game, secs, cx));
     }
-
-    fn send(&self, index: usize, value: f64, cx: &mut Context<Self>) {
-        let Play::Live { game, run, .. } = &self.play else { return };
-        let Some(key) = self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.cheats[index].key.clone()) else { return };
-        let session = run.session.clone();
-        cx.spawn(async move |_, _| {
-            if let Err(e) = session.set(&key, value).await {
-                log::warn!("{key} = {value}: {e:#}");
-            }
-        })
-        .detach();
-    }
 }
 
-async fn watch(mut events: BoxStream<'static, Event>) {
+/// Until the session ends; why it failed, if it says.
+async fn watch(mut events: BoxStream<'static, Event>) -> Option<Failure> {
+    let mut failed = None;
     while let Some(event) = events.next().await {
         match event {
             Event::Log(text) => log::info!("trainer: {text}"),
             Event::Status(text) => log::debug!("trainer status: {text}"),
+            Event::Failed(failure) => failed = Some(failure),
         }
     }
+    failed
 }

@@ -289,6 +289,8 @@ run-elevate-restart = एडमिनिस्ट्रेटर के रू�
 run-rival-wait = { $app } के बंद होने का इंतज़ार है
 run-rival-close = { $app } बंद करें
 run-rival-elevated = { $app } एडमिनिस्ट्रेटर के रूप में चल रहा है: इसे खुद बंद करें, फिर दोबारा लॉन्च करें
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1176,6 +1178,7 @@ panel-run-idle = नहीं चल रहा
 panel-run-starting = शुरू हो रहा है
 panel-run-live = ट्रेनर चालू
 panel-run-stopping = रुक रहा है
+# outdated, English now: Failed
 panel-run-failed = शुरू नहीं हो सका
 # panel-run-start = Start
 # panel-run-stop = Stop

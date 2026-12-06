@@ -251,6 +251,8 @@ run-elevate-restart 6dd92add17851832
 run-rival-wait 4fde35b1569746ba
 run-rival-close 6bd7e93443ac1f9a
 run-rival-elevated 8c6144d6c99968af
+run-unstopped 0cf23de868710c43
+run-refused 8d58bdaa7e86f7a6
 teleport-failed 21d167f01ff81aa3
 map-failed-tag e5ac7b8ade0bf372
 map-failed 16d97da2b30a38e3
@@ -1074,7 +1076,7 @@ panel-run-idle 478fbfe050952b93
 panel-run-starting f46f2ac56039ba4d
 panel-run-live 4c8e149a9b27da89
 panel-run-stopping a1dfde99dc74b789
-panel-run-failed 83da179b6266faa4
+panel-run-failed cb92b2f2dc00249b
 panel-run-start e48cb842f45b7dcb
 panel-run-stop ae07727720554a85
 panel-session 071e5a9e80ab51e3

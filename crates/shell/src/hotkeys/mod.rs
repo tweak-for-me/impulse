@@ -84,7 +84,7 @@ impl Hotkeys {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.subscribe(&runs, |hotkeys, _, event: &RunEvent, cx| {
-            if !matches!(event, RunEvent::Pressed(_)) {
+            if event.changes_state() {
                 hotkeys.arm(cx);
             }
         })
