@@ -1,0 +1,11 @@
+:root { color-scheme: dark; }
+body { margin: 0; background: #161a14; color: #e6eadf; font: 16px/1.6 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 42rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+h1 { margin: 0 0 .25rem; font-size: 2rem; }
+h2 { margin: 2.25rem 0 .5rem; font-size: 1.15rem; color: #c6ff3d; }
+p, li { color: #cfd6c6; }
+ul { padding-left: 1.25rem; }
+a { color: #c6ff3d; }
+.lead { font-size: 1.1rem; color: #e6eadf; }
+.meta { color: #8f9886; font-size: .9rem; }
+footer { margin-top: 3rem; color: #8f9886; font-size: .9rem; }
