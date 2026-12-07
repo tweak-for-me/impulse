@@ -31,7 +31,7 @@ fn keys(source: &str) -> impl Iterator<Item = String> + '_ {
     source.split("Key(\"").skip(1).filter_map(|rest| rest.split_once('"').map(|(id, _)| id.to_owned()))
 }
 
-/// The ids named by `t('...')` in the panel's TypeScript; `split('` and `x.t('` are not it.
+/// The ids named by `t('...')` in the panel's TypeScript and templates; `split('` and `x.t('` are not it.
 fn calls(source: &str) -> impl Iterator<Item = String> + '_ {
     let bare = |at: usize| !source[..at].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '$' | '.'));
     source.match_indices("t(").filter(move |(at, _)| bare(*at)).filter_map(|(at, _)| {
@@ -42,10 +42,11 @@ fn calls(source: &str) -> impl Iterator<Item = String> + '_ {
     })
 }
 
-fn used(path: &str, source: &str) -> Vec<String> {
+/// The ids a source file names; any other file (a font) is not read.
+fn used(path: &str) -> Vec<String> {
     match path.rsplit_once('.').map(|(_, extension)| extension) {
-        Some("rs") => keys(source).collect(),
-        Some("ts" | "tsx") => calls(source).collect(),
+        Some("rs") => keys(&read(path)).collect(),
+        Some("ts" | "vue") => calls(&read(path)).collect(),
         _ => Vec::new(),
     }
 }
@@ -62,7 +63,7 @@ fn every_id_has_its_english_message_and_every_message_a_user() {
     let mut named = BTreeSet::new();
     for (folder, prefix) in DOMAINS {
         for path in files.iter().filter(|path| path.starts_with(folder)) {
-            for id in used(path, &read(path)) {
+            for id in used(path) {
                 if prefixed(&id) != prefix {
                     complaints.push(format!("{path}: `{id}` is not {folder}'s: its ids are {}", prefix.unwrap_or("unprefixed")));
                 } else if !defined.contains(&id) {

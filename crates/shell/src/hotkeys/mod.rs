@@ -32,7 +32,7 @@ use crate::{
 
 use clash::Conflict;
 
-pub use caps::{cap, caps};
+pub use caps::caps;
 pub use popover::bind_keys;
 pub use scope::hotkeys_scope;
 pub use settings::HotkeySettings;

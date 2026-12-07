@@ -8,6 +8,7 @@
     "files": {
         "includes": [
             "src/**",
+            "scripts/**",
             "*.ts",
             "*.json",
             "*.html",
@@ -15,6 +16,9 @@
             "!**/node_modules",
             "!src/api.ts"
         ]
+    },
+    "html": {
+        "experimentalFullSupportEnabled": true
     },
     "formatter": {
         "enabled": true,
@@ -59,7 +63,8 @@
             },
             "style": {
                 "noNonNullAssertion": "off",
-                "noDescendingSpecificity": "off"
+                "noDescendingSpecificity": "off",
+                "useVueMultiWordComponentNames": "off"
             },
             "suspicious": {
                 "noExplicitAny": "off"

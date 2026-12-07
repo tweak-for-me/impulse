@@ -880,6 +880,10 @@ remote-note-busy = C'è un'altra sessione in corso o il trainer non è ancora pr
 remote-note-nothing-on = Attiva almeno una mod.
 remote-note-name = Dai prima un nome alla collezione.
 remote-note-full = Troppe collezioni per questo trainer.
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1121,31 +1125,34 @@ wand-trainer-file-missing = file del trainer non trovato (404): riapri il gioco 
 
 ## Panel
 
-panel-brand = Impulse · Da remoto
-panel-no-game = Nessun gioco aperto
-panel-dock-no-run = Nessuna sessione
 panel-drawer-close = Chiudi
 panel-search-clear = Cancella la ricerca
 panel-link-open = Online
 panel-link-connecting = Connessione
 panel-link-lost = Offline
 panel-connection-title = Connessione
-panel-connection-close = Chiudi il pannello di connessione
 panel-connection-pairing = Per associare un altro dispositivo, clicca sull'icona del telefono nella barra del titolo di Impulse sul PC. Poi inquadra il QR con il nuovo dispositivo.
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = Il pannello usa la lingua e il colore impostati in Impulse.
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = Associazione non riuscita
 panel-placeholder-refused-body = Il codice è scaduto, è già stato usato o ci sono stati troppi tentativi. Inquadra di nuovo il QR in Impulse.
 panel-placeholder-outdated = Ricarica la pagina
 panel-placeholder-outdated-body = Impulse è stato aggiornato: questa pagina non è più compatibile.
 panel-placeholder-reload = Ricarica
 panel-placeholder-offline = Non connesso
-panel-placeholder-offline-body = Apri Impulse sul PC e clicca sull'icona del telefono nella barra del titolo. Attiva l'accesso dal telefono e inquadra il QR. Il dispositivo e il PC devono essere sulla stessa rete.
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = Connessione a Impulse
 panel-placeholder-pick = Scegli un gioco
 panel-placeholder-pick-body = Non c'è nessun gioco aperto. Scegline uno dalla libreria.
 panel-placeholder-browse = Apri la libreria
 panel-library-title = Libreria
-panel-library-close = Chiudi la libreria
 panel-library-count = { $count ->
     [one] { $count } gioco
    *[other] { $count } giochi
@@ -1154,7 +1161,7 @@ panel-library-search = Cerca giochi
 panel-library-playing = In gioco
 panel-library-favorites = Preferiti
 panel-library-all = Tutti i giochi
-panel-library-open = Aperto
+# panel-library-live = Live
 panel-library-no-match = Nessun gioco corrisponde a “{ $query }”
 panel-library-empty = La libreria è vuota.
 panel-game-start = Avvia il gioco e il trainer
@@ -1166,6 +1173,10 @@ panel-run-starting = Avvio
 panel-run-live = Trainer attivo
 panel-run-stopping = Chiusura
 panel-run-failed = Avvio non riuscito
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = Nessun trainer per ora
 panel-sheet-none-body = Non c'è ancora un trainer per questo gioco. Appena ne esce uno, Impulse te lo segnala in libreria.
 panel-sheet-pending = Caricamento elenco mod
@@ -1177,35 +1188,39 @@ panel-sheet-matches = { $count ->
     [one] { $count } risultato
    *[other] { $count } risultati
 }
-panel-sheet-end = Fine · { $count ->
-    [one] { $count } mod
-   *[other] { $count } mod
-}
 panel-section-mods = { $count ->
     [one] { $count } mod
    *[other] { $count } mod
 }
-panel-section-mods-on = { $count ->
-    [one] { $count } mod
-   *[other] { $count } mod
-} · { $on }/{ $toggles } attive
 panel-cheat-pin = Fissa { $name } in alto
 panel-cheat-unpin = Non fissare più { $name } in alto
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
 panel-actions-reset = Reset
 panel-actions-collect = Collezione
 panel-actions-forget = Elimina la collezione { $name }
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = Nuova collezione
 panel-collect-tip = Salva le mod attive in una collezione.
 panel-collect-name = Nome
-panel-collect-cancel = Annulla
 panel-collect-save = Salva
-panel-collect-close = Chiudi
 panel-control-press = Esegui
 panel-control-apply = Usa
+# panel-control-staged = Not applied
 panel-control-value = { $name }: valore
 panel-control-decrease = Diminuisci { $name }
 panel-control-increase = Aumenta { $name }
 panel-control-no-options = Nessuna opzione
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = Tieni le tue mappe su ogni PC

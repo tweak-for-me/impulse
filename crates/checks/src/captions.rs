@@ -189,7 +189,7 @@ fn caption(literal: &Literal) -> bool {
         && !path
         && !QUIET.contains(&call)
         && !NAMES.contains(&text)
-        && !(id && !sink)
+        && (!id || sink)
 }
 
 #[test]
@@ -226,20 +226,38 @@ fn captions_are_told_from_names() {
     assert_eq!(shown, expected.map(|(line, text)| (line, text.to_owned())).collect::<Vec<_>>());
 }
 
-/// Attributes the user reads or hears.
-const SPOKEN: [&str; 5] = [" aria-label=\"", " title=\"", " placeholder=\"", " alt=\"", " label=\""];
+/// Attributes the user reads or hears: the page's, and the copy the kit's components take by prop.
+const SPOKEN: [&str; 14] = [
+    " aria-label=\"",
+    " title=\"",
+    " placeholder=\"",
+    " alt=\"",
+    " label=\"",
+    " description=\"",
+    " note=\"",
+    " clear=\"",
+    " close-label=\"",
+    " dismiss-label=\"",
+    " off-label=\"",
+    " on-label=\"",
+    " decrement-label=\"",
+    " increment-label=\"",
+];
 
-/// The panel's literal captions: JSX text, and spoken attributes written as strings. Text between a `>` and a
-/// `<` or `{` with code marks in it, or that goes on from code (`: null}`), is code, not JSX; a lone `&` and an
+/// The panel's literal captions: template text, and spoken attributes written as strings. Text between a `>` and a
+/// `<` or `{` with code marks in it, or that goes on from code (`: null}`), is code, not markup; a lone `&` and an
 /// apostrophe inside a word are prose.
 fn panel_captions(source: &str) -> Vec<(usize, String)> {
     let line = |at: usize| source[..at].matches('\n').count() + 1;
     let worded = |text: &str| text.chars().any(char::is_alphabetic) && !NAMES.contains(&text);
     let mut found = Vec::new();
-    for (at, _) in source.match_indices('>').filter(|(at, _)| !source[..*at].ends_with(['=', '-'])) {
-        let rest = &source[at + 1..];
+    // Text follows a tag's end, or an interpolation's (`{{ n }} mods`).
+    let tags = source.match_indices('>').filter(|(at, _)| !source[..*at].ends_with(['=', '-']));
+    for (at, mark) in tags.chain(source.match_indices("}}")) {
+        let after = at + mark.len();
+        let rest = &source[after..];
         let text = rest[..rest.find(['<', '{']).unwrap_or(rest.len())].trim_end();
-        let start = at + 1 + text.len() - text.trim_start().len();
+        let start = after + text.len() - text.trim_start().len();
         let text = text.trim_start();
         let quoted = text
             .char_indices()
@@ -266,12 +284,18 @@ fn panel_captions(source: &str) -> Vec<(usize, String)> {
 #[test]
 fn the_panel_has_no_literal_caption() {
     let mut complaints = Vec::new();
-    let ours = |path: &&String| path.starts_with("web/panel/src/") && path.ends_with(".tsx") && !path.ends_with(".test.tsx");
+    let ours = |path: &&String| path.starts_with("web/panel/src/") && path.ends_with(".vue");
     for path in files().iter().filter(ours) {
-        let source = fs::read_to_string(root().join(path)).unwrap();
+        let source = template(&fs::read_to_string(root().join(path)).unwrap());
         complaints.extend(panel_captions(&source).into_iter().map(|(line, text)| format!("{path}:{line}: {text:?}")));
     }
     verdict(complaints);
+}
+
+/// A component's template alone, its lines where they were: the script is code, `t()` calls only.
+fn template(source: &str) -> String {
+    let (Some(start), Some(end)) = (source.find("<template>"), source.rfind("</template>")) else { return String::new() };
+    source.char_indices().map(|(at, c)| if (start..end).contains(&at) || c == '\n' { c } else { ' ' }).collect()
 }
 
 #[test]
@@ -283,7 +307,8 @@ const f = (x: number) => x < 2 && y > 1;
     Save mods
 </button>
 <span>IMPULSE</span><i alt="" />
-<p>Save & close</p><p>Don't close</p>{open ? 'a' : 'b'}"#;
-    let expected = [(5, "Save mods"), (8, "Save & close"), (8, "Don't close"), (4, "Close")];
+<p>Save & close</p><p>Don't close</p>{open ? 'a' : 'b'}
+<TwDrawer :close-label="t('x')" close-label="Shut" decrement-label="Less" text="headline">{{ n }} mods</TwDrawer>"#;
+    let expected = [(5, "Save mods"), (8, "Save & close"), (8, "Don't close"), (9, "mods"), (4, "Close"), (9, "Shut"), (9, "Less")];
     assert_eq!(panel_captions(source), expected.map(|(line, text)| (line, text.to_owned())));
 }

@@ -43,8 +43,10 @@ fn the_panel_types_are_generated_from_these() {
 
 #[test]
 fn views_and_commands_are_tagged_by_type() {
-    let hello = serde_json::to_value(View::Hello { version: VERSION, accent: "#00ffd5".into() }).unwrap();
-    assert_eq!(hello, serde_json::json!({ "type": "hello", "version": 2, "accent": "#00ffd5" }));
+    let hello = serde_json::to_value(View::Hello { version: VERSION }).unwrap();
+    assert_eq!(hello, serde_json::json!({ "type": "hello", "version": 3 }));
+    let theme = serde_json::to_value(View::Theme { vars: vec![("--unit".into(), "4px".into())] }).unwrap();
+    assert_eq!(theme, serde_json::json!({ "type": "theme", "vars": [["--unit", "4px"]] }));
     let locale =
         serde_json::to_value(View::Locale { tag: "zh-CN".into(), layers: vec!["panel-brand = X\n".into()], script: PanelScript::CjkSc })
             .unwrap();

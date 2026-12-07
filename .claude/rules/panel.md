@@ -5,21 +5,25 @@ paths:
 
 # panel
 
-The remote panel: a Preact page `remote` embeds from `web/panel/dist`. It shows what the app sends and sends commands; it keeps nothing.
+The remote panel: a Vue page `remote` embeds from `web/panel/dist`, on tweak-ui's web kit (`@tweak/ui`, by `file:` from the sibling checkout). It shows what the app sends and sends commands; it keeps nothing.
 
 ## Surface
 - `src/api.ts`: the protocol, generated from `client::api` (`IMPULSE_BLESS=1 cargo test -p client api`); never edited by hand.
-- `src/session/`: the only code that talks to the server. `connect` pairs with the address's `#code`, then keeps one socket to `/ws`; `useSession` (the newest of each view), `send`; `state.ts` derives `valuesOf`, `isLive`, `isOutdated`. `demo.ts` feeds sample views in `pnpm dev` (`/?demo`, `/?demo=fr`).
-- `src/i18n/`: `useT()`, captions from the `panel-*` share of the root `locales/<tag>.ftl` (`virtual:panel-locales`, cut at build by `locales.ts`) in the language the `Locale` view names, behind that view's override layers (a layer that cannot format a message falls to the next), English for a missing one and until `Locale` arrives; `useLanguage()`, the tag numbers follow. `<html lang>` and `data-script` come from `Locale`; `index.css` picks the font stack by `data-script` (`default`, `cjk_sc`, `cjk_tc`, `ja`).
-- `src/session/` also names the server's paths the page loads directly: `coverOf` (`/art/<game>`).
-- Feature folders: `app/` (the frame: top bar, dock, drawers, placeholders, notes), `library/` (the games, the open game's header with its run, favorite, start and stop), `trainer/` (sections, tiles, controls, collections), `shared/` (primitives). `app` composes the features; a feature reaches only `shared`, `session` and `i18n`.
+- `src/session/`: the only code that talks to the server. `connect` pairs with the address's `#code`, then keeps one socket to `/ws`; `useSession()` (the newest of each view, read only), `send`, `coverOf` (`/art/<game>`); `state.ts` derives `valuesOf`, `isLive`, `isOutdated`, `isRunning`. `demo.ts` plays the app in `pnpm dev` (`/?demo`, `/?demo=fr`, `&theme=web`, `&mode=light`, `&run=live`) and answers commands (`answerLocally`); its theme is `demo-theme.json` (`pnpm demo-theme`, the kit's presets through `@tweak/theme`).
+- `src/i18n/`: `useT()`, captions from the `panel-*` share of the root `locales/<tag>.ftl` (`virtual:panel-locales`, cut at build by `locales.ts`) in the language the `Locale` view names, behind its override layers, English until it arrives; `useLanguage()`, the tag numbers follow; `scripted`, the theme's fonts with the script's faces after their first.
+- Feature folders: `app/` (the frame: bars, connection drawer, placeholders, notes), `library/` (the games, the open game's header, run and favorite), `trainer/` (sections, rows, the controls, collections), `shared/` (the match mark, the confirm drawer, `useDrawers` for one open at a time, `useWide`, haptics), `fonts/` (the desktop's faces the HUD theme names, cut to woff2). `app` composes; a feature reaches only `shared`, `session` and `i18n`.
+- Two layouts by `useWide` (900 px): the phone's (bottom bar, library drawer, one column) and the wide one (library sidebar, session and run in the game's header, sections in cards, no bottom bar; two columns from `useTwoColumns`, 1280 px). Dialogs stay bottom drawers on both.
 
 ## Rules
-- Everything shown comes from the app: names, sections, options and failures arrive worded. The panel's own captions are `t('id')` with a literal `panel-*` id; `checks` matches them to `locales/en.ftl` (rules: `i18n.md`).
+- Everything shown comes from the app: names, sections, options, why a game cannot start, hotkey caps and failures arrive worded. The panel's own captions are `t('id')` with a literal `panel-*` id; `checks` matches them to `locales/en.ftl` and finds literal text in templates and in the kit's copy props (rules: `i18n.md`).
+- The look is the theme view: `applyTheme` writes its properties, `data-mode`, `data-motion`, `data-pick`. No color, size or font of our own (the files in `fonts/` only serve families the theme names); every `var(--x)` is the theme's or the kit's (`app/contract.test.ts`).
+- Controls are the kit's; a missing look is a kit prop, never a dressed `div` or a raw `button`. On a phone a dialog is a bottom `TwDrawer`.
 - No browser storage. Favorites, pins, collections and RESET are commands; the app owns them.
-- A command names the sheet of the trainer view it acts on; a refusal comes back as a note. Values show only for the trainer view they name. Controls act only while `isLive`.
-- pnpm only. `scripts\panel.ps1` builds `dist`; `scripts\check.ps1` runs `pnpm verify` once the panel is installed. Source files stay under 500 lines (`checks`).
+- Commands go only over an open link to an app of this protocol (`online`). A command names the sheet of the trainer view it acts on, the one a question was asked over too; a refusal comes back as a note. Values show only for the trainer view they name. Controls act only while `isLive`; a control shows its own draft until the app echoes it (`useDraft`).
+- Idle is still: no endless animation, no backdrop (the test above), no timer but the session clock while a run is live.
+- pnpm only. `pnpm verify` is types, lint, the build (code over 500 KB raw or fonts over 160 KB fail) and the tests; CI runs it, `scripts\check.ps1` too once installed. Source files stay under 500 lines (`checks`).
 
 ## Traps
 - `dist` is embedded at compile time: a new build shows after the next cargo build (`remote`'s build script watches the folder).
+- The kit is a copy in `node_modules`: a kit edit shows after `pnpm install` here.
 - Plain HTTP on the LAN: secure-context APIs (`crypto.subtle`, the clipboard) are missing. The cookie is `HttpOnly`: the page never sees it, and a socket that never opens may mean not paired or not reachable.

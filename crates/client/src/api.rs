@@ -11,7 +11,7 @@ mod link;
 pub use link::{Ask, Feed, Seen, ServerSide, Views, coalesce, link};
 
 /// Bumped with any change of a view's or a command's shape.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Closed script hint for the panel's CSS font stack (only scripts for languages Impulse ships).
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -30,10 +30,13 @@ pub enum PanelScript {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum View {
-    /// First on each connection. `accent`: `#rrggbb`.
+    /// First on each connection.
     Hello {
         version: u32,
-        accent: String,
+    },
+    /// The desktop's theme as the web kit's CSS custom properties (`tweak_theme::css`), with no backdrop.
+    Theme {
+        vars: Vec<(String, String)>,
     },
     /// Active UI language, projected override layers (`panel-*` only), and script for fonts.
     Locale {
@@ -77,8 +80,8 @@ pub struct Game {
     pub favorite: bool,
     pub open: bool,
     pub live: bool,
-    /// A run can start: installed, with a trainer, and no other run.
-    pub startable: bool,
+    /// Why a run cannot start, worded; none when it can.
+    pub blocked: Option<String>,
     /// The game has a cover: `/art/<game>` serves it once the window has shown it, else answers 404.
     pub art: bool,
 }
@@ -116,6 +119,8 @@ pub struct CheatRow {
     pub description: Option<String>,
     pub instructions: Option<String>,
     pub pinned: bool,
+    /// The bound hotkeys as the desktop's caps print them (`↓ F4`); none for a mod without keys.
+    pub keys: Vec<String>,
     pub control: Control,
 }
 

@@ -855,6 +855,10 @@ remote-note-busy = 已有其他遊戲執行中，或修改器尚未就緒。
 remote-note-nothing-on = 請先開啟至少一個修改項目。
 remote-note-name = 請先為組合命名。
 remote-note-full = 此修改器的組合數量已達上限。
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1096,31 +1100,34 @@ wand-trainer-file-missing = 找不到修改器檔案（404）：請重新開啟�
 
 ## Panel
 
-panel-brand = Impulse · 遠端面板
-panel-no-game = 未開啟任何遊戲
-panel-dock-no-run = 尚未遊玩
 panel-drawer-close = 關閉
 panel-search-clear = 清除搜尋
 panel-link-open = 已連線
 panel-link-connecting = 連線中
 panel-link-lost = 已斷線
 panel-connection-title = 連線狀態
-panel-connection-close = 關閉連線面板
 panel-connection-pairing = 若要配對其他裝置，請點選 Impulse 標題列中的手機按鈕，並以該裝置掃描 QR Code。
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = 語言與強調色會跟隨 Impulse 設定。
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = 配對失敗
 panel-placeholder-refused-body = 配對碼已使用、已過期或嘗試次數過多，請重新掃描 Impulse 上的 QR Code。
 panel-placeholder-outdated = 需要重新載入
 panel-placeholder-outdated-body = Impulse 已更新：此頁面為舊版。
 panel-placeholder-reload = 重新載入
 panel-placeholder-offline = 未連線
-panel-placeholder-offline-body = 請在電腦上開啟 Impulse，點選標題列中的手機按鈕，開啟「手機連線」並掃描 QR Code。此裝置必須位於同一個網路。
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = 正在連線至 Impulse
 panel-placeholder-pick = 選擇遊戲
 panel-placeholder-pick-body = 目前沒有開啟任何遊戲，請開啟收藏庫並選擇一款遊戲。
 panel-placeholder-browse = 開啟收藏庫
 panel-library-title = 收藏庫
-panel-library-close = 關閉收藏庫
 panel-library-count = { $count ->
     *[other] { $count } 款遊戲
 }
@@ -1128,7 +1135,7 @@ panel-library-search = 搜尋遊戲
 panel-library-playing = 正在遊玩
 panel-library-favorites = 最愛
 panel-library-all = 所有遊戲
-panel-library-open = 開啟
+# panel-library-live = Live
 panel-library-no-match = 找不到符合「{ $query }」的遊戲
 panel-library-empty = 收藏庫目前是空的。
 panel-game-start = 啟動遊戲與修改器
@@ -1140,6 +1147,10 @@ panel-run-starting = 啟動中
 panel-run-live = 修改器已開啟
 panel-run-stopping = 停止中
 panel-run-failed = 無法啟動
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = 尚無修改器
 panel-sheet-none-body = 這款遊戲目前還沒有修改器。一旦推出，Impulse 會在收藏庫中標示出來。
 panel-sheet-pending = 正在載入修改項目清單
@@ -1150,32 +1161,38 @@ panel-sheet-no-match = 找不到符合「{ $query }」的修改項目
 panel-sheet-matches = { $count ->
     *[other] { $count } 筆相符項目
 }
-panel-sheet-end = 結束 · { $count ->
-    *[other] { $count } 個修改項目
-}
 panel-section-mods = { $count ->
     *[other] { $count } 個修改項目
 }
-panel-section-mods-on = { $count ->
-    *[other] { $count } 個修改項目
-} · { $on }/{ $toggles } 已開啟
 panel-cheat-pin = 釘選 { $name }
 panel-cheat-unpin = 取消釘選 { $name }
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
 panel-actions-reset = 重設
 panel-actions-collect = 組合
 panel-actions-forget = 刪除組合 { $name }
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = 新增組合
 panel-collect-tip = 將目前開啟的修改項目儲存為一個組合。
 panel-collect-name = 名稱
-panel-collect-cancel = 取消
 panel-collect-save = 儲存
-panel-collect-close = 關閉
 panel-control-press = 啟用
 panel-control-apply = 套用
+# panel-control-staged = Not applied
 panel-control-value = { $name }：數值
 panel-control-decrease = 減少 { $name }
 panel-control-increase = 增加 { $name }
 panel-control-no-options = 無選項
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = 在每台電腦上同步您的地圖

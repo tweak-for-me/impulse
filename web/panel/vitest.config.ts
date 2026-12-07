@@ -5,13 +5,6 @@ import viteConfig from './vite.config.ts';
 export default mergeConfig(
     viteConfig,
     defineConfig({
-        test: {
-            environment: 'jsdom',
-            restoreMocks: true,
-            alias: {
-                'react-dom/test-utils': 'preact/test-utils',
-                'use-sync-external-store/shim': 'preact/compat',
-            },
-        },
+        test: { environment: 'jsdom', restoreMocks: true, setupFiles: ['./vitest.setup.ts'] },
     }),
 );

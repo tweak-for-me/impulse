@@ -875,6 +875,10 @@ remote-note-busy = कोई दूसरा गेम चल रहा है, 
 remote-note-nothing-on = पहले कुछ मॉड चालू करें।
 remote-note-name = पहले कलेक्शन को नाम दें।
 remote-note-full = इस ट्रेनर के लिए बहुत ज़्यादा कलेक्शन हो गए हैं।
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1116,31 +1120,34 @@ wand-trainer-file-missing = ट्रेनर फ़ाइल नहीं म�
 
 ## Panel
 
-panel-brand = Impulse · रिमोट
-panel-no-game = कोई गेम खुला नहीं है
-panel-dock-no-run = नहीं खेल रहे
 panel-drawer-close = बंद करें
 panel-search-clear = खोज साफ़ करें
 panel-link-open = ऑनलाइन
 panel-link-connecting = जुड़ रहा है
 panel-link-lost = ऑफ़लाइन
 panel-connection-title = कनेक्शन
-panel-connection-close = कनेक्शन पैनल बंद करें
 panel-connection-pairing = किसी दूसरे डिवाइस को पेयर करने के लिए, Impulse के टाइटल बार में फ़ोन बटन पर क्लिक करें और उससे QR कोड स्कैन करें।
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = भाषा और एक्सेंट Impulse के अनुसार बदलते हैं।
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = पेयरिंग विफल
 panel-placeholder-refused-body = कोड का इस्तेमाल हो चुका है, उसकी समय-सीमा समाप्त हो गई है या बहुत बार कोशिश की गई है। Impulse में QR कोड फिर से स्कैन करें।
 panel-placeholder-outdated = रीलोड ज़रूरी है
 panel-placeholder-outdated-body = Impulse अपडेट हो गया है: यह पेज उससे पुराना है।
 panel-placeholder-reload = रीलोड करें
 panel-placeholder-offline = कनेक्ट नहीं है
-panel-placeholder-offline-body = अपने PC पर Impulse खोलें, इसके टाइटल बार में फ़ोन बटन पर क्लिक करें, फ़ोन एक्सेस चालू करें और QR कोड स्कैन करें। यह डिवाइस उसी नेटवर्क पर होना चाहिए।
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = Impulse से जुड़ रहा है
 panel-placeholder-pick = कोई गेम चुनें
 panel-placeholder-pick-body = कोई गेम खुला नहीं है। लाइब्रेरी खोलें और कोई चुनें।
 panel-placeholder-browse = लाइब्रेरी खोलें
 panel-library-title = लाइब्रेरी
-panel-library-close = लाइब्रेरी बंद करें
 panel-library-count = { $count ->
     [one] { $count } गेम
    *[other] { $count } गेम
@@ -1149,7 +1156,7 @@ panel-library-search = गेम खोजें
 panel-library-playing = अभी खेल रहे हैं
 panel-library-favorites = पसंदीदा
 panel-library-all = सभी गेम
-panel-library-open = खोलें
+# panel-library-live = Live
 panel-library-no-match = “{ $query }” से कोई गेम मेल नहीं खाता
 panel-library-empty = लाइब्रेरी खाली है।
 panel-game-start = गेम और ट्रेनर शुरू करें
@@ -1161,6 +1168,10 @@ panel-run-starting = शुरू हो रहा है
 panel-run-live = ट्रेनर चालू
 panel-run-stopping = रुक रहा है
 panel-run-failed = शुरू नहीं हो सका
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = अभी कोई ट्रेनर नहीं
 panel-sheet-none-body = इस गेम के लिए अभी कोई ट्रेनर नहीं है। जैसे ही कोई ट्रेनर आएगा, Impulse इसे लाइब्रेरी में दिखा देगा।
 panel-sheet-pending = चीट सूची लोड हो रही है
@@ -1172,35 +1183,39 @@ panel-sheet-matches = { $count ->
     [one] { $count } मैच
    *[other] { $count } मैच
 }
-panel-sheet-end = अंत · { $count ->
-    [one] { $count } मॉड
-   *[other] { $count } मॉड
-}
 panel-section-mods = { $count ->
     [one] { $count } मॉड
    *[other] { $count } मॉड
 }
-panel-section-mods-on = { $count ->
-    [one] { $count } मॉड
-   *[other] { $count } मॉड
-} · { $on }/{ $toggles } चालू
 panel-cheat-pin = { $name } पिन करें
 panel-cheat-unpin = { $name } अनपिन करें
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
 panel-actions-reset = रीसेट करें
 panel-actions-collect = कलेक्शन
 panel-actions-forget = कलेक्शन { $name } हटाएँ
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = नया कलेक्शन
 panel-collect-tip = अभी चालू मॉड को एक कलेक्शन के रूप में सेव करता है।
 panel-collect-name = नाम
-panel-collect-cancel = रद्द करें
 panel-collect-save = सेव करें
-panel-collect-close = बंद करें
 panel-control-press = चलाएँ
 panel-control-apply = लागू करें
+# panel-control-staged = Not applied
 panel-control-value = { $name }: मान
 panel-control-decrease = { $name } घटाएँ
 panel-control-increase = { $name } बढ़ाएँ
 panel-control-no-options = कोई विकल्प नहीं
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = अपने मैप हर PC पर रखें

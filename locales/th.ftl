@@ -856,6 +856,10 @@ remote-note-busy = มีการรันอื่นอยู่ หรือ
 remote-note-nothing-on = เปิดม็อดก่อน
 remote-note-name = ตั้งชื่อชุดก่อน
 remote-note-full = เทรนเนอร์นี้มีชุดมากเกินไปแล้ว
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1097,31 +1101,34 @@ wand-trainer-file-missing = ไม่พบไฟล์เทรนเนอร�
 
 ## Panel
 
-panel-brand = Impulse · รีโมท
-panel-no-game = ไม่มีเกมที่เปิดอยู่
-panel-dock-no-run = ไม่ได้เล่นอยู่
 panel-drawer-close = ปิด
 panel-search-clear = ล้างการค้นหา
 panel-link-open = ออนไลน์
 panel-link-connecting = กำลังเชื่อมต่อ
 panel-link-lost = ออฟไลน์
 panel-connection-title = การเชื่อมต่อ
-panel-connection-close = ปิดแผงการเชื่อมต่อ
 panel-connection-pairing = หากต้องการจับคู่อุปกรณ์อื่น ให้กดปุ่มโทรศัพท์ในแถบชื่อของ Impulse แล้วสแกนคิวอาร์โค้ดด้วยอุปกรณ์นั้น
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = ภาษาและสีเน้นจะตามค่าของ Impulse
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = จับคู่ไม่สำเร็จ
 panel-placeholder-refused-body = รหัสถูกใช้แล้ว หมดอายุ หรือลองบ่อยเกินไป สแกนคิวอาร์โค้ดใน Impulse อีกครั้ง
 panel-placeholder-outdated = ต้องโหลดใหม่
 panel-placeholder-outdated-body = Impulse อัปเดตแล้ว: หน้านี้เก่ากว่า
 panel-placeholder-reload = โหลดใหม่
 panel-placeholder-offline = ไม่ได้เชื่อมต่อ
-panel-placeholder-offline-body = เปิด Impulse บนพีซี กดปุ่มโทรศัพท์ในแถบชื่อ เปิดการเข้าถึงจากโทรศัพท์ แล้วสแกนคิวอาร์โค้ด อุปกรณ์นี้ต้องอยู่ในเครือข่ายเดียวกัน
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = กำลังเชื่อมต่อกับ Impulse
 panel-placeholder-pick = เลือกเกม
 panel-placeholder-pick-body = ไม่มีเกมที่เปิดอยู่ เปิดคลังเกมแล้วเลือกหนึ่งเกม
 panel-placeholder-browse = เปิดคลังเกม
 panel-library-title = คลังเกม
-panel-library-close = ปิดคลังเกม
 panel-library-count = { $count ->
     [one] { $count } เกม
    *[other] { $count } เกม
@@ -1130,7 +1137,7 @@ panel-library-search = ค้นหาเกม
 panel-library-playing = กำลังเล่น
 panel-library-favorites = รายการโปรด
 panel-library-all = เกมทั้งหมด
-panel-library-open = เปิด
+# panel-library-live = Live
 panel-library-no-match = ไม่พบเกมที่ตรงกับ “{ $query }”
 panel-library-empty = คลังเกมว่างเปล่า
 panel-game-start = เริ่มเกมและเทรนเนอร์
@@ -1142,6 +1149,10 @@ panel-run-starting = กำลังเริ่ม
 panel-run-live = เทรนเนอร์เปิดอยู่
 panel-run-stopping = กำลังหยุด
 panel-run-failed = เริ่มไม่สำเร็จ
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = ยังไม่มีเทรนเนอร์
 panel-sheet-none-body = เกมนี้ยังไม่มีเทรนเนอร์ Impulse จะแสดงป้ายในคลังเกมทันทีที่มี
 panel-sheet-pending = กำลังโหลดรายการโกง
@@ -1153,35 +1164,39 @@ panel-sheet-matches = { $count ->
     [one] พบ { $count } รายการ
    *[other] พบ { $count } รายการ
 }
-panel-sheet-end = จบ · { $count ->
-    [one] { $count } ม็อด
-   *[other] { $count } ม็อด
-}
 panel-section-mods = { $count ->
     [one] { $count } ม็อด
    *[other] { $count } ม็อด
 }
-panel-section-mods-on = { $count ->
-    [one] { $count } ม็อด
-   *[other] { $count } ม็อด
-} · เปิด { $on }/{ $toggles }
 panel-cheat-pin = ปักหมุด { $name }
 panel-cheat-unpin = เลิกปักหมุด { $name }
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
 panel-actions-reset = รีเซ็ต
 panel-actions-collect = ชุด
 panel-actions-forget = ลบชุด { $name }
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = ชุดใหม่
 panel-collect-tip = บันทึกม็อดที่เปิดอยู่ตอนนี้เป็นชุด
 panel-collect-name = ชื่อ
-panel-collect-cancel = ยกเลิก
 panel-collect-save = บันทึก
-panel-collect-close = ปิด
 panel-control-press = เปิดใช้
 panel-control-apply = ใช้
+# panel-control-staged = Not applied
 panel-control-value = { $name }: ค่า
 panel-control-decrease = ลด { $name }
 panel-control-increase = เพิ่ม { $name }
 panel-control-no-options = ไม่มีตัวเลือก
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = เก็บแผนที่ของคุณไว้บนพีซีทุกเครื่อง

@@ -855,6 +855,10 @@ remote-note-busy = 別のセッションが実行中か、トレーナーの準�
 remote-note-nothing-on = 先にチート項目を有効にしてください。
 remote-note-name = 先にコレクション名を入力してください。
 remote-note-full = このトレーナーのコレクション数が上限に達しました。
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1096,31 +1100,34 @@ wand-trainer-file-missing = トレーナーファイルが見つかりません�
 
 ## Panel
 
-panel-brand = IMPULSE · リモート
-panel-no-game = ゲームが開かれていません
-panel-dock-no-run = プレイ中のゲームなし
 panel-drawer-close = 閉じる
 panel-search-clear = 検索をクリア
 panel-link-open = オンライン
 panel-link-connecting = 接続中
 panel-link-lost = オフライン
 panel-connection-title = 接続
-panel-connection-close = 接続パネルを閉じる
 panel-connection-pairing = 別のデバイスをペアリングするには、Impulseのタイトルバーにあるスマートフォンのボタンをクリックし、そのデバイスでQRコードを読み取ってください。
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = 言語とアクセントカラーはImpulseの設定に従います。
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = ペアリングに失敗しました
 panel-placeholder-refused-body = コードが使用済みか、有効期限が切れているか、試行回数が多すぎます。ImpulseのQRコードを再度読み取ってください。
 panel-placeholder-outdated = 再読み込みが必要です
 panel-placeholder-outdated-body = Impulseが更新されたため、このページは古いバージョンになっています。
 panel-placeholder-reload = 再読み込み
 panel-placeholder-offline = 未接続
-panel-placeholder-offline-body = PCでImpulseを開き、タイトルバーにあるスマートフォンのボタンをクリックして、スマートフォンからのアクセスを有効にし、QRコードを読み取ってください。このデバイスは同じネットワークに接続している必要があります。
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = Impulseに接続中
 panel-placeholder-pick = ゲームを選択
 panel-placeholder-pick-body = ゲームが開かれていません。ライブラリを開いてゲームを選択してください。
 panel-placeholder-browse = ライブラリを開く
 panel-library-title = ライブラリ
-panel-library-close = ライブラリを閉じる
 panel-library-count = { $count ->
     *[other] { $count } 件のゲーム
 }
@@ -1128,7 +1135,7 @@ panel-library-search = ゲームを検索
 panel-library-playing = プレイ中
 panel-library-favorites = お気に入り
 panel-library-all = すべてのゲーム
-panel-library-open = 開く
+# panel-library-live = Live
 panel-library-no-match = 「{ $query }」に一致するゲームがありません
 panel-library-empty = ライブラリにゲームがありません。
 panel-game-start = ゲームとトレーナーを起動
@@ -1140,6 +1147,10 @@ panel-run-starting = 起動中
 panel-run-live = トレーナー有効
 panel-run-stopping = 停止処理中
 panel-run-failed = 起動失敗
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = トレーナー未提供
 panel-sheet-none-body = このゲームのトレーナーはまだありません。公開され次第、Impulseのライブラリに表示されます。
 panel-sheet-pending = チート項目の一覧を読み込み中
@@ -1150,32 +1161,38 @@ panel-sheet-no-match = 「{ $query }」に一致するチート項目があり�
 panel-sheet-matches = { $count ->
     *[other] { $count } 件一致
 }
-panel-sheet-end = 以上 · { $count ->
-    *[other] チート項目 { $count } 件
-}
 panel-section-mods = { $count ->
     *[other] { $count } 件のチート項目
 }
-panel-section-mods-on = { $count ->
-    *[other] { $count } 件のチート項目
-} · { $on }/{ $toggles } 有効
 panel-cheat-pin = { $name } を固定
 panel-cheat-unpin = { $name } の固定を解除
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
 panel-actions-reset = リセット
 panel-actions-collect = コレクション
 panel-actions-forget = コレクション「{ $name }」を削除
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = 新しいコレクション
 panel-collect-tip = 現在有効になっているチート項目をコレクションとして保存します。
 panel-collect-name = 名前
-panel-collect-cancel = キャンセル
 panel-collect-save = 保存
-panel-collect-close = 閉じる
 panel-control-press = 適用
 panel-control-apply = 適用
+# panel-control-staged = Not applied
 panel-control-value = { $name }：値
 panel-control-decrease = { $name } の値を減らす
 panel-control-increase = { $name } の値を増やす
 panel-control-no-options = 選択肢なし
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = すべてのPCでマップを同期

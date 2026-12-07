@@ -10,16 +10,17 @@ use std::{
 use client::{
     Load,
     api::{self, CheatRow, Collection, Control, Game, PanelScript, RunState, Section, View},
+    bindings,
     trainer::{PINNED, Sheet},
 };
 use gpui_kit::{App, Context, Entity};
-use i18n::Language;
+use i18n::{Key, Language};
 
 use super::{Handles, Remote, State};
 use crate::{
     cheats::category,
     library::Library,
-    run::{Runs, State as Play},
+    run::{Blocked, Runs, State as Play},
     trainer::Trainers,
     ui::{
         key,
@@ -38,7 +39,8 @@ impl Dirty {
     pub const RUN: Self = Self(8);
     pub const VALUES: Self = Self(16);
     pub const LOCALE: Self = Self(32);
-    pub const ALL: Self = Self(63);
+    pub const THEME: Self = Self(64);
+    pub const ALL: Self = Self(127);
 
     fn has(self, other: Self) -> bool {
         self.0 & other.0 != 0
@@ -57,6 +59,7 @@ impl BitOr for Dirty {
 #[derive(Default)]
 pub struct Shown {
     hello: Option<View>,
+    theme: Option<View>,
     locale: Option<View>,
     library: Option<View>,
     trainer: Option<View>,
@@ -90,7 +93,10 @@ impl Remote {
             }
         };
         if dirty.has(Dirty::HELLO) {
-            send(&mut shown.hello, hello(cx));
+            send(&mut shown.hello, View::Hello { version: api::VERSION });
+        }
+        if dirty.has(Dirty::THEME) {
+            send(&mut shown.theme, theme(cx));
         }
         if dirty.has(Dirty::LOCALE) {
             send(&mut shown.locale, locale(cx));
@@ -122,8 +128,14 @@ impl Remote {
     }
 }
 
-fn hello(cx: &App) -> View {
-    View::Hello { version: api::VERSION, accent: format!("#{:06x}", tweak_ui::look::accent(cx).hex()) }
+/// The window's theme with no backdrop: the panel's page has no stage behind a face, so a blur only costs a phone.
+fn theme(cx: &App) -> View {
+    let mut theme = tweak_ui::look::theme(cx);
+    let material = &mut theme.material;
+    for face in [&mut material.panel, &mut material.pop, &mut material.bar] {
+        face.backdrop = None;
+    }
+    View::Theme { vars: tweak_theme::css(&theme) }
 }
 
 fn locale(cx: &App) -> View {
@@ -150,10 +162,19 @@ fn games(handles: &mut Handles, library: &Entity<Library>, trainers: &Entity<Tra
         favorite: trainers.game_profile(&game.id).favorite,
         open: library.open_id() == Some(&game.id),
         live: runs.is_live(&game.id),
-        startable: runs.can_start(game, cx),
+        blocked: runs.blocked(game, cx).map(|reason| t(cx, blocked(reason)).to_string()),
         art: game.thumbnail.is_some(),
     });
     View::Library { games: games.collect() }
+}
+
+fn blocked(reason: Blocked) -> Key {
+    match reason {
+        Blocked::Busy => key::REMOTE_START_BUSY,
+        Blocked::NotInstalled => key::REMOTE_START_NOT_INSTALLED,
+        Blocked::NotHosted => key::REMOTE_START_NOT_HOSTED,
+        Blocked::NoTrainer => key::REMOTE_START_NO_TRAINER,
+    }
 }
 
 /// The open game's trainer as the panel shows it.
@@ -192,6 +213,7 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
         description: cheat.description.clone(),
         instructions: cheat.instructions.clone(),
         pinned: sheet.pinned.contains(&index),
+        keys: bindings::bound_caps(cheat.kind, &sheet.hotkeys[index]),
         control: Control::of(cheat),
     });
     let collections = collections.map(|kept| Collection { name: kept.name.clone(), icon: kept.icon.clone() });

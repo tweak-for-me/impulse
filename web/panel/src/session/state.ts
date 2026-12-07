@@ -17,54 +17,57 @@ export type Note = { id: number; text: string };
 /** The newest of each view the app sent; the panel keeps nothing else. */
 export type State = {
     link: Link;
+    /** When this socket opened (ms since the epoch): the connection's Since, gone with the socket. */
+    opened: number | null;
     /** The code this page came with was refused: used, expired, or tried too often. */
     refused: boolean;
     hello: Of<'hello'> | null;
+    theme: Of<'theme'> | null;
     locale: Of<'locale'> | null;
     games: Game[];
-    trainer: Of<'trainer'> | null;
+    trainer: Trainer | null;
     values: Of<'values'> | null;
-    run: Of<'run'> | null;
-    notes: Note[];
+    run: Run | null;
+    /** The newest note: the page shows each once, as it comes. */
+    note: Note | null;
 };
-
-/** Notes shown at once; older ones go first. */
-const NOTES = 3;
 
 export const initial: State = {
     link: 'connecting',
+    opened: null,
     refused: false,
     hello: null,
+    theme: null,
     locale: null,
     games: [],
     trainer: null,
     values: null,
     run: null,
-    notes: [],
+    note: null,
 };
 
 let noted = 0;
 
-export function reduce(state: State, view: View): State {
+/** What `view` changes. */
+export function reduce(view: View): Partial<State> {
     switch (view.type) {
         case 'hello':
-            return { ...state, hello: view };
+            return { hello: view };
+        case 'theme':
+            return { theme: view };
         case 'locale':
-            return { ...state, locale: view };
+            return { locale: view };
         case 'library':
-            return { ...state, games: view.games };
+            return { games: view.games };
         case 'trainer':
-            return { ...state, trainer: view };
+            return { trainer: view };
         case 'values':
-            return { ...state, values: view };
+            return { values: view };
         case 'run':
-            return { ...state, run: view };
+            return { run: view };
         case 'note':
             noted += 1;
-            return {
-                ...state,
-                notes: [...state.notes, { id: noted, text: view.text }].slice(-NOTES),
-            };
+            return { note: { id: noted, text: view.text } };
     }
 }
 
@@ -85,4 +88,9 @@ export function isLive(state: State): boolean {
 /** The app speaks another protocol: this page is older than the app. */
 export function isOutdated(state: State): boolean {
     return state.hello !== null && state.hello.version !== VERSION;
+}
+
+/** The run is starting or live for `game`: the one a stop can end. */
+export function isRunning(run: Run | null, game: Game): boolean {
+    return run?.game === game.game && (run.state === 'starting' || run.state === 'live');
 }

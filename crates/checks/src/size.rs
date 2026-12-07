@@ -10,7 +10,7 @@ fn no_source_file_is_over_500_lines() {
         .into_iter()
         .filter(|path| {
             (path.starts_with("crates/") && path.ends_with(".rs"))
-                || (path.starts_with("web/panel/src/") && (path.ends_with(".ts") || path.ends_with(".tsx")))
+                || (path.starts_with("web/panel/src/") && [".ts", ".vue"].iter().any(|kind| path.ends_with(kind)))
         })
         .filter_map(|path| {
             let lines = fs::read_to_string(root().join(&path)).unwrap().lines().count();

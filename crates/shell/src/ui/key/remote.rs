@@ -34,3 +34,7 @@ pub const REMOTE_NOTE_BUSY: Key = Key("remote-note-busy");
 pub const REMOTE_NOTE_NOTHING_ON: Key = Key("remote-note-nothing-on");
 pub const REMOTE_NOTE_NAME: Key = Key("remote-note-name");
 pub const REMOTE_NOTE_FULL: Key = Key("remote-note-full");
+pub const REMOTE_START_BUSY: Key = Key("remote-start-busy");
+pub const REMOTE_START_NOT_INSTALLED: Key = Key("remote-start-not-installed");
+pub const REMOTE_START_NOT_HOSTED: Key = Key("remote-start-not-hosted");
+pub const REMOTE_START_NO_TRAINER: Key = Key("remote-start-no-trainer");

@@ -9,6 +9,9 @@ function twoDigits(tag: string): Intl.NumberFormat {
     return format;
 }
 
+/** The clock while nothing runs. */
+export const NO_CLOCK = '--:--:--';
+
 /** Seconds as `mm:ss`, or `h:mm:ss` from the first hour, in the digits of `tag`. */
 export function formatClock(tag: string, seconds: number): string {
     const whole = Math.max(0, Math.floor(seconds));

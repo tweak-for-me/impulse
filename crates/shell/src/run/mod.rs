@@ -1,6 +1,7 @@
 //! Running the open game's trainer: LAUNCH + ATTACH, the cheat values going to it, STOP, and what a run keeps.
 
 mod ask;
+mod blocked;
 mod clock;
 mod elevation;
 mod resume;
@@ -14,6 +15,7 @@ use crate::ui::{
 use std::{mem, sync::Arc, time::Instant};
 
 pub use ask::{Ask, Closed as AskClosed};
+pub use blocked::Blocked;
 use blocking::unblock;
 use client::{
     library::{Game, GameId},
@@ -200,12 +202,8 @@ impl Runs {
         self.is_active() && self.game() == Some(game)
     }
 
-    /// Nothing runs before the cheat list is there or for a game not installed, and one run at a time; under Wine only the hosted game.
     pub fn can_start(&self, game: &Game, cx: &App) -> bool {
-        !self.is_active()
-            && game.installed()
-            && (!client::wine() || self.hosted.as_ref() == Some(&game.id))
-            && self.trainers.read(cx).sheet(&game.id).is_some()
+        self.blocked(game, cx).is_none()
     }
 
     pub fn state(&self, game: &GameId) -> State<'_> {

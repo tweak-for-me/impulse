@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use model::{Cheat, Chord, Ref};
+use model::{Cheat, Chord, Kind, Ref};
 use serde::{Deserialize, Serialize};
 
 use crate::storage::{Paths, Stored};
@@ -205,6 +205,23 @@ impl Store {
     }
 }
 
+/// A slot's cap, as the window's row and the panel print it: a pair's arrow (`Kind::slots` order), then `body`.
+pub fn cap(kind: Kind, slot: usize, body: &str) -> String {
+    let arrow = match (kind, slot) {
+        (Kind::Selection, 0) => "← ",
+        (Kind::Selection, _) => "→ ",
+        (Kind::Number | Kind::Slider, 0) => "↓ ",
+        (Kind::Number | Kind::Slider, _) => "↑ ",
+        _ => "",
+    };
+    format!("{arrow}{body}")
+}
+
+/// The bound slots' caps; none for a cheat without keys.
+pub fn bound_caps(kind: Kind, slots: &[Option<Chord>]) -> Vec<String> {
+    slots.iter().enumerate().filter_map(|(slot, chord)| chord.map(|chord| cap(kind, slot, &chord.to_string()))).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -272,6 +289,15 @@ mod tests {
         assert_eq!(clash(&slots, (0, 1), f1, |_| true), Some(Clash::Reserved), "the overlay's key comes first");
         let pair = vec![vec![Some(chord(&[17, 112]))]];
         assert_eq!(clash(&pair, (1, 0), chord(&[112, 17]), |_| false), Some(Clash::Slots { held: vec![(0, 0)], keep: true }));
+    }
+
+    #[test]
+    fn caps_name_a_pair_s_direction_and_skip_an_unbound_slot() {
+        let (f1, f2) = (chord(&[112]), chord(&[113]));
+        assert_eq!(bound_caps(Kind::Slider, &[Some(f1), Some(f2)]), [format!("↓ {f1}"), format!("↑ {f2}")]);
+        assert_eq!(bound_caps(Kind::Selection, &[None, Some(f2)]), [format!("→ {f2}")]);
+        assert_eq!(bound_caps(Kind::Toggle, &[Some(f1)]), [f1.to_string()]);
+        assert!(bound_caps(Kind::Button, &[None]).is_empty());
     }
 
     #[test]

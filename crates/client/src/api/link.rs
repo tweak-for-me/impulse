@@ -17,8 +17,9 @@ use super::{Command, PanelScript, View};
 const ASKS: usize = 64;
 /// Notes kept until their device reads them.
 const NOTES: usize = 16;
-/// Kept views, in the order a device needs them: Locale follows Hello, values name the sheet the trainer view brought.
-const KINDS: usize = 6;
+/// Kept views, in the order a device needs them: Theme and Locale follow Hello, values name the sheet the trainer view
+/// brought.
+const KINDS: usize = 7;
 /// Cap on a serialized `Locale` frame so it stays well under `remote`'s 64 KB WebSocket limit.
 const LOCALE_LIMIT: usize = 32 * 1024;
 
@@ -107,11 +108,12 @@ impl Views {
         let Some(json) = json else { return };
         let kind = match view {
             View::Hello { .. } => 0,
-            View::Locale { .. } => 1,
-            View::Library { .. } => 2,
-            View::Trainer { .. } => 3,
-            View::Values { .. } => 4,
-            View::Run { .. } => 5,
+            View::Theme { .. } => 1,
+            View::Locale { .. } => 2,
+            View::Library { .. } => 3,
+            View::Trainer { .. } => 4,
+            View::Values { .. } => 5,
+            View::Run { .. } => 6,
             View::Note { .. } => return log::warn!("a note is for a device: Views::note"),
         };
         let mut board = lock(&self.0);
@@ -271,15 +273,16 @@ mod tests {
     }
 
     #[test]
-    fn locale_is_delivered_right_after_hello_on_connect() {
+    fn theme_and_locale_are_delivered_right_after_hello_on_connect() {
         let (server, views, _) = link();
         let (_wake, mut seen) = server.feed().watch();
         views.publish(&View::Library { games: Vec::new() });
         views.publish(&View::Locale { tag: "ja".into(), layers: Vec::new(), script: PanelScript::Ja });
-        views.publish(&View::Hello { version: 2, accent: "#00ffd5".into() });
+        views.publish(&View::Theme { vars: vec![("--unit".into(), "4px".into())] });
+        views.publish(&View::Hello { version: 3 });
         let sent = server.feed().since(1, &mut seen).unwrap();
-        assert_eq!(sent.len(), 3);
-        assert!(sent[0].contains(r#""type":"hello""#) && sent[1].contains(r#""type":"locale""#) && sent[2].contains(r#""type":"library""#));
+        let kinds: Vec<_> = sent.iter().map(|json| serde_json::from_str::<serde_json::Value>(json).unwrap()["type"].clone()).collect();
+        assert_eq!(kinds, ["hello", "theme", "locale", "library"]);
     }
 
     #[test]

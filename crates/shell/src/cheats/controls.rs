@@ -20,7 +20,8 @@ use model::{Cheat, Kind};
 use tweak_ui::{
     Role, Text, Tokens, tokens,
     widgets::{
-        Dropdown, MenuEvent, Press, Size, Slider, Variant, WithTip, button, icon, pressable, separator, switch, text, text_field, tip,
+        Dropdown, MenuEvent, Press, Size, Slider, Variant, WithTip, button, icon, pressable, separator, switch, switch_pair, text,
+        text_field, tip,
     },
 };
 
@@ -127,7 +128,8 @@ impl CheatList {
         let name = printed.rows[index].name.clone();
         let value_color = if live { tk.color.accent.ink } else { tk.color.text_3 };
         match cheat.kind {
-            Kind::Toggle => switch(("toggle", index), name, live, cx)
+            // A mod names its state in every theme, as on the remote panel.
+            Kind::Toggle => switch_pair(("toggle", index), name, live, cx)
                 .disabled(!running)
                 .on_press({
                     let game = printed.game.clone();

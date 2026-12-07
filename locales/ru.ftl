@@ -918,6 +918,10 @@ remote-note-busy = Уже идёт сессия или трейнер ещё н�
 remote-note-nothing-on = Сначала включите хотя бы один мод.
 remote-note-name = Сначала назовите коллекцию.
 remote-note-full = Слишком много коллекций для этого трейнера.
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1159,31 +1163,34 @@ wand-trainer-file-missing = файл трейнера не найден (404): �
 
 ## Panel
 
-panel-brand = Impulse · Пульт
-panel-no-game = Игра не открыта
-panel-dock-no-run = Не в игре
 panel-drawer-close = Закрыть
 panel-search-clear = Очистить поиск
 panel-link-open = В сети
 panel-link-connecting = Подключение
 panel-link-lost = Не в сети
 panel-connection-title = Подключение
-panel-connection-close = Закрыть панель подключения
 panel-connection-pairing = Чтобы подключить другое устройство, нажмите значок телефона вверху окна Impulse. Отсканируйте QR-код устройством, которое хотите подключить.
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = Язык и цвет акцента — как в Impulse.
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = Не удалось подключить устройство
 panel-placeholder-refused-body = Код уже использовали, срок его действия истёк или было слишком много попыток. Отсканируйте новый QR-код в Impulse.
 panel-placeholder-outdated = Обновите страницу
 panel-placeholder-outdated-body = Impulse обновился, а эта страница устарела.
 panel-placeholder-reload = Обновить
 panel-placeholder-offline = Нет подключения
-panel-placeholder-offline-body = Откройте Impulse на ПК и нажмите значок телефона вверху окна. Включите «Доступ с телефона» и отсканируйте QR-код. Подключитесь к той же сети, что и ПК.
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = Подключение к Impulse
 panel-placeholder-pick = Выберите игру
 panel-placeholder-pick-body = Откройте библиотеку и выберите игру.
 panel-placeholder-browse = Открыть библиотеку
 panel-library-title = Библиотека
-panel-library-close = Закрыть библиотеку
 panel-library-count = { $count ->
     [one] { $count } игра
     [few] { $count } игры
@@ -1194,7 +1201,7 @@ panel-library-search = Поиск игр
 panel-library-playing = Сейчас в игре
 panel-library-favorites = Избранное
 panel-library-all = Все игры
-panel-library-open = Открыта
+# panel-library-live = Live
 panel-library-no-match = Нет игр по запросу «{ $query }»
 panel-library-empty = Библиотека пуста.
 panel-game-start = Запустить игру и трейнер
@@ -1206,6 +1213,10 @@ panel-run-starting = Запуск
 panel-run-live = Трейнер работает
 panel-run-stopping = Остановка
 panel-run-failed = Не удалось запустить
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = Трейнера пока нет
 panel-sheet-none-body = Для этой игры пока нет трейнера. Когда он появится, Impulse отметит игру в библиотеке.
 panel-sheet-pending = Загрузка списка читов
@@ -1219,41 +1230,41 @@ panel-sheet-matches = { $count ->
     [many] { $count } совпадений
    *[other] { $count } совпадения
 }
-panel-sheet-end = Всего · { $count ->
-    [one] { $count } мод
-    [few] { $count } мода
-    [many] { $count } модов
-   *[other] { $count } мода
-}
 panel-section-mods = { $count ->
     [one] { $count } мод
     [few] { $count } мода
     [many] { $count } модов
    *[other] { $count } мода
 }
-panel-section-mods-on = { $count ->
-    [one] { $count } мод
-    [few] { $count } мода
-    [many] { $count } модов
-   *[other] { $count } мода
-} · { $on }/{ $toggles } вкл.
 panel-cheat-pin = Закрепить { $name }
 panel-cheat-unpin = Открепить { $name }
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
 panel-actions-reset = Сброс
 panel-actions-collect = Коллекция
 panel-actions-forget = Удалить коллекцию { $name }
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = Новая коллекция
 panel-collect-tip = В коллекцию попадут все включённые моды.
 panel-collect-name = Название
-panel-collect-cancel = Отмена
 panel-collect-save = Сохранить
-panel-collect-close = Закрыть
 panel-control-press = Применить
 panel-control-apply = Применить
+# panel-control-staged = Not applied
 panel-control-value = { $name }: значение
 panel-control-decrease = Уменьшить { $name }
 panel-control-increase = Увеличить { $name }
 panel-control-no-options = Нет вариантов
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = Ваши карты на каждом ПК

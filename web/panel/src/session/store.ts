@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { shallowReactive, shallowReadonly } from 'vue';
 
 import type { Command, View } from '@/api';
 
@@ -6,12 +6,13 @@ import { initial, reduce, type State } from './state';
 
 const RETRY_FIRST = 1000;
 const RETRY_LAST = 10_000;
-const NOTE_LIFE = 4000;
 
-let state: State = initial;
+// Field by field: a values view re-renders what reads the values, not the whole page.
+const state = shallowReactive<State>({ ...initial });
+const shown = shallowReadonly(state) as State;
 let socket: WebSocket | null = null;
 let retryTimer: number | null = null;
-const listeners = new Set<() => void>();
+let local: ((command: Command) => void) | null = null;
 
 function clearRetry(): void {
     if (retryTimer !== null) {
@@ -20,30 +21,18 @@ function clearRetry(): void {
     }
 }
 
-function update(next: State): void {
-    state = next;
-    for (const listener of listeners) listener();
+function update(patch: Partial<State>): void {
+    Object.assign(state, patch);
 }
 
-function subscribe(listener: () => void): () => void {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-}
-
+/** The newest of each view, read only. */
 export function useSession(): State {
-    return useSyncExternalStore(subscribe, () => state);
+    return shown;
 }
 
 /** A view from the app; the demo feeds them too. */
 export function receive(view: View): void {
-    update(reduce(state, view));
-    if (view.type === 'note') {
-        const note = state.notes[state.notes.length - 1];
-        window.setTimeout(
-            () => update({ ...state, notes: state.notes.filter((kept) => kept !== note) }),
-            NOTE_LIFE,
-        );
-    }
+    update(reduce(view));
 }
 
 /** A game's cover, served once the window has shown it. */
@@ -51,12 +40,18 @@ export const coverOf = (game: number): string => `/art/${game}`;
 
 /** The link is up; the demo has none and says so too. */
 export function opened(): void {
-    update({ ...state, link: 'open', refused: false });
+    update({ link: 'open', opened: Date.now(), refused: false });
 }
 
 /** Dropped while the socket is down: the views that come back with it are the truth. */
 export function send(command: Command): void {
-    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(command));
+    if (local) local(command);
+    else if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(command));
+}
+
+/** The demo answers the commands itself. */
+export function answerLocally(answer: (command: Command) => void): void {
+    local = answer;
 }
 
 /** Pairs with the code the address brought (the QR code's), out of the address bar first; `true` if taken. */
@@ -65,7 +60,7 @@ async function pair(): Promise<boolean> {
     if (!code) return false;
     history.replaceState(null, '', location.pathname + location.search);
     const answer = await fetch('/pair', { method: 'POST', body: code }).catch(() => null);
-    update({ ...state, refused: !answer?.ok });
+    update({ refused: !answer?.ok });
     return answer?.ok ?? false;
 }
 
@@ -104,14 +99,14 @@ function open(retry: number): void {
         try {
             receive(JSON.parse(event.data) as View);
         } catch {
-            // Ignore malformed frames rather than breaking the session loop.
+            // A malformed frame is dropped rather than breaking the session loop.
         }
     };
     ws.onclose = () => {
         if (socket !== ws) return;
         socket = null;
         // The next socket sends every view again: until its run and values come, nothing acts.
-        update({ ...state, link: wasOpen ? 'connecting' : 'lost', values: null, run: null });
+        update({ link: wasOpen ? 'connecting' : 'lost', opened: null, values: null, run: null });
         const nextRetry = wasOpen ? RETRY_FIRST : Math.min(retry * 2, RETRY_LAST);
         retryTimer = window.setTimeout(() => {
             retryTimer = null;

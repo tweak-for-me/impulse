@@ -1,8 +1,7 @@
 //! The hotkey caps of a cheat row: one per slot; a click binds it.
 
-use client::{library::GameId, trainer::Sheet};
+use client::{bindings::cap, library::GameId, trainer::Sheet};
 use gpui_kit::{App, Entity, IntoElement, SharedString, Window, component::h_flex, prelude::*};
-use model::Kind;
 use tweak_ui::{
     tokens,
     widgets::{Press, keycap_button, tip, tipped},
@@ -10,18 +9,6 @@ use tweak_ui::{
 
 use super::{Hotkeys, Target, popover::popover};
 use crate::ui::{key, text::t};
-
-/// A slot's cap: a pair's arrow (`Kind::slots` order), then `body`.
-pub fn cap(kind: Kind, slot: usize, body: &str) -> SharedString {
-    let arrow = match (kind, slot) {
-        (Kind::Selection, 0) => "← ",
-        (Kind::Selection, _) => "→ ",
-        (Kind::Number | Kind::Slider, 0) => "↓ ",
-        (Kind::Number | Kind::Slider, _) => "↑ ",
-        _ => "",
-    };
-    format!("{arrow}{body}").into()
-}
 
 /// `keys`: the slots' labels as printed; `shared`: which of them another cheat's hotkey is the same as.
 pub fn caps(
@@ -41,7 +28,7 @@ pub fn caps(
         let asked = bound.conflict_at(game, &cheat.id, slot).is_some();
         let text = match held {
             Some(held) => {
-                cap(cheat.kind, slot, &held.map_or_else(|| t(cx, key::HOTKEYS_PRESS_KEYS).to_string(), |chord| chord.to_string()))
+                cap(cheat.kind, slot, &held.map_or_else(|| t(cx, key::HOTKEYS_PRESS_KEYS).to_string(), |chord| chord.to_string())).into()
             }
             None => label.clone(),
         };

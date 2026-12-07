@@ -34,13 +34,16 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
           cache-dependency-path: impulse/web/panel/pnpm-lock.yaml
 
-      - name: Build the remote panel
-        shell: pwsh
-        run: ./scripts/panel.ps1
+      # Types, lint, the build the next cargo build embeds, and the tests.
+      - name: Verify the remote panel
+        working-directory: impulse/web/panel
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm verify
 
       # Only the default branch saves the cache: a pull request reads it.
       - uses: Swatinem/rust-cache@v2

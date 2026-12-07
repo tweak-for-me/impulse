@@ -83,7 +83,7 @@ impl Remote {
         cx.observe(&settings, |remote, settings, cx| match (serves(settings.read(cx).prefs()), matches!(remote.state, State::Off)) {
             (true, true) => remote.start(cx),
             (false, false) => remote.stop(cx),
-            _ => remote.touch(Dirty::HELLO, cx),
+            _ => remote.touch(Dirty::THEME, cx),
         })
         .detach();
         // A language, an override or a source's catalogs: the views' words and the panel's captions follow.
@@ -95,13 +95,14 @@ impl Remote {
                 TrainerEvent::Installed(game) | TrainerEvent::Changed(game) if open(game) => Dirty::LIBRARY | Dirty::TRAINER,
                 TrainerEvent::Installed(_) | TrainerEvent::Changed(_) => Dirty::LIBRARY,
                 TrainerEvent::Set { game, .. } if open(game) => Dirty::VALUES,
+                TrainerEvent::Rebound(game) if open(game) => Dirty::TRAINER,
                 _ => return,
             };
             remote.touch(dirty, cx);
         })
         .detach();
         // An `auto` accent follows the stage's media once it loads, with no settings change.
-        cx.observe_global::<Theme>(|remote, cx| remote.touch(Dirty::HELLO, cx)).detach();
+        cx.observe_global::<Theme>(|remote, cx| remote.touch(Dirty::THEME, cx)).detach();
         // Not `observe`: the run clock notifies every second.
         cx.subscribe(&runs, |remote, _, event: &RunEvent, cx| {
             if !matches!(event, RunEvent::Pressed(_)) {

@@ -6,7 +6,7 @@ use client::{bindings, library::GameId, trainer::Sheet};
 use gpui_kit::{App, AppContext as _, Entity, SharedString, Subscription, Window, component::input::InputState};
 use model::{Cheat, Chord, Kind};
 
-use crate::{hotkeys::cap, ui::text::text};
+use crate::ui::text::text;
 
 // Room for the largest amounts trainers take.
 const INPUT_CHARS: usize = 12;
@@ -102,7 +102,7 @@ const UNBOUND: &str = "-";
 
 fn caps(kind: Kind, slots: &[Option<Chord>]) -> Vec<SharedString> {
     let body = |chord: &Option<Chord>| chord.map_or_else(|| UNBOUND.to_owned(), |chord| chord.to_string());
-    slots.iter().enumerate().map(|(slot, chord)| cap(kind, slot, &body(chord))).collect()
+    slots.iter().enumerate().map(|(slot, chord)| bindings::cap(kind, slot, &body(chord)).into()).collect()
 }
 
 /// A cheat's section as printed: the source's worded name, else its id.

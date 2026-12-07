@@ -1,0 +1,53 @@
+<script setup lang="ts">
+import { TwCollapsible, TwIcon } from '@tweak/ui';
+import { computed, ref } from 'vue';
+
+import { useT } from '@/i18n/texts';
+import type { Ready } from '@/session/state';
+
+import { countToggles, type Shown } from '../model/sections';
+import CheatItem from './CheatItem.vue';
+
+/** A section as the app named it; a search keeps every section open. */
+const props = defineProps<{
+    shown: Shown;
+    ready: Ready;
+    sheet: number;
+    values: number[] | null;
+    query: string;
+    online: boolean;
+    live: boolean;
+}>();
+
+const t = useT();
+const folded = ref(false);
+const open = computed({
+    get: () => props.query !== '' || !folded.value,
+    set: (next: boolean) => {
+        folded.value = !next;
+    },
+});
+const count = computed(() => String(props.shown.cheats.length).padStart(2, '0'));
+const on = computed(() => countToggles(props.ready, props.values, props.shown.cheats));
+</script>
+
+<template>
+    <TwCollapsible v-model:open="open" :title="shown.section.name" :count as="section">
+        <template v-if="shown.section.pinned" #icon>
+            <TwIcon name="icon-[lucide--pin]" class="shrink-0 text-accent-ink" />
+        </template>
+        <template v-if="on.toggles" #aside>{{ t('panel-session-on', on) }}</template>
+        <ul class="flex flex-col divide-y divide-stroke-1">
+            <CheatItem
+                v-for="cheat in shown.cheats"
+                :key="cheat"
+                :row="ready.cheats[cheat]!"
+                :cheat
+                :sheet
+                :value="values?.[cheat]"
+                :query
+                :online
+                :live />
+        </ul>
+    </TwCollapsible>
+</template>

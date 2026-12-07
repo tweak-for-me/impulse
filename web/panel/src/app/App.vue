@@ -1,0 +1,120 @@
+<script setup lang="ts">
+import { applyTheme, TwBar, TwButton, TwCallout, TwToaster, useToast } from '@tweak/ui';
+import { computed, watch, watchEffect } from 'vue';
+
+import { scripted } from '@/i18n/fonts';
+import { provideTexts, texts } from '@/i18n/texts';
+import GameHeader from '@/library/ui/GameHeader.vue';
+import LibraryDrawer from '@/library/ui/LibraryDrawer.vue';
+import LibrarySidebar from '@/library/ui/LibrarySidebar.vue';
+import { isLive, isOutdated, valuesOf } from '@/session/state';
+import { useSession } from '@/session/store';
+import { useDrawers } from '@/shared/drawers';
+import { useWide } from '@/shared/wide';
+import TrainerSheet from '@/trainer/ui/TrainerSheet.vue';
+
+import BottomBar from './ui/BottomBar.vue';
+import ConnectionDrawer from './ui/ConnectionDrawer.vue';
+import Placeholder from './ui/Placeholder.vue';
+import SessionStatus from './ui/SessionStatus.vue';
+import TopBar from './ui/TopBar.vue';
+import { why } from './why';
+
+const state = useSession();
+const words = computed(() => texts(state.locale?.tag ?? 'en', state.locale?.layers));
+provideTexts(words);
+const t = (id: string) => words.value.t(id);
+
+// The page's language picks the phone's own fonts for what the theme's lack, and its numbers.
+watchEffect(() => {
+    document.documentElement.lang = words.value.tag;
+});
+watchEffect(() => {
+    if (state.theme) applyTheme(scripted(state.theme.vars, state.locale?.script ?? 'default'));
+});
+const { add } = useToast();
+watch(
+    () => state.note,
+    (note) => note && add({ title: note.text }),
+);
+
+const { open: drawer, model } = useDrawers<'connection' | 'library'>();
+const connection = model('connection');
+const library = model('library');
+
+const game = computed(() => state.games.find((one) => one.game === state.trainer?.game) ?? null);
+const blocked = computed(() => why(state, game.value));
+// Commands go only to an app that speaks this page's protocol.
+const online = computed(() => state.link === 'open' && state.hello !== null && !isOutdated(state));
+// A link the page had and lost: the mods wait for it, the page keeps what it showed.
+const lost = computed(() => state.hello !== null && state.link !== 'open');
+const wide = useWide();
+// The library stands beside the trainer once the app has spoken.
+const sidebar = computed(() => wide.value && (!blocked.value || blocked.value === 'pick'));
+const reload = () => location.reload();
+</script>
+
+<template>
+    <!-- Notes stand above the bottom bar. -->
+    <div class="flex h-dvh flex-col" :style="!wide && '--toast-offset-bottom: calc(var(--control-h-lg) + var(--unit) * 5 + 1px)'">
+        <TopBar :link="state.link" @connection="drawer = 'connection'" />
+        <div class="flex min-h-0 flex-1">
+            <LibrarySidebar v-if="sidebar" :games="state.games" :run="state.run" :online />
+            <main class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+                <div v-if="lost" :class="wide ? 'px-u-6 pt-u-4' : 'px-u-4 pt-u-3'">
+                    <TwCallout tone="danger" icon="icon-[lucide--wifi-off]" :text="t('panel-link-lost-body')" />
+                </div>
+                <Placeholder v-if="blocked" :why="blocked" />
+                <template v-else-if="game && state.trainer">
+                    <GameHeader :game :run="state.run" :trainer="state.trainer" :online @library="drawer = 'library'">
+                        <template #session>
+                            <SessionStatus
+                                :game
+                                :run="state.run"
+                                :trainer="state.trainer"
+                                :values="valuesOf(state)"
+                                class="max-w-72 items-center self-stretch border-r border-stroke-1 pr-u-6 text-center" />
+                        </template>
+                    </GameHeader>
+                    <TrainerSheet
+                        :key="game.game"
+                        :trainer="state.trainer"
+                        :values="valuesOf(state)"
+                        :online
+                        :live="isLive(state)" />
+                </template>
+            </main>
+        </div>
+        <BottomBar
+            v-if="!blocked && game && !wide"
+            :game
+            :run="state.run"
+            :trainer="state.trainer"
+            :values="valuesOf(state)"
+            :online
+            @library="drawer = 'library'" />
+        <TwBar v-else-if="blocked === 'outdated' || (blocked === 'pick' && !wide)" edge="bottom" as="footer">
+            <TwButton
+                v-if="blocked === 'outdated'"
+                block
+                size="lg"
+                tone="accent"
+                icon="icon-[lucide--refresh-cw]"
+                :label="t('panel-placeholder-reload')"
+                @click="reload" />
+            <TwButton
+                v-else
+                block
+                size="lg"
+                tone="accent"
+                icon="icon-[lucide--library]"
+                :label="t('panel-placeholder-browse')"
+                aria-haspopup="dialog"
+                @click="drawer = 'library'" />
+        </TwBar>
+        <ConnectionDrawer v-model:open="connection" :link="state.link" :since="state.opened" />
+        <LibraryDrawer v-if="!wide" v-model:open="library" :games="state.games" :run="state.run" :online />
+        <TwToaster :label="t('panel-notes')" :dismiss-label="t('panel-note-dismiss')" />
+    </div>
+</template>
+
