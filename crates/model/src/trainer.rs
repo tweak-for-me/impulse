@@ -105,6 +105,8 @@ pub struct Args {
     pub button: bool,
     /// What a button cheat sends when pressed.
     pub pressed: f64,
+    /// Each value is a write the game then owns, not a state: no rest to go back to, never kept or reset.
+    pub once: bool,
 }
 
 impl Args {

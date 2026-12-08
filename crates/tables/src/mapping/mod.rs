@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::{HashMap, HashSet, hash_map::Entry};
+use std::collections::{HashMap, HashSet};
 
 use icu_normalizer::ComposingNormalizerBorrowed;
 use model::{Args, Cheat, Chord, Kind, Text};
@@ -30,8 +30,8 @@ pub enum Binding {
     Value { record: i64, float: bool, hex: bool },
     /// The value: the list's entry at the index sent.
     Choice { record: i64, values: Vec<String> },
-    /// The value one of the table's hotkeys sets, as the table wrote it.
-    Preset { record: i64, value: String },
+    /// One of the table's hotkeys, run by CE as its key would: it sets or steps the value in the game.
+    Hotkey { record: i64, hotkey: i64 },
 }
 
 /// Where a record shows.
@@ -66,24 +66,32 @@ pub fn map(records: &[Record], freeze: impl Fn(&str) -> String) -> Mapped {
             parent: place.parent.map(|id| id.to_string()),
         };
         let (id, name, runs_lua) = (record.id.to_string(), name(record), lua.contains(&record.id));
-        let toggle = action(record, "mrhToggleActivation");
+        let (toggle, switched) = (action(record, "mrhToggleActivation"), switcher(record, &by_id).is_some());
         if hook(record) && !runs_lua {
-            mapped.add(Cheat { hotkeys: vec![chord(toggle)], ..row(id, name, Kind::Toggle) }, Binding::Active(record.id));
+            // One its parent switches has no toggle of its own.
+            if !switched {
+                mapped.add(Cheat { hotkeys: vec![chord(toggle)], ..row(id, name, Kind::Toggle) }, Binding::Active(record.id));
+            }
         } else if record.group && !runs_lua {
             // A category: its name is on its records.
-        } else if let Some(value) = (!runs_lua).then(|| value(record)).flatten() {
-            let main = row(id.clone(), name.clone(), Kind::Unknown);
-            mapped.add(Cheat { kind: value.kind, args: value.args, hotkeys: value.hotkeys, ..main }, value.binding);
-            let named = toggle.map(|hotkey| clean(&hotkey.name)).filter(|named| !named.is_empty());
-            let frozen = row(format!("{id}/freeze"), named.unwrap_or_else(|| freeze(&name)), Kind::Toggle);
-            mapped.add(Cheat { hotkeys: vec![chord(toggle)], ..frozen }, Binding::Active(record.id));
-            for preset in record.hotkeys.iter().filter(|hotkey| hotkey.action == "mrhSetValue") {
-                let named = Some(clean(&preset.name)).filter(|named| !named.is_empty());
-                let button =
-                    row(format!("{id}/hotkey/{}", preset.id), named.unwrap_or_else(|| format!("{name} = {}", preset.value)), Kind::Button);
+        } else if let Some((kind, args, binding, float)) = (!runs_lua).then(|| value(record)).flatten() {
+            mapped.add(Cheat { args, ..row(id.clone(), name.clone(), kind) }, binding);
+            if !switched {
+                let named = toggle.map(|hotkey| clean(&hotkey.name)).filter(|named| !named.is_empty());
+                let frozen = row(format!("{id}/freeze"), named.unwrap_or_else(|| freeze(&name)), Kind::Toggle);
+                mapped.add(Cheat { hotkeys: vec![chord(toggle)], ..frozen }, Binding::Active(record.id));
+            }
+            // CE runs the first hotkey of an id, and sets its value as it would a typed one.
+            let mut ids = HashSet::new();
+            let first = record.hotkeys.iter().filter(|hotkey| ids.insert(hotkey.id));
+            let plain = first.filter(|hotkey| literal(&hotkey.value, float, record.hex).is_some());
+            for (hotkey, sign) in plain.filter_map(|hotkey| Some((hotkey, writes(&hotkey.action)?))) {
+                let named = Some(clean(&hotkey.name)).filter(|named| !named.is_empty());
+                let named = named.unwrap_or_else(|| format!("{name} {sign} {}", hotkey.value));
+                let button = row(format!("{id}/hotkey/{}", hotkey.id), named, Kind::Button);
                 let args = Args { pressed: 1., ..Args::default() };
-                let binding = Binding::Preset { record: record.id, value: preset.value.clone() };
-                mapped.add(Cheat { args, hotkeys: vec![chord(Some(preset))], ..button }, binding);
+                let binding = Binding::Hotkey { record: record.id, hotkey: hotkey.id };
+                mapped.add(Cheat { args, hotkeys: vec![chord(Some(hotkey))], ..button }, binding);
             }
         } else {
             // Listed so the user sees what the table holds, never set.
@@ -94,12 +102,10 @@ pub fn map(records: &[Record], freeze: impl Fn(&str) -> String) -> Mapped {
 }
 
 impl Mapped {
-    /// A row that sets something, keyed by its id; a repeat (a hotkey id twice in a damaged table) is dropped.
+    /// A row that sets something, keyed by its id.
     fn add(&mut self, cheat: Cheat, binding: Binding) {
-        if let Entry::Vacant(slot) = self.bindings.entry(cheat.id.clone()) {
-            slot.insert(binding);
-            self.cheats.push(Cheat { key: Some(cheat.id.clone()), ..cheat });
-        }
+        self.bindings.insert(cheat.id.clone(), binding);
+        self.cheats.push(Cheat { key: Some(cheat.id.clone()), ..cheat });
     }
 }
 
@@ -110,7 +116,7 @@ fn lua(records: &[&Record], by_id: &HashMap<i64, &Record>) -> HashSet<i64> {
         let mut next = Some(record);
         // Ends: an id is marked once.
         while let Some(up) = next.filter(|up| lua.insert(up.id)) {
-            next = up.parent.and_then(|id| by_id.get(&id).copied()).filter(|parent| has(parent, "moActivateChildrenAsWell"));
+            next = switcher(up, by_id);
         }
     }
     lua
@@ -126,7 +132,7 @@ fn place(record: &Record, by_id: &HashMap<i64, &Record>) -> Option<Place> {
         if has(up, "moAlwaysHideChildren") {
             return None;
         }
-        if hook(up) {
+        if hook(up) && switcher(up, by_id).is_none() {
             parent.get_or_insert(up.id);
         } else if up.group {
             groups.push(up);
@@ -139,46 +145,59 @@ fn place(record: &Record, by_id: &HashMap<i64, &Record>) -> Option<Place> {
 
 /// A script, or a group that switches its records with it: what lies under it waits on its activation.
 fn hook(record: &Record) -> bool {
-    record.kind == SCRIPT || record.group && has(record, "moActivateChildrenAsWell")
+    record.kind == SCRIPT || record.group && switches(record)
 }
 
-struct Value {
-    kind: Kind,
-    args: Args,
-    hotkeys: Vec<Option<Chord>>,
-    binding: Binding,
+/// CE switches its children on along with it.
+fn switches(record: &Record) -> bool {
+    has(record, "moActivateChildrenAsWell")
 }
 
-/// A number or a list; `None` for a kind that is neither.
-fn value(record: &Record) -> Option<Value> {
+/// The parent CE switches it on along with: its activation is that parent's.
+fn switcher<'a>(record: &Record, by_id: &HashMap<i64, &'a Record>) -> Option<&'a Record> {
+    record.parent.and_then(|id| by_id.get(&id).copied()).filter(|parent| switches(parent))
+}
+
+/// A number (typed, then set) or a list, each value written once: the game's value is never read back; and whether it
+/// is a float. `None` for a kind that is neither, or a list with a value not a plain number.
+fn value(record: &Record) -> Option<(Kind, Args, Binding, bool)> {
     let (args, float) = number(record)?;
     if !record.choices.is_empty() {
         let options = record.choices.iter().map(|choice| clean(&choice.name)).collect();
-        let values = record.choices.iter().map(|choice| choice.value.clone()).collect();
-        let args = Args { options, ..Args::default() };
-        // CE's step keys add to the value, not move along the list: left unbound.
-        return Some(Value { kind: Kind::Selection, args, hotkeys: Vec::new(), binding: Binding::Choice { record: record.id, values } });
+        let values = record.choices.iter().map(|choice| literal(&choice.value, float, record.hex)).collect::<Option<_>>()?;
+        let args = Args { options, once: true, ..Args::default() };
+        return Some((Kind::Selection, args, Binding::Choice { record: record.id, values }, float));
     }
-    let (down, up) = (action(record, "mrhDecreaseValue"), action(record, "mrhIncreaseValue"));
-    let amounts: Vec<Option<f64>> = [down, up].into_iter().flatten().map(|hotkey| amount(record, &hotkey.value)).collect();
-    // The control steps both ways by one amount: keys that step by two are left unbound.
-    let step = amounts.first().copied().flatten().filter(|by| amounts.iter().all(|other| *other == Some(*by)));
-    let hotkeys = if step.is_some() { vec![chord(down), chord(up)] } else { Vec::new() };
     let binding = Binding::Value { record: record.id, float, hex: record.hex };
-    Some(Value { kind: Kind::Number, args: Args { step: step.or(args.step), ..args }, hotkeys, binding })
+    Some((Kind::Number, Args { button: true, once: true, ..args }, binding, float))
 }
 
-/// A positive step as CE reads it: in hex when the record shows hex.
-fn amount(record: &Record, text: &str) -> Option<f64> {
+/// `text` if a plain number of the record's type: CE runs a value with math or brackets as Lua.
+fn literal(text: &str, float: bool, hex: bool) -> Option<String> {
     let text = text.trim();
-    let amount = if record.hex { u32::from_str_radix(text, 16).ok().map(f64::from) } else { text.parse().ok() };
-    amount.filter(|amount| *amount > 0.)
+    let plain = match (float, hex) {
+        (true, _) => text.parse::<f64>().is_ok_and(f64::is_finite),
+        (false, true) => i64::from_str_radix(text, 16).is_ok(),
+        (false, false) => text.parse::<i64>().is_ok(),
+    };
+    plain.then(|| text.to_owned())
+}
+
+/// A hotkey that writes the value, as its button's name tells it: CE runs it on the value in the game.
+fn writes(action: &str) -> Option<char> {
+    match action {
+        "mrhSetValue" => Some('='),
+        "mrhIncreaseValue" => Some('+'),
+        "mrhDecreaseValue" => Some('-'),
+        _ => None,
+    }
 }
 
 /// The bounds its type holds and whether it is a float; `None` for a type not a number.
 fn number(record: &Record) -> Option<(Args, bool)> {
     let (min, max) = match (record.kind.as_str(), record.signed) {
-        ("vtSingle" | "vtDouble", _) => return Some((Args::default(), true)),
+        // Shown in hex, CE would write a float as the bits of a double.
+        ("vtSingle" | "vtDouble", _) if !record.hex => return Some((Args::default(), true)),
         ("vtByte", false) => (0., u8::MAX.into()),
         ("vtByte", true) => (i8::MIN.into(), i8::MAX.into()),
         ("vtWord", false) => (0., u16::MAX.into()),

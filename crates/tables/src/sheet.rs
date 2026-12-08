@@ -5,16 +5,16 @@ use std::{sync::Arc, time::Duration};
 use anyhow::{Context, Result, anyhow};
 use futures::{
     FutureExt, StreamExt,
-    future::{self, BoxFuture},
     stream::{self, BoxStream},
 };
-use model::{Attach, Failure, FailureKind, Launch, Pick, Plan, Runner, Snapshot, Target, Trainer};
+use model::{Failure, FailureKind, Launch, Pick, Plan, Snapshot, Target, Trainer};
 
 use crate::{
     cheat_engine::CheatEngine,
     engine::{Engine, Record},
     index::{Entry, Index},
     mapping::{self, Mapped},
+    run::Runner,
     texts::{self, READ_FAILED},
 };
 
@@ -39,7 +39,7 @@ pub fn trainer(index: Arc<Index>, ce: Arc<CheatEngine>, id: String) -> BoxStream
                 return stream::iter([Snapshot::Cached(None), Snapshot::Fresh(Err(failed(gone)))]).boxed();
             };
             if let Some(mapped) = mapped {
-                return stream::iter([Snapshot::Cached(Some(sheet(mapped)))]).boxed();
+                return stream::iter([Snapshot::Cached(Some(sheet(mapped, index.clone(), ce.clone(), entry.revision)))]).boxed();
             }
             let fresh = fresh(index.clone(), ce.clone(), entry).map(|fresh| Snapshot::Fresh(fresh.map_err(failed)));
             stream::iter([Snapshot::Cached(None)]).chain(stream::once(fresh)).boxed()
@@ -53,14 +53,14 @@ async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, entry: Entry) -> Result<
         let (index, revision) = (index.clone(), entry.revision.clone());
         blocking::unblock(move || index.text(&revision)).await?
     };
-    let records = read(ce, &text).await?;
+    let records = read(ce.clone(), &text).await?;
     let mapped = map(&records);
     blocking::unblock(move || {
         index.set_cheats(&entry.id, cheats(&mapped));
         if let Err(e) = index.keep_records(&entry.revision, records) {
             log::warn!("table {}: records not kept: {e:#}", entry.id);
         }
-        Ok(sheet(mapped))
+        Ok(sheet(mapped, index, ce, entry.revision))
     })
     .await
 }
@@ -83,8 +83,10 @@ pub fn cheats(mapped: &Mapped) -> u32 {
     mapped.cheats.iter().filter(|cheat| cheat.key.is_some()).count() as u32
 }
 
-fn sheet(mapped: Mapped) -> Trainer {
+/// Run on the install's biggest process: a table names no executable.
+fn sheet(mapped: Mapped, index: Arc<Index>, ce: Arc<CheatEngine>, revision: String) -> Trainer {
     let target = Target { image: None, minimum_age: MINIMUM_AGE, pick: Pick::Biggest, arguments: None };
+    let runner = Arc::new(Runner::new(index, ce, revision, mapped.bindings));
     Trainer {
         cheats: mapped.cheats,
         pinned: Vec::new(),
@@ -92,20 +94,11 @@ fn sheet(mapped: Mapped) -> Trainer {
         teleport: false,
         notes: None,
         version: None,
-        plan: Plan { target, launch: Launch::User, launch_arguments: None, launch_within: None, rival: None, runner: Arc::new(NoRun) },
+        plan: Plan { target, launch: Launch::User, launch_arguments: None, launch_within: None, rival: None, runner },
     }
 }
 
 fn failed(error: anyhow::Error) -> Failure {
     log::warn!("table: {error:#}");
     error.into()
-}
-
-/// Runs come with the run's own step.
-struct NoRun;
-
-impl Runner for NoRun {
-    fn prepare(&self) -> BoxFuture<'_, Result<Box<dyn Attach>, Failure>> {
-        future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
-    }
 }

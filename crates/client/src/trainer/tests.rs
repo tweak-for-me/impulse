@@ -268,6 +268,23 @@ fn a_child_waits_for_its_parent_and_goes_to_rest_before_it() {
 }
 
 #[test]
+fn a_write_has_no_rest_is_never_kept_and_always_waits_for_its_parent() {
+    let once = Args { min: Some(-10.), max: Some(10.), once: true, ..Args::default() };
+    let cheats =
+        vec![cheat("hook", Kind::Toggle, Args::default()), Cheat { parent: Some("hook".into()), ..cheat("gold", Kind::Number, once) }];
+    let mut sheet = sheet_with(cheats, 1, &TrainerProfile::default());
+    assert_eq!(sheet.values[1], 0., "starts at zero, not its minimum");
+    assert!(sheet.set(1, 0.).is_none(), "even zero waits for the hook");
+    let hook = sheet.set(0, 1.).unwrap();
+    sheet.answered(0, hook, 1., true);
+    let gold = sheet.set(1, 5.).unwrap();
+    sheet.answered(1, gold, 5., true);
+    assert!(!sheet.is_live(1) && sheet.active() == 1);
+    assert_eq!(sheet.left(), Values::from([("hook".to_owned(), 1.)]), "the write is the game's now");
+    assert_eq!(sheet.changes(&sheet.rest(&Values::from([("hook".to_owned(), 1.), ("gold".to_owned(), 5.)]))), [(0, 0.)]);
+}
+
+#[test]
 fn a_refused_value_goes_back_to_the_last_taken_unless_written_since() {
     let mut sheet = sheet(1);
     let on = sheet.set(0, 1.).unwrap();

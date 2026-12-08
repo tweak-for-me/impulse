@@ -28,6 +28,7 @@ What the UI, a run and the sources share, in no source's terms: data and traits,
 - `Cheat::id` is unique in its trainer. `key` may be shared, or `None`: it then sets nothing. `parent` is another cheat's `id`, listed before it: this one works only while that one is on.
 - `Kind::slots`: toggle and button 1, number, slider and selection 2 (decrease, increase), `Unknown` 0. `Cheat::hotkeys` may be shorter than the slots: a missing slot is unbound.
 - `Args::clamp` never panics: trainers send `min > max`. Do not replace it with `f64::clamp`.
+- `Args::once`: each value is a write the game then owns. It has no rest, starts at `clamp(0.)` and is never kept or reset.
 - `Offer::builds` `None`: the trainer names no builds, and none is checked.
 - A run ends with its outcome: an `Event::Failed` last says why it ended by itself (not the game closing), a `stop` `Err` that its cheats may stay on.
 - Dropping a `Session` ends the run. `position` and `teleport` use the game's own coordinates, valid only when the trainer says so; an axis not told is NaN.

@@ -30,7 +30,7 @@ Small Windows and I/O crates with no dependency on our other crates but `model` 
 - `allow(program)`: an elevated hidden PowerShell through UAC adds the rule for Private and Domain only, never Public. The path goes in as base64, never into the script's text.
 
 ## hidden
-- `Hidden::start(exe, env)` (blocking): the program on the desktop `impulse-<our pid>`, from its folder, our environment with `env` over it, in a kill-on-close job: dropping the value or this process's end ends it and what it started. Started suspended until it is in the job.
+- `Hidden::start(exe, env)` (blocking): the program on a desktop of its own (a shared or same-named one may deny the open), from its folder, our environment with `env` over it, in a kill-on-close job: dropping the value or this process's end ends it and what it started. Started suspended until it is in the job.
 
 ## journal
 - `init` first in `main`. `OURS` lists the workspace crates (a test fails when one is missing). Messages are one line, the profile path scrubbed.

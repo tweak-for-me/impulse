@@ -72,11 +72,11 @@ impl CheatList {
     }
 
     /// `set_value` to what `to` makes of the live value, but not for what the cheat already has: a drag inside one tick
-    /// or a click at a limit sends nothing and makes no sound.
+    /// or a click at a limit sends nothing and makes no sound. A write (`Args::once`) is sent again.
     fn change_value(&mut self, game: &GameId, index: usize, to: impl FnOnce(&Cheat, f64) -> f64, cx: &mut Context<Self>) {
         let Some((cheat, now)) = self.current(game, index, cx) else { return };
         let value = to(cheat, now);
-        if value != now {
+        if value != now || cheat.args.once {
             self.set_value(index, value, cx);
         }
     }

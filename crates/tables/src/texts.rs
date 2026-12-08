@@ -14,6 +14,9 @@ pub const PART_ABOUT: Key = Key("tables-part-about");
 pub const PART_SITE: Key = Key("tables-part-site");
 pub const READ_FAILED: Key = Key("tables-read-failed");
 pub const NOT_A_TABLE: Key = Key("tables-not-a-table");
+pub const CE_CLOSED: Key = Key("tables-ce-closed");
+pub const SET_REFUSED: Key = Key("tables-set-refused");
+pub const UNREACHED: Key = Key("tables-unreached");
 
 pub fn text(key: Key) -> Text {
     Text::key(&crate::source(), key.0)

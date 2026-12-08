@@ -149,17 +149,17 @@ impl Sheet {
 
     /// Whether `value` may reach the session now: to rest, or with its parent's activation taken.
     pub fn sendable(&self, index: usize, value: f64) -> bool {
-        value == initial(&self.cheats[index]) || self.parent_on(index, &self.taken)
+        resting(&self.cheats[index], value) || self.parent_on(index, &self.taken)
     }
 
     fn parent_on(&self, index: usize, values: &[f64]) -> bool {
         let Some(parent) = &self.cheats[index].parent else { return true };
-        self.cheats.iter().position(|cheat| cheat.id == *parent).is_some_and(|at| values[at] != initial(&self.cheats[at]))
+        self.cheats.iter().position(|cheat| cheat.id == *parent).is_some_and(|at| held(&self.cheats[at], values[at]))
     }
 
     /// Sets `index`, unless it waits for its parent (`ready`): to rest it never does. The write's number, for `answered`.
     pub fn set(&mut self, index: usize, value: f64) -> Option<u32> {
-        if value != initial(&self.cheats[index]) && !self.ready(index) {
+        if !resting(&self.cheats[index], value) && !self.ready(index) {
             return None;
         }
         self.values[index] = value;
@@ -179,7 +179,7 @@ impl Sheet {
 
     /// Whether the cheat was moved away from its resting value.
     pub fn is_live(&self, index: usize) -> bool {
-        self.values[index] != initial(&self.cheats[index])
+        held(&self.cheats[index], self.values[index])
     }
 
     pub fn active(&self) -> usize {
@@ -195,17 +195,17 @@ impl Sheet {
         live(&self.cheats, &self.taken)
     }
 
-    /// The rest values of the cheats in `values`.
+    /// The rest values of the cheats in `values` that have one.
     pub fn rest(&self, values: &Values) -> Values {
         let named = self.cheats.iter().filter(|cheat| values.contains_key(&cheat.id));
-        named.map(|cheat| (cheat.id.clone(), initial(cheat))).collect()
+        named.filter_map(|cheat| Some((cheat.id.clone(), rest(cheat)?))).collect()
     }
 
     /// What setting `values` changes, by cheat index, in an order each is `ready` in: what goes to rest children first,
     /// the others parents first (a parent comes before its children).
     pub fn changes(&self, values: &Values) -> Vec<(usize, f64)> {
         let (resting, on): (Vec<_>, Vec<_>) =
-            changes(&self.cheats, &self.values, values).into_iter().partition(|&(index, value)| value == initial(&self.cheats[index]));
+            changes(&self.cheats, &self.values, values).into_iter().partition(|&(index, value)| resting(&self.cheats[index], value));
         resting.into_iter().rev().chain(on).collect()
     }
 
@@ -261,14 +261,29 @@ fn changes(cheats: &[Cheat], current: &[f64], wanted: &Values) -> Vec<(usize, f6
         .collect()
 }
 
-/// The `values` not at rest, by cheat id.
+/// The `values` held on, by cheat id.
 fn live(cheats: &[Cheat], values: &[f64]) -> Values {
-    let live = cheats.iter().zip(values).filter(|&(cheat, &value)| value != initial(cheat) && value.is_finite());
+    let live = cheats.iter().zip(values).filter(|&(cheat, &value)| held(cheat, value) && value.is_finite());
     live.map(|(cheat, &value)| (cheat.id.clone(), value)).collect()
 }
 
+/// The value a cheat is off at; a write (`Args::once`) has none.
+fn rest(cheat: &Cheat) -> Option<f64> {
+    (!cheat.args.once).then(|| cheat.args.min.unwrap_or(0.))
+}
+
+/// Its rest, or where a write's control starts.
 pub fn initial(cheat: &Cheat) -> f64 {
-    cheat.args.min.unwrap_or(0.)
+    rest(cheat).unwrap_or_else(|| cheat.args.clamp(0.))
+}
+
+fn resting(cheat: &Cheat, value: f64) -> bool {
+    rest(cheat) == Some(value)
+}
+
+/// `value` is a state away from rest: one a run leaves, RESET undoes and a profile keeps.
+fn held(cheat: &Cheat, value: f64) -> bool {
+    rest(cheat).is_some_and(|rest| rest != value)
 }
 
 /// A slider's bounds; trainers may leave any of them out.

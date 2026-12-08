@@ -8,6 +8,8 @@ use std::{
     os::windows::ffi::OsStrExt,
     path::Path,
     process,
+    sync::atomic::{AtomicU32, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::{Context, Result, bail};
@@ -41,9 +43,11 @@ impl Hidden {
     /// Starts `exe` from its folder with this process's environment and `env` over it (blocking, a few ms). A console
     /// program gets its own console there, never ours.
     pub fn start(exe: &Path, env: &[(&str, &str)]) -> Result<Self> {
-        let mut name = wide(OsStr::new(&format!("impulse-{}", process::id())));
-        // SAFETY: `name` is NUL-terminated and outlives the call; no device, mode or attributes. A desktop of that
-        // name already there is opened instead.
+        // A desktop of its own: an open of one in use, or of one an earlier process of this pid left dying, may be denied.
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let mut name = wide(OsStr::new(&format!("impulse-{}-{now}-{}", process::id(), NEXT.fetch_add(1, Ordering::Relaxed))));
+        // SAFETY: `name` is NUL-terminated and outlives the call; no device, mode or attributes.
         let desktop = unsafe { CreateDesktopW(PCWSTR(name.as_ptr()), PCWSTR::null(), None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None) };
         let desktop = Desktop(desktop.context("create the hidden desktop")?);
         // SAFETY: no attributes, no name.

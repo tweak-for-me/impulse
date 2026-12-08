@@ -24,14 +24,17 @@ use futures::{
     lock::Mutex,
 };
 use hidden::Hidden;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{
+    Deserialize, Serialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
 use serde_json::json;
 
 use crate::table;
 
 const RPC: &str = include_str!("rpc.lua");
 /// What `rpc.lua` answers: records kept from another are read again.
-pub const ANSWERS: u32 = 1;
+pub const ANSWERS: u32 = 2;
 pub const EXE: &str = "cheatengine-x86_64.exe";
 /// CE's start up to its call; a cold one from a slow disk takes seconds.
 const DIAL: Duration = Duration::from_secs(30);
@@ -44,10 +47,39 @@ const PATIENCE: Duration = Duration::from_secs(60);
 type Link = BufReader<TcpStream>;
 
 pub struct Engine {
-    /// One request at a time; empty once one broke or was dropped midway, since a late answer would read as the next
-    /// one's.
-    link: Mutex<Option<Link>>,
-    _ce: Hidden,
+    /// One request at a time.
+    link: Mutex<Slot>,
+    ce: Hidden,
+}
+
+enum Slot {
+    Open(Link, Phase),
+    /// A send cut midway: CE holds part of a line.
+    Broken,
+    /// After the last request (`stop`), done.
+    Ended,
+}
+
+#[derive(PartialEq)]
+enum Phase {
+    Ready,
+    Sending,
+    /// Its asker gave up (dropped, timed out): the answer is read before the next request goes.
+    Owed,
+}
+
+/// A value to write: a float as a number, anything else as the text CE reads.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(crate) enum Write<'a> {
+    Number(f64),
+    Text(&'a str),
+}
+
+#[derive(Deserialize)]
+struct Written {
+    #[serde(default)]
+    unreached: bool,
 }
 
 /// A record of a loaded table, as CE reads it.
@@ -61,7 +93,7 @@ pub struct Record {
     pub group: bool,
     /// As CE prints them: `[moHideChildren,moActivateChildrenAsWell]`.
     pub options: String,
-    /// An Auto Assembler script with Lua in it.
+    /// An Auto Assembler script that runs Lua in CE: `{$lua}`, `{$luacode}`, `luacall`.
     pub lua: bool,
     pub hex: bool,
     pub signed: bool,
@@ -113,7 +145,11 @@ impl Engine {
         let (folder, given) = (folder.to_owned(), token.clone());
         let ce = blocking::unblock(move || launch(&folder, &port, &given)).await?;
         let link = within(DIAL, called(&listener, &token)).await.context("Cheat Engine did not answer")?;
-        Ok(Self { link: Mutex::new(Some(link)), _ce: ce })
+        Ok(Self { link: Mutex::new(Slot::Open(link, Phase::Ready)), ce })
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.ce.pid()
     }
 
     /// Loads a table without its own Lua (CE runs it as it loads it): its records, then CE's own hotkeys of it
@@ -125,18 +161,73 @@ impl Engine {
         Ok(loaded.records)
     }
 
+    pub(crate) async fn open(&self, pid: u32) -> Result<()> {
+        self.call::<IgnoredAny>(json!({ "op": "open", "pid": pid })).await.map(drop)
+    }
+
+    /// Waited for; a script's failure says why.
+    pub(crate) async fn switch(&self, record: i64, on: bool) -> Result<()> {
+        self.call::<IgnoredAny>(json!({ "op": "active", "id": record, "on": on })).await.map(drop)
+    }
+
+    /// `false`: CE cannot reach the value yet, as a hook's before the game ran the hooked code.
+    pub(crate) async fn write(&self, record: i64, value: Write<'_>) -> Result<bool> {
+        let written: Written = self.call(json!({ "op": "value", "id": record, "value": value })).await?;
+        Ok(!written.unreached)
+    }
+
+    /// As `write`: one of the record's hotkeys, run as its key would.
+    pub(crate) async fn hotkey(&self, record: i64, hotkey: i64) -> Result<bool> {
+        let written: Written = self.call(json!({ "op": "hotkey", "id": record, "hotkey": hotkey })).await?;
+        Ok(!written.unreached)
+    }
+
+    /// The last request: every record off, children first. Once done, `Ok` at once; refused, it may be asked again.
+    pub(crate) async fn stop(&self) -> Result<()> {
+        self.ask::<IgnoredAny>(&json!({ "op": "stop" }), true).await.map(drop)
+    }
+
     async fn call<T: DeserializeOwned>(&self, request: serde_json::Value) -> Result<T> {
+        self.ask(&request, false).await?.context("Cheat Engine was let go")
+    }
+
+    /// `None` once ended; `last` ends it once done.
+    async fn ask<T: DeserializeOwned>(&self, request: &serde_json::Value, last: bool) -> Result<Option<T>> {
+        let mut line = serde_json::to_vec(request)?;
+        line.push(b'\n');
         let mut slot = self.link.lock().await;
-        // Out of the slot while it waits: dropped midway, it is gone with its unread answer.
-        let mut link = slot.take().context("the link to Cheat Engine broke")?;
-        let answer = within(PATIENCE, exchange(&mut link, &request)).await?;
-        *slot = Some(link);
-        let reply: Reply<T> = serde_json::from_str(&answer).context("read Cheat Engine's answer")?;
-        match (reply.result, reply.err) {
-            (_, Some(err)) => Err(anyhow!("Cheat Engine: {err}")),
-            (Some(result), None) => Ok(result),
-            (None, None) => bail!("Cheat Engine answered nothing"),
+        let Slot::Open(link, phase) = &mut *slot else {
+            return match *slot {
+                Slot::Ended => Ok(None),
+                _ => bail!("the link to Cheat Engine broke"),
+            };
+        };
+        if *phase == Phase::Sending {
+            *slot = Slot::Broken;
+            bail!("the link to Cheat Engine broke");
         }
+        if *phase == Phase::Owed {
+            within(PATIENCE, hear(link)).await.context("Cheat Engine is still on the last request")?;
+        }
+        *phase = Phase::Sending;
+        link.get_mut().write_all(&line).await.context("ask Cheat Engine")?;
+        *phase = Phase::Owed;
+        let answer = within(PATIENCE, hear(link)).await?;
+        *phase = Phase::Ready;
+        let read = read(&answer);
+        if last && read.is_ok() {
+            *slot = Slot::Ended;
+        }
+        read.map(Some)
+    }
+}
+
+fn read<T: DeserializeOwned>(answer: &str) -> Result<T> {
+    let reply: Reply<T> = serde_json::from_str(answer).context("read Cheat Engine's answer")?;
+    match (reply.result, reply.err) {
+        (_, Some(err)) => Err(anyhow!("Cheat Engine: {err}")),
+        (Some(result), None) => Ok(result),
+        (None, None) => bail!("Cheat Engine answered nothing"),
     }
 }
 
@@ -159,7 +250,11 @@ impl Drop for Temporary {
 }
 
 fn launch(folder: &Path, port: &str, token: &str) -> Result<Hidden> {
-    disk::replace(&folder.join("autorun").join("impulse.lua"), RPC.as_bytes())?;
+    // Rewritten only when changed: a CE starting beside reads it.
+    let script = folder.join("autorun").join("impulse.lua");
+    if fs::read(&script).ok().as_deref() != Some(RPC.as_bytes()) {
+        disk::replace(&script, RPC.as_bytes())?;
+    }
     Hidden::start(&folder.join(EXE), &[("IMPULSE_CE_PORT", port), ("IMPULSE_CE_TOKEN", token)])
 }
 
@@ -176,10 +271,8 @@ async fn called(listener: &TcpListener, token: &str) -> Result<Link> {
     }
 }
 
-async fn exchange(link: &mut Link, request: &serde_json::Value) -> Result<String> {
-    let mut line = serde_json::to_vec(request)?;
-    line.push(b'\n');
-    link.get_mut().write_all(&line).await.context("ask Cheat Engine")?;
+/// A line, the rest of one when an earlier read gave up midway.
+async fn hear(link: &mut Link) -> Result<String> {
     let mut answer = String::new();
     if link.read_line(&mut answer).await.context("hear Cheat Engine")? == 0 {
         bail!("Cheat Engine closed the link");
