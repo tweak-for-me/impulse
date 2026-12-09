@@ -1161,6 +1161,7 @@ wand-proxy-missing = le dossier de Wand ne contient pas GameLauncher.exe, mettez
 wand-proxy-failed = impossible de préparer le jeu pour qu'il démarre sans son anti-triche
 wand-proxy-restart = l'anti-triche du jeu est actif : fermez le jeu et lancez-le avec le trainer
 wand-service-silent = le service de Wand n'a pas répondu, mettez Wand à jour ou indiquez son dossier actuel
+# wand-service-taken = another trainer is still running in the game: restart the game, then try again
 wand-activate-unsupported = ce trainer a besoin du mode de chargement propre à Wand, qui n'est pas encore pris en charge
 wand-trainer-file-missing = fichier du trainer introuvable (404) : rouvrez le jeu ou lancez le trainer une fois dans Wand
 

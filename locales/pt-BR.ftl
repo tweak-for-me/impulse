@@ -1166,6 +1166,7 @@ wand-proxy-missing = a pasta do Wand não tem o GameLauncher.exe, atualize o Wan
 wand-proxy-failed = não foi possível preparar o jogo para iniciar sem o anti-cheat
 wand-proxy-restart = o anti-cheat do jogo está em execução: feche o jogo e inicie-o com o trainer
 wand-service-silent = o serviço do Wand não respondeu, atualize o Wand ou defina a pasta atual dele
+# wand-service-taken = another trainer is still running in the game: restart the game, then try again
 wand-activate-unsupported = este trainer precisa do modo de carregamento próprio do Wand, que ainda não é suportado
 wand-trainer-file-missing = arquivo do trainer não encontrado (404): abra o jogo de novo ou execute o trainer uma vez no Wand
 

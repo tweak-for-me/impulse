@@ -1118,6 +1118,7 @@ wand-proxy-missing = Wand 的文件夹里没有 GameLauncher.exe，请更新 Wan
 wand-proxy-failed = 没能准备好让游戏绕过反作弊启动
 wand-proxy-restart = 游戏的反作弊已在运行：关闭游戏，再带着修改器启动它
 wand-service-silent = Wand 的服务没有应答，请更新 Wand 或设置它当前的文件夹
+# wand-service-taken = another trainer is still running in the game: restart the game, then try again
 wand-activate-unsupported = 这个修改器需要 Wand 自己的加载方式，目前尚不支持
 wand-trainer-file-missing = 没找到修改器文件（404）：请重新打开游戏，或在 Wand 中运行一次该修改器
 

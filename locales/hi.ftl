@@ -1138,6 +1138,7 @@ wand-proxy-missing = Wand के फ़ोल्डर में GameLauncher.ex
 wand-proxy-failed = गेम को उसके एंटी-चीट के बिना शुरू करने के लिए तैयार नहीं किया जा सका
 wand-proxy-restart = गेम का एंटी-चीट चल रहा है: गेम बंद करें और इसे ट्रेनर के साथ शुरू करें
 wand-service-silent = Wand की सेवा ने जवाब नहीं दिया, Wand को अपडेट करें या इसका मौजूदा फ़ोल्डर सेट करें
+# wand-service-taken = another trainer is still running in the game: restart the game, then try again
 wand-activate-unsupported = इस ट्रेनर को लोड करने के लिए Wand के अपने तरीके की ज़रूरत है, जो अभी सपोर्ट नहीं है
 wand-trainer-file-missing = ट्रेनर फ़ाइल नहीं मिली (404): गेम फिर से खोलें या Wand में ट्रेनर को एक बार चलाएँ
 

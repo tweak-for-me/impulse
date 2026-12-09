@@ -40,8 +40,10 @@ mod tests {
     use futures::{StreamExt, executor::block_on};
     use tokio::runtime::Handle as Runtime;
 
+    use futures::channel::mpsc::Receiver;
+
     use super::{
-        super::tophat::{Server, Session},
+        super::tophat::{Event, Server, Session},
         *,
     };
     use crate::{
@@ -62,18 +64,23 @@ mod tests {
         block_on(timed)?.context("timed out")
     }
 
-    /// Injects the installed service into `target`, waits for it to dial in, then ends the session.
-    fn dials_in_and_ends(target: &Process) -> Result<()> {
+    /// Injects the installed service into `target`; its session, or `None` when it did not dial in within `secs`.
+    fn dial(server: &Server, target: &Process, secs: u64) -> Result<Option<(Session, Receiver<Event>)>> {
         let [service, _] = binaries(&installs().first().expect("a Wand install").trainerlib(), true);
         let service = Image::open(&service, PUBLISHERS)?;
-        let server = Server::start()?;
         let client_id = uuid::Uuid::new_v4().to_string();
         let waiting = server.expect(&client_id);
         let (session_id, dumps) = (uuid::Uuid::new_v4().to_string(), std::env::temp_dir());
         let startup = Startup { wand_port: server.port, client_id: &client_id, trainer_session_id: &session_id, dump_base_dir: &dumps };
         tophat(target, &service, &startup)?;
-        let channel = bounded(&server.runtime, 20, waiting)?.context("the server dropped the waiter")?;
-        let (session, mut events) = Session::open(server.runtime.clone(), channel, &client_id);
+        let Ok(channel) = bounded(&server.runtime, secs, waiting) else { return Ok(None) };
+        Ok(Some(Session::open(server.runtime.clone(), channel.context("the server dropped the waiter")?, &client_id)))
+    }
+
+    /// Injects the installed service into `target`, waits for it to dial in, then ends the session.
+    fn dials_in_and_ends(target: &Process) -> Result<()> {
+        let server = Server::start()?;
+        let (session, mut events) = dial(&server, target, 20)?.context("the service did not dial in")?;
         // No trainer is running, so the service may refuse the stop; the session must still end.
         let stopped = block_on(session.stop());
         println!("stop: {stopped:?}");
@@ -91,6 +98,26 @@ mod tests {
     fn the_injected_service_dials_in_and_the_session_ends_cleanly() {
         let mut target = ping();
         let outcome = agent::of(target.id()).context("the throwaway process").and_then(|target| dials_in_and_ends(&target));
+        target.kill().unwrap();
+        target.wait().unwrap();
+        outcome.unwrap();
+    }
+
+    /// What `attach` reads from the teardown event: while a session lives, its service keeps the event unset and a
+    /// second service out.
+    #[test]
+    #[ignore = "injects the installed tophat_service into a throwaway process twice"]
+    fn a_live_session_keeps_a_second_service_out() {
+        let mut target = ping();
+        let outcome = (|| -> Result<()> {
+            let target = agent::of(target.id()).context("the throwaway process")?;
+            let server = Server::start()?;
+            let _first = dial(&server, &target, 20)?.context("the first service did not dial in")?;
+            let teardown = format!(r"Local\TophatService_TeardownComplete_{}", target.pid);
+            ensure!(agent::signaled(&teardown, Duration::from_secs(1)).is_err(), "a live session's event is set");
+            ensure!(dial(&server, &target, 10)?.is_none(), "a second service dialed in beside a live session");
+            Ok(())
+        })();
         target.kill().unwrap();
         target.wait().unwrap();
         outcome.unwrap();

@@ -17,7 +17,7 @@ use crate::{
     binary,
     inject::{self, Startup},
     install::{PUBLISHERS, binaries, trainer_host},
-    texts::{SERVICE_SILENT, text},
+    texts::{SERVICE_SILENT, SERVICE_TAKEN, text},
     tophat::{Event, Outcome, Run, Server, Session, within},
     trainer::Activate,
     trainer_host::TrainerHost,
@@ -104,11 +104,10 @@ pub async fn attach(server: &Server, trainerlib: &Path, game: Game<'_>) -> Resul
     let target = host.as_ref().map_or(game.process, |host| &host.process).clone();
 
     // A trainer stopped a moment ago may still be tearing its service down in this process. Apart from the
-    // injection: a run dropped while it waits injects nothing.
+    // injection: a run dropped while it waits injects nothing. One still there goes on anyway: a service that never
+    // dialed in does not keep ours out, one with a live session (another app's) does.
     let torn_down = format!(r"Local\TophatService_TeardownComplete_{}", target.pid);
-    if let Err(e) = unblock(move || agent::signaled(&torn_down, TEARDOWN_WITHIN)).await {
-        log::warn!("{e:#}");
-    }
+    let taken = unblock(move || agent::signaled(&torn_down, TEARDOWN_WITHIN)).await.inspect_err(|e| log::warn!("{e:#}")).is_err();
     let held = hold(game.process, game.activate).await?;
 
     let client_id = Uuid::new_v4().to_string();
@@ -132,9 +131,13 @@ pub async fn attach(server: &Server, trainerlib: &Path, game: Game<'_>) -> Resul
             let gone = anyhow!("{} exited before the trainer's service dialed in", process.path.display());
             return Err(if process == *game.process { gone.context(Failure::new(FailureKind::GameExited)) } else { gone });
         }
-        // Seen with an outdated Wand.
         None => {
-            let silent = Failure::new(FailureKind::SetupNeeded).saying(text(SERVICE_SILENT));
+            let silent = if taken {
+                Failure::new(FailureKind::LoadFailed).saying(text(SERVICE_TAKEN))
+            } else {
+                // Seen with an outdated Wand.
+                Failure::new(FailureKind::SetupNeeded).saying(text(SERVICE_SILENT))
+            };
             return Err(anyhow!("the service from {} did not dial in", trainerlib.display()).context(silent));
         }
     };

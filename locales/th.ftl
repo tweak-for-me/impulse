@@ -1119,6 +1119,7 @@ wand-proxy-missing = ไม่มี GameLauncher.exe ในโฟลเดอ�
 wand-proxy-failed = เตรียมเริ่มเกมโดยไม่มีระบบกันโกงไม่ได้
 wand-proxy-restart = ระบบกันโกงของเกมกำลังทำงาน: ปิดเกมแล้วเริ่มด้วยเทรนเนอร์
 wand-service-silent = บริการของ Wand ไม่ตอบสนอง อัปเดต Wand หรือตั้งโฟลเดอร์ปัจจุบัน
+# wand-service-taken = another trainer is still running in the game: restart the game, then try again
 wand-activate-unsupported = เทรนเนอร์นี้ต้องใช้วิธีโหลดของ Wand เอง ซึ่งยังไม่รองรับ
 wand-trainer-file-missing = ไม่พบไฟล์เทรนเนอร์ (404): เปิดเกมอีกครั้ง หรือรันเทรนเนอร์ใน Wand หนึ่งครั้ง
 

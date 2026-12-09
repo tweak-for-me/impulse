@@ -1118,6 +1118,7 @@ wand-proxy-missing = WandのフォルダにGameLauncher.exeがありません。
 wand-proxy-failed = アンチチートなしでゲームを起動するための準備に失敗しました
 wand-proxy-restart = ゲームのアンチチートが実行中です。ゲームを終了し、トレーナーとともに起動してください
 wand-service-silent = Wandのサービスが応答しませんでした。Wandを更新するか、現在のフォルダを設定してください
+# wand-service-taken = another trainer is still running in the game: restart the game, then try again
 wand-activate-unsupported = このトレーナーにはWand独自の読み込み方式が必要ですが、まだサポートされていません
 wand-trainer-file-missing = トレーナーファイルが見つかりませんでした（404）。ゲームを開き直すか、Wandでトレーナーを一度実行してください
 

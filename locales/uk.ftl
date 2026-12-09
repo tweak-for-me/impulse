@@ -1181,6 +1181,7 @@ wand-proxy-missing = у папці Wand немає GameLauncher.exe, онові�
 wand-proxy-failed = не вдалося підготувати гру до запуску без античита
 wand-proxy-restart = античит гри запущено: закрийте гру та запустіть її з трейнером
 wand-service-silent = служба Wand не відповіла, оновіть Wand або вкажіть його поточну папку
+# wand-service-taken = another trainer is still running in the game: restart the game, then try again
 wand-activate-unsupported = цьому трейнеру потрібен власний спосіб завантаження Wand, його поки не підтримано
 wand-trainer-file-missing = файл трейнера не знайдено (404): відкрийте гру знову чи запустіть трейнер один раз у Wand
 

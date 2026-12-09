@@ -1134,6 +1134,7 @@ wand-proxy-missing = Wand klasöründe GameLauncher.exe yok, Wand'ı güncelle y
 wand-proxy-failed = oyun hile koruması olmadan başlayacak şekilde hazırlanamadı
 wand-proxy-restart = oyunun hile koruması çalışıyor: oyunu kapat ve trainer ile başlat
 wand-service-silent = Wand hizmeti yanıt vermedi, Wand'ı güncelle ya da geçerli klasörünü ayarla
+# wand-service-taken = another trainer is still running in the game: restart the game, then try again
 wand-activate-unsupported = bu trainer Wand'ın kendi yükleme yöntemini gerektiriyor, bu henüz desteklenmiyor
 wand-trainer-file-missing = trainer dosyası bulunamadı (404): oyunu yeniden aç ya da trainer'ı bir kez Wand'da çalıştır
 

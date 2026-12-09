@@ -1116,6 +1116,7 @@ wand-proxy-missing = Wand 폴더에 GameLauncher.exe가 없습니다. Wand를 �
 wand-proxy-failed = 안티치트 없이 실행되도록 게임을 준비하지 못했습니다
 wand-proxy-restart = 게임의 안티치트가 실행 중입니다: 게임을 닫고 트레이너로 시작하세요
 wand-service-silent = Wand 서비스가 응답하지 않았습니다. Wand를 업데이트하거나 현재 폴더를 지정하세요
+# wand-service-taken = another trainer is still running in the game: restart the game, then try again
 wand-activate-unsupported = 이 트레이너는 아직 지원되지 않는 Wand 전용 로드 방식이 필요합니다
 wand-trainer-file-missing = 트레이너 파일을 찾을 수 없습니다(404): 게임을 다시 열거나 Wand에서 트레이너를 한 번 실행하세요
 

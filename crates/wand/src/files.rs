@@ -56,7 +56,8 @@ impl Release {
 /// The feed's newest full package (blocking).
 pub fn latest() -> Result<Release> {
     let offline = || Failure::new(FailureKind::Offline);
-    let answer = fetch::get(&format!("{FEED}RELEASES"), None).context("Wand's release list").context(offline())?;
+    // With a query, as Squirrel asks: the CDN's cache keeps the bare list for days.
+    let answer = fetch::get(&format!("{FEED}RELEASES?id=Wand"), None).context("Wand's release list").context(offline())?;
     if answer.status != 200 {
         return Err(anyhow!("Wand's release list answered {}", answer.status).context(offline()));
     }

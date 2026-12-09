@@ -1116,6 +1116,7 @@ wand-proxy-missing = Folder Wand tidak memiliki GameLauncher.exe, perbarui Wand 
 wand-proxy-failed = gagal menyiapkan game untuk dijalankan tanpa anti-cheat
 wand-proxy-restart = anti-cheat game sedang berjalan: tutup game lalu jalankan dengan trainer
 wand-service-silent = Layanan Wand tidak merespons, perbarui Wand atau atur foldernya saat ini
+# wand-service-taken = another trainer is still running in the game: restart the game, then try again
 wand-activate-unsupported = trainer ini memerlukan metode pemuatan khusus Wand, yang belum didukung
 wand-trainer-file-missing = file trainer tidak ditemukan (404): buka kembali game atau jalankan trainernya sekali di Wand
 
