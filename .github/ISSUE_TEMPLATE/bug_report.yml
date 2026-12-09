@@ -8,7 +8,7 @@ body:
       value: |
         Check the [latest release](https://github.com/tweak-for-me/impulse/releases/latest) first: the bug may be fixed already.
 
-        **Attach the log.** Open **LOG** in the status bar and click **COPY ALL** right after the problem (**FOLDER** opens `impulse.log` and `impulse.old.log`). Remove personal paths first, and never post tokens or account data.
+        **Attach the whole `impulse.log` file, not a few lines.** The cause is usually long before the error. An issue without the full log may be closed without further questions.
 
   - type: input
     id: version
@@ -30,13 +30,34 @@ body:
     id: source
     attributes:
       label: Trainer source and its version
-      description: For example the installed Wand version, or the plugin's name.
+      description: The installed Wand version, or the plugin's name and version. Leave it empty if the bug is not about a trainer.
+      placeholder: Wand 12.78
+
+  - type: dropdown
+    id: works_in_source
+    attributes:
+      label: Does it work in the source's own app?
+      description: For Wand, close Impulse and try the same game in Wand on this PC. If it fails there too, the trainer itself needs a fix, not Impulse.
+      options:
+        - "Yes, it works there"
+        - "No, it fails there too"
+        - "Didn't try"
+        - "Not about a trainer"
+    validations:
+      required: true
 
   - type: input
     id: game
     attributes:
-      label: Game and launcher
-      placeholder: Neon Harbor, Steam
+      label: Game, launcher, and how you start it
+      placeholder: Neon Harbor, Steam, PLAY in Impulse (or from Steam, a mod manager...)
+
+  - type: input
+    id: mods
+    attributes:
+      label: Mods and other tools in the game
+      description: Mod loaders and managers, ReShade, overlays, other trainers, Cheat Engine.
+      placeholder: none
 
   - type: dropdown
     id: area
@@ -81,9 +102,13 @@ body:
     id: log
     attributes:
       label: Log
-      render: text
+      description: |
+        Drag `impulse.log` here as a file: **LOG** in the status bar, then **FOLDER** (or `%LOCALAPPDATA%\Impulse\logs`). It is up to about 2 MB, too long to paste. If the problem was a while ago, add `impulse.old.log` too. No file there? Paste what **COPY ALL** in **LOG** gives. The log holds no passwords or tokens.
+    validations:
+      required: true
 
   - type: textarea
     id: extra
     attributes:
       label: Screenshots and other context
+      description: If the game crashed or froze, add the error from Event Viewer (Windows Logs, Application). With a Wand trainer, also add the file in `%LOCALAPPDATA%\Impulse\dumps\crash` dated at that crash (zipped), if there is one.
