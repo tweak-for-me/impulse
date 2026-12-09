@@ -51,7 +51,7 @@ use crate::{
     update::{UpdatePanel, Updates},
 };
 use disclaimer::Disclaimer;
-use header::{header, search_box};
+use header::{header, pulse, search_box};
 use hero::Hero;
 use hosted::HostedGame;
 use imported::imported;
@@ -437,6 +437,7 @@ impl Render for Page {
                 self.hotkeys.read(cx),
                 cx,
             ))
+            .child(pulse(cx))
             .into_any_element()
     }
 }

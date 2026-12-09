@@ -1,6 +1,6 @@
 ---
 paths:
-  - "crates/{keyhook,topmost,tray,video,sound,capture,firewall,hidden,journal,disk,drive,fetch,pe,updater}/**"
+  - "crates/{keyhook,logo,topmost,tray,video,sound,capture,firewall,hidden,journal,disk,drive,fetch,pe,updater}/**"
 ---
 
 # Platform leaves
@@ -19,6 +19,10 @@ Small Windows and I/O crates with no dependency on our other crates but `model` 
 
 ## tray
 - `Tray` lives on GPUI's main thread; dropping it removes the icon. `claim(after)` is the single-instance mutex: a second start wakes the first; `after` (an update's restart) is waited for, not woken. `app` skips it in a debug build.
+- `set_icon` and `window_icon` take a `Draw` (a side in, straight RGBA out), never the drawing itself; a `WindowIcon` is kept while the window shows it, the next set before it drops.
+
+## logo
+- `draw(side, rgb)`: the mark in any accent; up to 64 px the line's width and baseline sit on whole pixels. `ico()` and `svg()` are the files in `crates/app/assets`, always lime; the ico is also the panel's favicon, and `BEAT` its pulse's `beat.ts`: edit the drawing, then `IMPULSE_BLESS=1 cargo test -p checks brand_files`.
 
 ## video, sound, capture
 - `Playback::start(file, device)`: MP4 decoded on its own thread to NV12 textures on the window's D3D11 device (multithread protected); `frame` never blocks; a `Frame` returns its texture to the pool when dropped.

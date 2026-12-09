@@ -21,6 +21,7 @@ i18n = { path = "crates/i18n" }
 journal = { path = "crates/journal" }
 keyhook = { path = "crates/keyhook" }
 launchers = { path = "crates/launchers" }
+logo = { path = "crates/logo" }
 model = { path = "crates/model" }
 pe = { path = "crates/pe" }
 plugins = { path = "crates/plugins" }
@@ -82,6 +83,7 @@ sys-locale = "0.3"
 ts-rs = "12"
 tao = "0.37.2"
 tokio = "1"
+tiny-skia = { version = "0.11", default-features = false }
 ttf-parser = "0.25"
 unic-langid = "0.9"
 ureq = "3.5.2"

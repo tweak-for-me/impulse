@@ -14,13 +14,81 @@ use crate::{
         text::{digits, t, tf},
     },
 };
+use std::cell::RefCell;
+
 use client::Load;
-use gpui_kit::{App, Div, Entity, IntoElement, SharedString, Stateful, Window, WindowControlArea, component::h_flex, div, prelude::*, px};
+use gpui_kit::{
+    App, Background, Bounds, Div, Entity, Hsla, IntoElement, Path, PathBuilder, Pixels, Point, SharedString, Stateful, Window,
+    WindowControlArea, canvas, component::h_flex, div, fill, linear_color_stop, linear_gradient, point, prelude::*, px, size,
+};
 use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, clipped, icon, icon_button, keycap, pressable, text, tip},
 };
+
+const HEIGHT: f32 = 52.;
+// The mark's beat stretched: wider than tall, a line on a bar rather than an icon.
+const SCALE: (f32, f32) = (3., 2.5);
+const WIDE: f32 = logo::BEAT[3].0 * SCALE.0;
+const LEAD: f32 = 14.;
+const TAIL: f32 = 160.;
+// Room for the miters past the beat's peaks.
+const UP: f32 = 13.;
+const DOWN: f32 = 14.;
+
+thread_local! {
+    // The beat as last built, by its canvas's corner: a page's paint takes a copy.
+    static BUILT: RefCell<Option<(Point<Pixels>, Path)>> = const { RefCell::new(None) };
+}
+
+/// The brand's pulse on the title bar's hairline: a short tail fading in, the beat, a long tail fading out.
+/// The page draws it last, so the beat's dip shows over what lies under the bar.
+pub fn pulse(cx: &App) -> impl IntoElement {
+    let tk = tokens(cx);
+    let (accent, bar) = (tk.color.accent.base, tk.material.bar.fill);
+    let clear = Hsla { a: 0., ..accent };
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let mut line = |x: f32, w: f32, paint: Background| {
+                let at = point(bounds.left() + px(x), bounds.top() + px(UP));
+                window.paint_quad(fill(Bounds::new(at, size(px(w), px(1.))), paint))
+            };
+            line(0., LEAD, linear_gradient(90., linear_color_stop(clear, 0.), linear_color_stop(accent, 1.)));
+            // The hairline stops where the beat leaves it.
+            line(LEAD, WIDE, bar.into());
+            line(LEAD + WIDE, TAIL, linear_gradient(90., linear_color_stop(accent, 0.), linear_color_stop(clear, 1.)));
+            let beat = BUILT.with_borrow_mut(|built| match built {
+                Some((at, path)) if *at == bounds.origin => Some(path.clone()),
+                _ => {
+                    let path = beat(bounds.origin)?;
+                    *built = Some((bounds.origin, path.clone()));
+                    Some(path)
+                }
+            });
+            if let Some(path) = beat {
+                window.paint_path(path, accent);
+            }
+        },
+    )
+    .absolute()
+    .top(px(HEIGHT - 1. - UP))
+    .left_0()
+    .w(px(LEAD + WIDE + TAIL))
+    .h(px(UP + 1. + DOWN))
+}
+
+fn beat(corner: Point<Pixels>) -> Option<Path> {
+    let at = |x: f32, y: f32| point(corner.x + px(x), corner.y + px(UP + 0.5 + y));
+    let mut beat = PathBuilder::stroke(px(1.5));
+    beat.move_to(at(LEAD - 1., 0.));
+    for (x, y) in logo::BEAT {
+        beat.line_to(at(LEAD + x * SCALE.0, y * SCALE.1));
+    }
+    beat.line_to(at(LEAD + WIDE + 1., 0.));
+    beat.build().ok()
+}
 
 #[expect(clippy::too_many_arguments, reason = "the slices the title bar draws")]
 pub fn header(
@@ -48,22 +116,21 @@ pub fn header(
     bar(Edge::Bottom, cx)
         .flex()
         .items_center()
-        .h(px(52.))
+        .h(px(HEIGHT))
         .flex_none()
-        .pl(tk.u(5.))
-        .gap(tk.u(7.))
+        .gap(tk.u(9.))
         .window_control_area(WindowControlArea::Drag)
-        .child(
-            h_flex()
-                .gap(tk.u(2.5))
-                .child(div().size(px(9.)).flex_none().bg(tk.color.accent.base))
-                // The brand keeps its size and wide tracking: a role's are close but not the same.
-                .child(text(Text::Title, "IMPULSE", cx).text_size(tk.text(16.)).letter_spacing(0.22).text_color(tk.color.text_1)),
-        )
+        // Both sides grow alike from nothing, so the search sits in the window's middle: the title's inset is its own
+        // margin, as a side's padding would widen it. The title lies on the pulse's long tail.
+        .child(div().flex_1().child(
+            // The brand keeps its size and wide tracking: a role's are close but not the same.
+            text(Text::Title, "IMPULSE", cx).ml(px(LEAD + WIDE)).text_size(tk.text(16.)).letter_spacing(0.22).text_color(tk.color.text_1),
+        ))
         .child(search)
-        .child(div().flex_1())
         .child(
             h_flex()
+                .flex_1()
+                .justify_end()
                 .h_full()
                 .gap(tk.u(3.5))
                 .when(elevated, |row| row.child(elevated_mark(cx)))
@@ -112,7 +179,7 @@ pub fn search_box(library: &Library, picker: &Entity<GamePicker>, cx: &App) -> i
         .occlude()
         .flex_initial()
         .justify_start()
-        .w(px(380.))
+        .w(px(360.))
         .min_w(px(220.))
         .pl(tk.u(3.))
         .pr(inset)

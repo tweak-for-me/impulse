@@ -2,7 +2,16 @@
 //! of a session. Windows only.
 //! The icon lives on a hidden window of the thread that makes it, whose message loop runs its events.
 
-use std::{cell::RefCell, io, mem, ptr, thread, time::Duration};
+mod icon;
+
+use std::{
+    cell::{Cell, RefCell},
+    io, mem, ptr, thread,
+    time::Duration,
+};
+
+use icon::Drawn;
+pub use icon::{Draw, WindowIcon, window_icon};
 
 use windows_sys::Win32::{
     Foundation::{CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM},
@@ -11,13 +20,14 @@ use windows_sys::Win32::{
         Threading::{CreateMutexW, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
     },
     UI::{
-        Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW},
+        Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW},
         WindowsAndMessaging::{
             AllowSetForegroundWindow, AppendMenuW, ChangeWindowMessageFilterEx, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
-            DestroyMenu, DestroyWindow, FindWindowW, GWLP_USERDATA, GetCursorPos, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic,
-            LoadIconW, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSGFLT_ALLOW, PostMessageW, RegisterClassW, RegisterWindowMessageW,
-            SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow, SetMenuDefaultItem, SetWindowLongPtrW, ShowWindow, TPM_RETURNCMD,
-            TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
+            DestroyMenu, DestroyWindow, FindWindowW, GWLP_USERDATA, GetCursorPos, GetSystemMetrics, GetWindowLongPtrW,
+            GetWindowThreadProcessId, IMAGE_ICON, IsIconic, LR_SHARED, LoadImageW, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING,
+            MSGFLT_ALLOW, PostMessageW, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SW_HIDE, SW_RESTORE, SW_SHOW,
+            SetForegroundWindow, SetMenuDefaultItem, SetWindowLongPtrW, ShowWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP,
+            WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
         },
     },
 };
@@ -61,7 +71,7 @@ pub struct Words {
 struct Inner {
     on_event: Box<dyn Fn(Event)>,
     menu: RefCell<Menu>,
-    icon: NOTIFYICONDATAW,
+    icon: Cell<NOTIFYICONDATAW>,
     // Explorer's restart drops every icon and says so.
     taskbar_created: u32,
 }
@@ -69,6 +79,8 @@ struct Inner {
 pub struct Tray {
     window: HWND,
     inner: *mut Inner,
+    // Drawn over the executable's; it goes after the icon is removed.
+    drawn: Option<Drawn>,
 }
 
 impl Tray {
@@ -94,7 +106,9 @@ impl Tray {
             icon.hWnd = window;
             icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
             icon.uCallbackMessage = CALLBACK;
-            icon.hIcon = LoadIconW(instance, 1 as _);
+            // The small size the icon draws for itself, not the large one shrunk by the shell.
+            let (width, height) = (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
+            icon.hIcon = LoadImageW(instance, 1 as _, IMAGE_ICON, width, height, LR_SHARED);
             for (at, unit) in tip.encode_utf16().take(icon.szTip.len() - 1).enumerate() {
                 icon.szTip[at] = unit;
             }
@@ -107,9 +121,14 @@ impl Tray {
             for message in [taskbar_created, WAKE] {
                 ChangeWindowMessageFilterEx(window, message, MSGFLT_ALLOW, ptr::null_mut());
             }
-            let inner = Box::into_raw(Box::new(Inner { on_event: Box::new(on_event), menu: RefCell::default(), icon, taskbar_created }));
+            let inner = Box::into_raw(Box::new(Inner {
+                on_event: Box::new(on_event),
+                menu: RefCell::default(),
+                icon: Cell::new(icon),
+                taskbar_created,
+            }));
             SetWindowLongPtrW(window, GWLP_USERDATA, inner as isize);
-            Ok(Self { window, inner })
+            Ok(Self { window, inner, drawn: None })
         }
     }
 
@@ -117,13 +136,32 @@ impl Tray {
         // SAFETY: `inner` lives as long as `self`, on this thread.
         unsafe { &*self.inner }.menu.replace(menu);
     }
+
+    /// The icon as `draw` makes it at the notification area's size, in place of the executable's.
+    pub fn set_icon(&mut self, draw: Draw) -> io::Result<()> {
+        // SAFETY: a plain call.
+        let drawn = Drawn::new(unsafe { GetSystemMetrics(SM_CXSMICON) }, draw)?;
+        // SAFETY: `inner` lives as long as `self`, on this thread.
+        let inner = unsafe { &*self.inner };
+        let mut icon = inner.icon.get();
+        icon.hIcon = drawn.0;
+        // SAFETY: the icon's data is whole; the shell keeps its own copy of the picture.
+        let refused = unsafe { Shell_NotifyIconW(NIM_MODIFY, &icon) } == 0;
+        // Kept even then: Explorer's restart adds the icon back with it.
+        inner.icon.set(icon);
+        self.drawn = Some(drawn);
+        match refused {
+            true => Err(io::Error::other("the notification area refused the icon")),
+            false => Ok(()),
+        }
+    }
 }
 
 impl Drop for Tray {
     fn drop(&mut self) {
         // SAFETY: the window goes first, so no message reaches `inner` once it is freed.
         unsafe {
-            Shell_NotifyIconW(NIM_DELETE, &(*self.inner).icon);
+            Shell_NotifyIconW(NIM_DELETE, &(*self.inner).icon.get());
             DestroyWindow(self.window);
             drop(Box::from_raw(self.inner));
         }
@@ -215,7 +253,7 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
         CALLBACK => {}
         WAKE => (inner.on_event)(Event::Open),
         // SAFETY: the icon's data is whole.
-        _ if message == inner.taskbar_created => drop(unsafe { Shell_NotifyIconW(NIM_ADD, &inner.icon) }),
+        _ if message == inner.taskbar_created => drop(unsafe { Shell_NotifyIconW(NIM_ADD, &inner.icon.get()) }),
         // SAFETY: forwards the arguments Windows gave this procedure, for the window it is running for.
         _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },
     }

@@ -1,8 +1,9 @@
-//! The workspace's rules that a test can hold: the crate graph, where GPUI may go, file sizes, the agent rules, the texts, the release notes.
+//! The workspace's rules that a test can hold: the crate graph, where GPUI may go, file sizes, the agent rules, the texts, the release notes, the icon files.
 #![cfg(test)]
 
 mod captions;
 mod graph;
+mod icon;
 mod release;
 mod rules;
 mod size;

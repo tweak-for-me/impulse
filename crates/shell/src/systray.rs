@@ -5,8 +5,9 @@
 use std::time::Duration;
 
 use futures::{StreamExt, channel::mpsc};
-use gpui_kit::{App, Context, Entity, Window};
-use tray::{Event, Menu, Tray, Words};
+use gpui_kit::{App, Context, Entity, Window, component::Theme};
+use tray::{Event, Menu, Tray, WindowIcon, Words};
+use tweak_ui::look;
 
 use super::{
     hwnd,
@@ -30,6 +31,9 @@ pub struct TrayIcon {
     runs: Entity<Runs>,
     layer: Entity<Layer>,
     settings: Entity<Settings>,
+    // The accent the icons were drawn in, and the window's, kept while it shows them.
+    accent: Option<u32>,
+    window_icon: Option<WindowIcon>,
     // Impulse ends once the trainer is stopped.
     quitting: bool,
 }
@@ -44,7 +48,7 @@ impl TrayIcon {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut icon = Self { tray: None, library, runs, layer, settings, quitting: false };
+        let mut icon = Self { tray: None, library, runs, layer, settings, accent: None, window_icon: None, quitting: false };
         let Some(hwnd) = hwnd(window) else { return icon };
         // Without the icon too: a close that quits stops a live trainer first.
         let this = cx.weak_entity();
@@ -64,6 +68,9 @@ impl TrayIcon {
         .detach();
         let (events, mut received) = mpsc::unbounded();
         icon.tray = Tray::new("Impulse", move |event| drop(events.unbounded_send(event))).inspect_err(|e| log::warn!("tray: {e}")).ok();
+        // The window's icon follows the accent even when the notification area refused the tray's.
+        cx.observe_global::<Theme>(move |icon, cx| icon.tint(hwnd, cx)).detach();
+        icon.tint(hwnd, cx);
         if icon.tray.is_none() {
             return icon;
         }
@@ -127,6 +134,23 @@ impl TrayIcon {
             false => tray::hide(hwnd),
         }
         false
+    }
+
+    /// The tray's icon and the window's in the accent, drawn again only when it changed.
+    fn tint(&mut self, hwnd: isize, cx: &App) {
+        let rgb = look::accent(cx).hex();
+        if self.accent.replace(rgb) == Some(rgb) {
+            return;
+        }
+        let draw = |side| logo::draw(side, rgb);
+        if let Some(tray) = &mut self.tray {
+            tray.set_icon(&draw).unwrap_or_else(|e| log::warn!("tray icon: {e}"));
+        }
+        match tray::window_icon(hwnd, &draw) {
+            // Set before the old one goes.
+            Ok(icon) => self.window_icon = Some(icon),
+            Err(e) => log::warn!("window icon: {e}"),
+        }
     }
 
     fn set_menu(&self, cx: &App) {

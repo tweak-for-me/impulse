@@ -15,7 +15,7 @@ use crate::{root, verdict};
 const GRAPH: &[(&str, &[&str])] = &[
     ("agent", &["model", "pe"]),
     ("capture", &[]),
-    ("checks", &["i18n"]),
+    ("checks", &["i18n", "logo"]),
     ("client", &["agent", "disk", "fetch", "launchers", "model"]),
     ("disk", &[]),
     ("drive", &["disk", "model"]),
@@ -27,6 +27,7 @@ const GRAPH: &[(&str, &[&str])] = &[
     ("journal", &[]),
     ("keyhook", &["model"]),
     ("launchers", &["model", "pe"]),
+    ("logo", &[]),
     ("model", &[]),
     ("pe", &[]),
     ("plugins", &["disk", "fetch", "model", "sdk"]),
@@ -34,7 +35,10 @@ const GRAPH: &[(&str, &[&str])] = &[
     ("sdk", &[]),
     (
         "shell",
-        &["capture", "client", "disk", "firewall", "i18n", "journal", "keyhook", "model", "sound", "topmost", "tray", "updater", "video"],
+        &[
+            "capture", "client", "disk", "firewall", "i18n", "journal", "keyhook", "logo", "model", "sound", "topmost", "tray", "updater",
+            "video",
+        ],
     ),
     ("sound", &[]),
     ("tables", &["agent", "disk", "hidden", "model", "pe"]),

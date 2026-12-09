@@ -925,6 +925,7 @@ name = "checks"
 version = "0.10.1"
 dependencies = [
  "i18n",
+ "logo",
  "proc-macro2",
  "serde_json",
 ]
@@ -4704,6 +4705,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "logo"
+version = "0.10.1"
+dependencies = [
+ "tiny-skia",
+]
+
+[[package]]
 name = "loop9"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7394,6 +7402,7 @@ dependencies = [
  "journal",
  "keyhook",
  "log",
+ "logo",
  "model",
  "qrcodegen",
  "raw-window-handle",

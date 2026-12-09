@@ -35,10 +35,11 @@ Native Rust + GPUI client for the user's own Wand (WeMod) account and install. W
 - `sdk` - what a plugin builds against: the v1 wire, the manifest's format, the guest's side of the ABI.
 - `i18n` - the languages we ship (`locales/`, the one dictionary: app, `wand-*`, `panel-*`), the catalogs over English and the validator.
 - `keyhook`, `topmost`, `tray`, `video`, `sound`, `capture`, `firewall`, `hidden` - Win32 and media leaves: key hooks, the overlay's window calls, the tray icon, clips on the GPU, cue sounds, a frame of a window, whether Windows Firewall lets a phone in, a program on a desktop no one sees.
+- `logo` - the brand's mark: the executable's icon file and its vector copy in `crates/app/assets` (`checks` keeps them made), the icons drawn in the accent.
 - `updater` - self-update: the release feed, the download checked against its digest, the swap of the running executable, `CHANGELOG.md`'s sections.
 - `journal`, `disk`, `fetch`, `pe` - the log, atomic file writes and typed JSON files (and the DPAPI seal), public CDN GETs, PE headers.
 - `drive` - the user's Google Drive app folder as a `model::Cloud`, and the sign-in to it.
-- `checks` - tests holding the crate graph, file sizes, the texts (no literal caption, every id in English, every translation through `i18n`'s validator) and the rule files' globs; they cover `web/panel` and `android` too, and make the Android app's `strings.xml`.
+- `checks` - tests holding the crate graph, file sizes, the texts (no literal caption, every id in English, every translation through `i18n`'s validator) and the rule files' globs; they cover `web/panel` and `android` too, and make the Android app's `strings.xml` and the icon files.
 
 ## Rules
 
