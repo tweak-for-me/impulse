@@ -6,11 +6,11 @@ export type View = { "type": "hello", version: number, } | { "type": "theme", va
 
 export type PanelScript = "default" | "cjk_sc" | "cjk_tc" | "ja";
 
-export type Game = { game: number, name: string, favorite: boolean, open: boolean, live: boolean,
+export type Game = { game: number, name: string, favorite: boolean, open: boolean, live: boolean, 
 /**
  * Why a run cannot start, worded; none when it can.
  */
-blocked: string | null,
+blocked: string | null, 
 /**
  * The game has a cover: `/art/<game>` serves it once the window has shown it, else answers 404.
  */
@@ -20,7 +20,7 @@ export type Sheet = { "state": "none" } | { "state": "pending" } | { "state": "f
 
 export type Section = { name: string, pinned: boolean, cheats: Array<number>, };
 
-export type CheatRow = { name: string, description: string | null, instructions: string | null, pinned: boolean,
+export type CheatRow = { name: string, description: string | null, instructions: string | null, pinned: boolean, 
 /**
  * The bound hotkeys as the desktop's caps print them (`↓ F4`); none for a mod without keys.
  */
