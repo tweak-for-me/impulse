@@ -28,7 +28,7 @@ use wry::{
 
 use super::{Answer, Asked, BRIDGE, Cmd, Request, Response, TURNSTILE_FRAME, offline};
 use crate::{
-    binary, install,
+    binary, install, lock,
     texts::{PROBE_FAILED, PROBE_OK, text},
 };
 
@@ -147,13 +147,12 @@ pub(super) fn run(data_dir: &Path, started: SyncSender<EventLoopProxy<Cmd>>) {
                     }
                 }
                 // A request past its deadline: the renderer is dead or stuck, so everything goes again on a new one.
-                let late =
-                    pending.lock().unwrap().values().any(|(_, at)| now >= *at) || challenge.as_ref().is_some_and(|(.., at)| now >= *at);
+                let late = lock(&pending).values().any(|(_, at)| now >= *at) || challenge.as_ref().is_some_and(|(.., at)| now >= *at);
                 if late {
                     fail_all(&mut queue, &pending, &mut challenge, "webview request timed out");
                     (bridge, ready) = (None, false);
                     log::warn!("WebView2 bridge reset after request timeout");
-                } else if !queue.is_empty() || !pending.lock().unwrap().is_empty() || challenge.is_some() {
+                } else if !queue.is_empty() || !lock(&pending).is_empty() || challenge.is_some() {
                     last = now;
                 } else if idle {
                     (bridge, ready) = (None, false);
@@ -164,7 +163,7 @@ pub(super) fn run(data_dir: &Path, started: SyncSender<EventLoopProxy<Cmd>>) {
         }
         *flow = match bridge {
             Some(_) => {
-                let deadline = pending.lock().unwrap().values().map(|(_, at)| *at).chain(challenge.as_ref().map(|(.., at)| *at)).min();
+                let deadline = lock(&pending).values().map(|(_, at)| *at).chain(challenge.as_ref().map(|(.., at)| *at)).min();
                 let until = deadline.map_or(last + IDLE, |at| at.min(last + IDLE));
                 ControlFlow::WaitUntil(until)
             }
@@ -177,10 +176,10 @@ pub(super) fn run(data_dir: &Path, started: SyncSender<EventLoopProxy<Cmd>>) {
             match job {
                 Cmd::Fetch(request, tx) => {
                     next_id += 1;
-                    pending.lock().unwrap().insert(next_id, (tx, Instant::now() + REQUEST_TIMEOUT));
+                    lock(&pending).insert(next_id, (tx, Instant::now() + REQUEST_TIMEOUT));
                     let sent = serde_json::to_string(&Call { id: next_id, request: &request })
                         .is_ok_and(|json| webview.evaluate_script(&format!("impulse({json})")).is_ok());
-                    if !sent && let Some((tx, _)) = pending.lock().unwrap().remove(&next_id) {
+                    if !sent && let Some((tx, _)) = lock(&pending).remove(&next_id) {
                         let _ = tx.send(Err(offline("webview dispatch failed")));
                     }
                 }
@@ -199,7 +198,7 @@ fn fail_all(queue: &mut Vec<Cmd>, pending: &Pending, challenge: &mut Option<Chal
     for job in queue.drain(..) {
         job.fail(offline(why));
     }
-    for (_, (tx, _)) in pending.lock().unwrap().drain() {
+    for (_, (tx, _)) in lock(pending).drain() {
         let _ = tx.send(Err(offline(why)));
     }
     if let Some((_, tx, ..)) = challenge.take() {
@@ -342,7 +341,7 @@ fn reply(pending: &Pending, raw: &[u8]) {
     let Ok(reply) = serde_json::from_slice::<Reply>(raw) else {
         return;
     };
-    if let Some((tx, _)) = pending.lock().unwrap().remove(&reply.id) {
+    if let Some((tx, _)) = lock(pending).remove(&reply.id) {
         let _ = tx.send(reply.result());
     }
 }

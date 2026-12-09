@@ -53,7 +53,7 @@ impl TrainerHost {
 
 impl Drop for TrainerHost {
     fn drop(&mut self) {
-        let Some((mut child, _exe)) = self.running.take() else {
+        let Some((mut child, exe)) = self.running.take() else {
             return;
         };
         let game = self.game.clone();
@@ -62,7 +62,7 @@ impl Drop for TrainerHost {
             thread::sleep(if gone { LINGER_GAME_GONE } else { LINGER });
             let _ = child.kill();
             let _ = child.wait();
-            drop(_exe);
+            drop(exe);
         })
         .detach();
     }

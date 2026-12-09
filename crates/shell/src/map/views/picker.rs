@@ -4,7 +4,6 @@
 use client::map::state::{Builtin, CurrentView, SavedView};
 use gpui_kit::{
     App, Context, Div, ElementId, Entity, FocusHandle, IntoElement, Render, SharedString, Stateful, Window,
-    base::Align,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -12,14 +11,19 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{ListBox, Popover, PopoverHandle, Press, Size, Variant, button, clipped, eyebrow, list_option, popover, rule},
+    widgets::{ListBox, Popover, PopoverHandle, Press, Size, Variant, button, clipped, eyebrow, list_option, rule},
 };
 
 use super::{builtin, editor::ViewEditor, found, groups};
 use crate::{
     Load,
     map::board::Board,
-    ui::{key, menu::menu_add, select::select_face, text::t},
+    ui::{
+        key,
+        menu::menu_add,
+        select::{self, Picker, select_face},
+        text::t,
+    },
 };
 
 pub struct ViewPicker {
@@ -47,21 +51,7 @@ impl ViewPicker {
 
     /// VIEW's select, `shown` on its face.
     pub fn popover(picker: &Entity<Self>, shown: SharedString, cx: &App) -> Popover {
-        let (held, opened) = (picker.clone(), picker.downgrade());
-        popover(t(cx, key::MAP_VIEW), select_face("map-view", shown, cx), move |handle, _, cx| {
-            held.update(cx, |picker, _| picker.handle = Some(handle.clone()));
-            held
-        })
-        .align(Align::Start)
-        .tight()
-        .on_open_change(move |open, window, cx| {
-            let opened = opened.clone();
-            // A close comes from inside the picker's own update too (`close`); the handle kept would keep the pop.
-            match open {
-                true => _ = opened.update(cx, |picker, _| picker.entering = true),
-                false => window.defer(cx, move |_, cx| _ = opened.update(cx, |picker, _| picker.handle = None)),
-            }
-        })
+        select::picker(picker, t(cx, key::MAP_VIEW), select_face("map-view", shown, cx))
     }
 
     /// Closes the list; the sidebar's hiding does too.
@@ -126,6 +116,20 @@ impl ViewPicker {
 
     fn action(&self, id: &'static str, name: SharedString, cx: &Context<Self>) -> Stateful<Div> {
         button(id, name, Variant::Ghost, Role::Neutral, Size::Sm, cx)
+    }
+}
+
+impl Picker for ViewPicker {
+    fn keep(&mut self, handle: PopoverHandle) {
+        self.handle = Some(handle);
+    }
+
+    /// Opened, its current row takes the focus; closed, the handle kept would keep the pop.
+    fn opened(&mut self, open: bool, _: &mut Window, _: &mut Context<Self>) {
+        match open {
+            true => self.entering = true,
+            false => self.handle = None,
+        }
     }
 }
 

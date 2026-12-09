@@ -9,7 +9,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow, ensure};
-use model::{Failure, FailureKind};
+use model::{Failure, FailureKind, Files};
 use sdk::manifest::Manifest;
 use sha2::{Digest, Sha256};
 use zip::{CompressionMethod, ZipArchive};
@@ -68,8 +68,9 @@ impl Bundle {
         kept.into_iter().chain(catalogs).collect()
     }
 
-    pub(crate) fn catalogs(&self) -> &[(String, String)] {
-        &self.catalogs
+    /// Its catalogs as the plugin's `Source::texts`.
+    pub(crate) fn texts(&self) -> Files {
+        self.catalogs.iter().map(|(tag, text)| (tag.as_str().into(), text.as_str().into())).collect()
     }
 
     fn load(pick: &Path) -> Result<Self> {
@@ -278,7 +279,7 @@ mod tests {
             [("manifest.json", &manifest), ("maps.wasm", b"\0asm"), ("locales/en-US.ftl", b"a = A"), ("locales/en-us.ftl", b"a = B")];
         write_zip(&dir.join("case.zip"), "", &all);
         let bundle = Bundle::read(&dir.join("case.zip")).unwrap();
-        assert_eq!(bundle.catalogs().iter().map(|(tag, _)| tag.as_str()).collect::<Vec<_>>(), ["en-US"]);
+        assert_eq!(bundle.texts().iter().map(|(tag, _)| &**tag).collect::<Vec<_>>(), ["en-US"]);
         assert!(bundle.hashes().contains_key("locales/en-US.ftl") && !bundle.hashes().contains_key("locales/en-us.ftl"));
         let _ = fs::remove_dir_all(dir);
     }
@@ -305,10 +306,10 @@ mod tests {
         let names: Vec<_> = (0..20).map(|n| format!("locales/l{n:02}.ftl")).collect();
         all.extend(names.iter().map(|name| (name.as_str(), b"a = A".as_slice())));
         write_folder(&dir.join("many"), &all);
-        assert_eq!(Bundle::read(&dir.join("many")).unwrap().catalogs().len(), MOST_CATALOGS);
+        assert_eq!(Bundle::read(&dir.join("many")).unwrap().texts().len(), MOST_CATALOGS);
         let big = vec![b'a'; CATALOG as usize + 1];
         write_folder(&dir.join("big"), &[("manifest.json", &manifest), ("maps.wasm", b"\0asm"), ("locales/big.ftl", &big)]);
-        assert!(Bundle::read(&dir.join("big")).unwrap().catalogs().is_empty());
+        assert!(Bundle::read(&dir.join("big")).unwrap().texts().is_empty());
         let _ = fs::remove_dir_all(dir);
     }
 }

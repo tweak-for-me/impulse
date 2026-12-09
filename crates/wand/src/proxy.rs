@@ -13,7 +13,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::binary;
+use crate::{binary, lock};
 
 // The names Wand's service and the stand-in use beside the launcher.
 const BACKUP: &str = ".wand-backup";
@@ -123,7 +123,7 @@ struct Lease(PathBuf);
 impl Lease {
     fn take(launcher: &Path) -> Result<Self> {
         let busy = |held: &mut Vec<PathBuf>| held.iter().any(|path| path.as_os_str().eq_ignore_ascii_case(launcher));
-        let held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = lock(&HELD);
         let (mut held, _) = FREED.wait_timeout_while(held, FREED_WITHIN, busy).unwrap_or_else(PoisonError::into_inner);
         ensure!(!busy(&mut held), "{} is still being put back", launcher.display());
         held.push(launcher.to_owned());
@@ -133,7 +133,7 @@ impl Lease {
 
 impl Drop for Lease {
     fn drop(&mut self) {
-        HELD.lock().unwrap_or_else(PoisonError::into_inner).retain(|path| !path.as_os_str().eq_ignore_ascii_case(&self.0));
+        lock(&HELD).retain(|path| !path.as_os_str().eq_ignore_ascii_case(&self.0));
         FREED.notify_all();
     }
 }

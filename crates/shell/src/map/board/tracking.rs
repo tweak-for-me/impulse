@@ -5,10 +5,7 @@ use std::mem;
 use gpui_kit::Context;
 
 use super::{Board, BoardEvent};
-use crate::{
-    Load,
-    run::{Fix, Run, Tracked},
-};
+use crate::run::{Fix, Run, Tracked};
 
 impl Board {
     pub fn set_run(&mut self, run: Option<Run>, cx: &mut Context<Self>) {
@@ -23,10 +20,7 @@ impl Board {
     /// Asks the run's tracker for fixes while the map is open and both the trainer and the map can place the player;
     /// closed, it shows where the player last was.
     pub(super) fn watch(&mut self, cx: &mut Context<Self>) {
-        let frame = match &self.map {
-            Load::Ready(map) => map.frame.clone(),
-            _ => None,
-        };
+        let frame = self.map.ready().and_then(|map| map.frame.clone());
         let tracker = self.run.as_ref().and_then(|run| run.tracker.clone());
         let (Some(tracker), Some(frame)) = (tracker, frame) else {
             self._fixes = None;

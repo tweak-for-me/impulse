@@ -29,6 +29,7 @@ use tokio::{
 };
 
 use super::wire::Table;
+use crate::lock;
 
 const SESSION: &str = "/tophat.TophatService/Session";
 const SIDE_STREAMS: [&str; 2] = ["/tophat.TophatService/TelemetrySession", "/tophat.TophatService/EventsSession"];
@@ -92,7 +93,7 @@ impl Server {
     /// random per launch, so it also keeps other local processes off the port.
     pub fn expect(&self, client_id: &str) -> oneshot::Receiver<Channel> {
         let (waiter, channel) = oneshot::channel();
-        let mut waiters = self.waiters.lock().unwrap();
+        let mut waiters = lock(&self.waiters);
         waiters.retain(|_, waiter| !waiter.is_canceled());
         waiters.insert(client_id.to_owned(), waiter);
         channel
@@ -155,7 +156,7 @@ async fn session(body: RecvStream, mut respond: SendResponse<Bytes>, waiters: &W
     let Some(client_id) = client_id else {
         return reject(respond, INVALID_ARGUMENT);
     };
-    let Some(waiter) = waiters.lock().unwrap().remove(&client_id) else {
+    let Some(waiter) = lock(waiters).remove(&client_id) else {
         return reject(respond, PERMISSION_DENIED);
     };
     let (to_consumer, incoming) = channel(INBOUND_BACKLOG);

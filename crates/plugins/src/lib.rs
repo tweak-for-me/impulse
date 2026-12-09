@@ -13,7 +13,6 @@ mod settings;
 mod store;
 #[cfg(test)]
 mod tests;
-mod texts;
 
 use std::{
     collections::HashSet,
@@ -92,7 +91,7 @@ impl Plugin {
         let refresh = Duration::from_secs(u64::from(manifest.refresh) * 24 * 60 * 60);
         let cache = Cache::new(cache::folder(caches, &scope.source), refresh, retired);
         let scope = Arc::new(scope);
-        let texts = texts::load(bundle);
+        let texts = bundle.texts();
         let (stale, failure) = Default::default();
         Ok(Self(Arc::new(Inner { net: net(scope.clone()), manifest, scope, runtime, cache, settings, texts, stale, failure })))
     }

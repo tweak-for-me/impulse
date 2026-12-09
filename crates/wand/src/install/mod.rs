@@ -1,5 +1,9 @@
-//! Where Wand keeps its binaries. The service and plugin are read from there, never copied or shipped; a trainer DLL
-//! Wand downloaded is read when the CDN cannot give it (`binary`).
+//! Wand's install: where it keeps its binaries, our own copy of its trainer files for a PC without Wand (`files`), and
+//! which of them the trainers come from (`folder`). The service and plugin are read from there, never copied or
+//! shipped; a trainer DLL Wand downloaded is read when the CDN cannot give it (`binary`).
+
+pub mod files;
+pub mod folder;
 
 use std::{
     cmp::Reverse,

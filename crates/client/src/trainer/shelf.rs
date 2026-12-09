@@ -25,21 +25,15 @@ impl Shelf {
     }
 
     pub fn sheet(&self, game: &GameId) -> Option<&Sheet> {
-        ready(self.shown.get(game)?)
+        self.shown.get(game)?.ready()
     }
 
     pub fn sheet_mut(&mut self, game: &GameId) -> Option<&mut Sheet> {
-        match self.shown.get_mut(game)? {
-            Load::Ready(sheet) => Some(sheet),
-            _ => None,
-        }
+        self.shown.get_mut(game)?.ready_mut()
     }
 
     fn sheets_of_mut<'a>(&'a mut self, trainer: &'a Ref) -> impl Iterator<Item = &'a mut Sheet> + 'a {
-        let shown = self.shown.values_mut().filter_map(|load| match load {
-            Load::Ready(sheet) => Some(sheet),
-            _ => None,
-        });
+        let shown = self.shown.values_mut().filter_map(Load::ready_mut);
         shown.chain(self.waiting.values_mut()).filter(move |sheet| sheet.trainer == *trainer)
     }
 
@@ -55,12 +49,12 @@ impl Shelf {
         for sheet in self.sheets_of_mut(trainer) {
             sheet.hotkeys = slots(sheet);
         }
-        let of_trainer = |load: &Load<Sheet>| ready(load).is_some_and(|sheet| sheet.trainer == *trainer);
+        let of_trainer = |load: &Load<Sheet>| load.ready().is_some_and(|sheet| sheet.trainer == *trainer);
         self.shown.iter().filter(|(_, load)| of_trainer(load)).map(|(game, _)| game.clone()).collect()
     }
 
     pub fn sheets(&self) -> impl Iterator<Item = &Sheet> {
-        self.shown.values().filter_map(ready)
+        self.shown.values().filter_map(Load::ready)
     }
 
     /// The newest copy's trainer, waiting or shown.
@@ -103,10 +97,7 @@ impl Shelf {
 
     /// The copies of `game`, or of every game, ask their source again at their next open: the content language changed.
     pub fn outdate(&mut self, game: Option<&GameId>) {
-        let shown = self.shown.iter_mut().filter_map(|(id, load)| match load {
-            Load::Ready(sheet) => Some((id, sheet)),
-            _ => None,
-        });
+        let shown = self.shown.iter_mut().filter_map(|(id, load)| Some((id, load.ready_mut()?)));
         for (_, sheet) in shown.chain(self.waiting.iter_mut()).filter(|(id, _)| game.is_none_or(|game| game == *id)) {
             sheet.stale = true;
         }
@@ -139,12 +130,5 @@ impl Shelf {
     pub fn clear(&mut self) {
         self.shown.clear();
         self.waiting.clear();
-    }
-}
-
-fn ready(load: &Load<Sheet>) -> Option<&Sheet> {
-    match load {
-        Load::Ready(sheet) => Some(sheet),
-        _ => None,
     }
 }

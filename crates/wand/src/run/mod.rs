@@ -1,8 +1,13 @@
 //! `model::Runner` for a WeMod trainer: its DLL from the CDN, Wand's service and plugin in the game.
 
+mod attach;
+mod dumps;
+mod inject;
+mod trainer_host;
+
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex},
 };
 
 use anyhow::{Context, Result, anyhow};
@@ -10,11 +15,11 @@ use blocking::unblock;
 use futures::{FutureExt, StreamExt, future::BoxFuture};
 use model::{Attach, Failure, FailureKind, Live, Origin, Process};
 
+use self::attach::{Game, attach};
 use crate::{
-    attach::{Game, attach},
-    binary, dumps,
-    folder::Setting,
-    install::PUBLISHERS,
+    binary,
+    install::{PUBLISHERS, folder::Setting},
+    lock,
     proxy::{self, Proxy},
     texts::{ACTIVATE_UNSUPPORTED, FOLDER_UNSET, PROXY_FAILED, PROXY_MISSING, PROXY_RESTART, text},
     tophat::{Event, Server},
@@ -41,7 +46,7 @@ impl Host {
     }
 
     fn server(&self) -> Result<Arc<Server>> {
-        let mut server = self.server.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut server = lock(&self.server);
         if let Some(server) = &*server {
             return Ok(server.clone());
         }

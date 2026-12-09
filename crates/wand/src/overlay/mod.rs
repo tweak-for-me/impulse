@@ -1,17 +1,18 @@
 //! Wand's overlay inside a game: its DLL from the install, loaded once per game process, which hooks the game's
 //! frames and dials our host for the textures to draw and sends the game's input over an interactive one back.
 
-use std::{
-    sync::{Mutex, PoisonError},
-    thread,
-};
+use std::{sync::Mutex, thread};
 
 use agent::Image;
 use anyhow::{Context, Result, anyhow};
 use host::Load;
 use model::{Canvas, Failure, FailureKind, Process, Ref};
 
-use crate::{catalog::Marks, folder::Setting, install::PUBLISHERS};
+use crate::{
+    catalog::Marks,
+    install::{PUBLISHERS, folder::Setting},
+    lock,
+};
 
 mod host;
 mod state;
@@ -28,7 +29,7 @@ pub fn enter(marks: &Marks, folder: &Setting, game: &Ref, process: &Process) -> 
     }
     host::start()?;
     host::sweep();
-    let _one = LOADING.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = lock(&LOADING);
     match host::loaded(process) {
         Some(Ok(())) => {}
         Some(Err(kind)) => {

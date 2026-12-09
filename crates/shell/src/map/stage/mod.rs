@@ -311,10 +311,7 @@ impl Stage {
     }
 
     fn map(&self, cx: &App) -> Option<Rc<Map>> {
-        match &self.board.read(cx).map {
-            Load::Ready(map) => Some(map.clone()),
-            _ => None,
-        }
+        self.board.read(cx).map.ready().cloned()
     }
 
     fn size(&self) -> Pixel {

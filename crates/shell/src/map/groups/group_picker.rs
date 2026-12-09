@@ -4,7 +4,6 @@
 use client::map::state::{Group, Link};
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Stateful, Subscription, Window,
-    base::Align,
     component::{
         input::{InputEvent, InputState},
         v_flex,
@@ -16,7 +15,7 @@ use gpui_kit::{
 use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{ListBox, Popover, PopoverHandle, Press, badge, clipped, eyebrow, list_option, popover, rule, text, text_field},
+    widgets::{ListBox, Popover, PopoverHandle, Press, badge, clipped, eyebrow, list_option, rule, text, text_field},
 };
 
 use super::editor::GroupEditor;
@@ -26,7 +25,7 @@ use crate::{
         input::input,
         key,
         menu::menu_add,
-        select::select_face,
+        select::{self, Picker, select_face},
         text::{t, tf},
     },
 };
@@ -53,30 +52,7 @@ impl GroupPicker {
 
     /// The group select, `shown` on its face, and the picker it opens, with an empty search, for the pin whose card is open.
     pub fn popover(picker: &Entity<Self>, shown: impl IntoElement, cx: &App) -> Popover {
-        let (held, changed) = (picker.clone(), picker.downgrade());
-        popover(t(cx, key::MAP_GROUP_PICK), select_face("map-group", shown, cx), move |handle, _, cx| {
-            held.update(cx, |picker, _| picker.handle = Some(handle.clone()));
-            held
-        })
-        .align(Align::Start)
-        .tight()
-        .on_open_change(move |open, window, cx| {
-            let changed = changed.clone();
-            // A close comes from inside the picker's own update too (`close`).
-            match open {
-                true => _ = changed.update(cx, |picker, cx| picker.opened(true, window, cx)),
-                false => window.defer(cx, move |window, cx| _ = changed.update(cx, |picker, cx| picker.opened(false, window, cx))),
-            }
-        })
-    }
-
-    fn opened(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.target = open.then(|| self.board.read(cx).mark_target()).flatten();
-        if open {
-            self.query.update(cx, |query, cx| query.set_value("", window, cx));
-        } else {
-            self.handle = None;
-        }
+        select::picker(picker, t(cx, key::MAP_GROUP_PICK), select_face("map-group", shown, cx))
     }
 
     /// Closes the popover and the dialog: the card they were for is gone or shows another pin.
@@ -131,6 +107,21 @@ impl GroupPicker {
 
     fn action(&self, id: &'static str, name: SharedString, category: Option<Link>, cx: &Context<Self>) -> impl IntoElement {
         menu_add(id, name, cx).on_press(cx.listener(move |picker, _, window, cx| picker.make(category.clone(), window, cx)))
+    }
+}
+
+impl Picker for GroupPicker {
+    fn keep(&mut self, handle: PopoverHandle) {
+        self.handle = Some(handle);
+    }
+
+    fn opened(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.target = open.then(|| self.board.read(cx).mark_target()).flatten();
+        if open {
+            self.query.update(cx, |query, cx| query.set_value("", window, cx));
+        } else {
+            self.handle = None;
+        }
     }
 }
 

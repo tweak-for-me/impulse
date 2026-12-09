@@ -5,7 +5,6 @@ use gpui_kit::{AssetSource, Result, SharedString, assets::Assets as KitAssets};
 macro_rules! icons {
     ($($name:ident = $file:literal),* $(,)?) => {
         #[derive(Clone, Copy)]
-        #[expect(dead_code, reason = "Sort returns with the sidebar's reordering")]
         pub enum Icon { $($name),* }
 
         impl Icon {
@@ -26,7 +25,6 @@ macro_rules! icons {
 icons! {
     Settings = "settings",
     Phone = "phone",
-    Sort = "sort",
     Warn = "warn",
     Pin = "pin",
     Star = "star",

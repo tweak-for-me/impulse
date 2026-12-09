@@ -5,7 +5,7 @@ mod setup;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex},
 };
 
 use blocking::unblock;
@@ -20,9 +20,8 @@ use model::{Account, Clear, Failure, FailureKind, Folder, Form, Game, Locale, Ma
 use crate::{
     binary,
     catalog::{self, Mark},
-    files,
-    folder::Setting,
-    install, locale, map, overlay,
+    install::{self, files, folder::Setting},
+    locale, lock, map, overlay,
     run::Host,
     session::{self, Session, Source, account},
     store,
@@ -95,7 +94,7 @@ impl Wand {
     }
 
     fn session(&self) -> Shared<BoxFuture<'static, Link>> {
-        let mut guard = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = lock(&self.session);
         let (link, refreshes) = &mut *guard;
         let refresh = match link.peek() {
             Some(Err(_)) => Some(*refreshes),
@@ -182,7 +181,7 @@ impl model::Accounts for Wand {
             };
             log::info!("Session: new from the sign-in form, expires in {} d", session.expires_in().as_secs() / 86_400);
             let ready: Link = Ok((session.clone(), transport.clone(), Source::Wand));
-            *link.lock().unwrap_or_else(PoisonError::into_inner) = (future::ready(ready).boxed().shared(), false);
+            *lock(&link) = (future::ready(ready).boxed().shared(), false);
             send(&tx, SignIn::Cleared);
             announce(&session, &transport, &dir, &tx).await;
         })

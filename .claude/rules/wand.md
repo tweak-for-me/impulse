@@ -7,6 +7,7 @@ paths:
 
 - `app` registers `Wand` through `model`'s capability traits; source-specific behavior stays in this crate.
 - Never bundle or commit third-party binaries. Check hashes and publisher signatures (`PUBLISHERS`: WeMod LLC, earlier Daring Development Inc.) before loading them; keep verified images locked until the run ends. The service and plugin match the trainer's architecture (`binaries`).
+- A mutex is taken through `lock`: a panic while one is held never takes the run or the bridge down with it.
 - Credentials stay inside the session code, under user-scoped DPAPI. Never log tokens, auth codes, passwords, headers or response bodies. API errors log method, path and status only; a `TypeError`'s credential-free `no-cors` probe is no CORS diagnosis.
 - Catalog `platforms.uwp.containers` is `Game::package_apps`; `platforms.uwp.ignore` is not read (it filters Wand's own package scan).
 - Remote ids, paths and links are untrusted (`purchaseUris` reach `launchers::store_links` only). Preserve listener scope and limits. Read the user's install and settings, never modify them.
@@ -15,9 +16,9 @@ paths:
 ## Sign-in and setup
 - `log_in` is Wand's own form: `app_password`, client `infinity`, a Turnstile token from the bridge (`Transport::challenge`: WeMod's page in an iframe, answered to `'*'` since a `file://` origin is null; an answer, a dropped asker or the window's close ends it). The token is exchanged like Wand's handoff, then revoked. 400 is a wrong login, 401 a refused check.
 - The bridge is WebView2; a start failing with no runtime is `FailureKind::NoBrowser`, any other `Offline`.
-- `model::Setup` serves `browser` (WebView2) then `files`. Our copy of the trainer files comes from WeMod's Squirrel feed (its list asked with a query: the CDN keeps the bare one stale) by ranged reads (`trainerlib/`, `auxiliary/GameLauncher.exe`, `overlay/overlay_game*.dll`: `install`'s layout consts), staged and renamed in place once every file is signed by `PUBLISHERS`; only the newest is kept. A real Wand install always wins over our copy, which is never saved as a choice. WebView2's installer (signed `Microsoft Corporation`, run `/silent /install` unelevated) is kept under Wine only.
+- `model::Setup` serves `browser` (WebView2) then `files` (`install/`: Wand's install, `files` our copy of it, `folder` the one in use). Our copy of the trainer files comes from WeMod's Squirrel feed (its list asked with a query: the CDN keeps the bare one stale) by ranged reads (`trainerlib/`, `auxiliary/GameLauncher.exe`, `overlay/overlay_game*.dll`: `install`'s layout consts), staged and renamed in place once every file is signed by `PUBLISHERS`; only the newest is kept. A real Wand install always wins over our copy, which is never saved as a choice. WebView2's installer (signed `Microsoft Corporation`, run `/silent /install` unelevated) is kept under Wine only.
 
-## Runs
+## Runs (`run/`: the runner, `attach`, `inject`, the trainer host, crash dumps)
 - `Plan::rival` is Wand's own app by full path in each brand's `app-*` folders; a run waits for it, only the user's CLOSE ends it; `WandAuxiliaryService` is not in it.
 - The process looked for is `target.image`, else the proxy's `gameExe`, never the anti-cheat's launcher. `target.reducer`, `target.cliArgs`, `target.timeout`, `launch.cliArgs` mean what Wand's do.
 - `launch.proxy` (`proxy.rs`) is the one write into a game's folder: Wand's signed `GameLauncher.exe` stands in for the launcher (kept as `.wand-backup`, `.wand-config` names the target). Paths are plain relative files in the resolved folder. A leftover it cannot account for is refused, never overwritten; a launcher gone beside its backup is put back. Dropping the mount restores off the dropping thread; a retry waits for it.

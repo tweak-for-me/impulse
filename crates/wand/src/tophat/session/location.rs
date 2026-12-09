@@ -5,6 +5,7 @@ use futures::future;
 use model::{Failure, FailureKind};
 
 use super::{Outcome, Session};
+use crate::lock;
 
 const AXES: [&str; 3] = ["wm_coord_x", "wm_coord_y", "wm_coord_z"];
 pub(super) const TRACKED_KEYS: [&str; 5] = ["wm_coord_x", "wm_coord_y", "wm_coord_z", "wm_coord_get", "wm_coord_set"];
@@ -16,13 +17,13 @@ impl Session {
         let _turn = self.coords.lock().await;
         {
             // Clear prior axes so an incomplete response never mixes stale height or coordinates.
-            let mut values = self.shared.values.lock().unwrap();
+            let mut values = lock(&self.shared.values);
             for axis in AXES {
                 values.remove(axis);
             }
         }
         self.signal("wm_coord_get").await?;
-        let values = self.shared.values.lock().unwrap();
+        let values = lock(&self.shared.values);
         let position = AXES.map(|name| values.get(name).copied().unwrap_or(f64::NAN));
         ensure!(position.iter().any(|axis| !axis.is_nan()), "the trainer sent no position");
         ensure!(position.iter().all(|axis| !axis.is_infinite()), "the trainer sent an invalid position");
@@ -42,9 +43,9 @@ impl Session {
     /// Sets a request variable to -1: the trainer acts on it, then answers by setting it to 1.
     async fn signal(&self, name: &'static str) -> Result<()> {
         // So an earlier answer does not count for this request.
-        self.shared.values.lock().unwrap().insert(name, -1.);
+        lock(&self.shared.values).insert(name, -1.);
         let outcome = self.set_value(name, -1.).await?;
-        let answered = self.shared.values.lock().unwrap().get(name) == Some(&1.);
+        let answered = lock(&self.shared.values).get(name) == Some(&1.);
         ensure!(outcome == Outcome::Changed && answered, "the trainer did not act on {name}");
         Ok(())
     }

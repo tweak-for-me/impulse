@@ -232,10 +232,7 @@ impl Sidebar {
     /// Makes `away` again when the starred games the list does not hold, or the catalog, changed.
     fn refresh_away(&mut self, cx: &App) {
         let library = self.library.read(cx);
-        let catalog = match library.list() {
-            Load::Ready(list) => Arc::downgrade(&list.catalog),
-            _ => Weak::new(),
-        };
+        let catalog = library.list().ready().map_or_else(Weak::new, |list| Arc::downgrade(&list.catalog));
         let mut ids: Vec<GameId> = self.marks.favorites.iter().filter(|id| library.game(id).is_none()).cloned().collect();
         ids.sort();
         if catalog.ptr_eq(&self.away_of.0) && ids == self.away_of.1 {
@@ -362,7 +359,7 @@ impl Sidebar {
                         .child(text(Text::Meta, t(cx, key::LIBRARY_GAMES), cx).text_color(tk.color.text_3))
                         .child(text(Text::Meta, "/", cx).text_color(tk.color.text_4))
                         .child(text(Text::Meta, count.to_string(), cx).text_color(tk.color.text_2)),
-                ), // Hidden until reordering works (needs `icon_button`): .child(icon_button("sort", ...))
+                ),
             )
             .child(text_field(&self.filter, t(cx, key::LIBRARY_FILTER)).mx(tk.u(3.)).mt(tk.u(2.5)).mb(tk.u(1.5)).leading(slash(cx)))
     }

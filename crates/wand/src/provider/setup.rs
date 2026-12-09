@@ -8,7 +8,8 @@ use model::{Elsewhere, Failure, FailureKind, Part, Ref, Step};
 
 use super::{Wand, channel, send};
 use crate::{
-    browser, files, install,
+    browser,
+    install::{self, files},
     texts::{PART_BROWSER, PART_BROWSER_ABOUT, PART_FILES, PART_FILES_ABOUT, PART_FILES_SITE, text},
 };
 

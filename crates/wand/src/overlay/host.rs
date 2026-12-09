@@ -7,7 +7,7 @@ use std::{
     mem::{self, transmute},
     ptr,
     sync::{
-        LazyLock, Mutex, MutexGuard, PoisonError,
+        LazyLock, Mutex, MutexGuard,
         atomic::{AtomicBool, AtomicIsize, Ordering},
         mpsc::{SyncSender, sync_channel},
     },
@@ -32,6 +32,7 @@ use super::{
     state::{Bound, State},
     wire,
 };
+use crate::lock;
 
 /// The DLL finds its host by this title, fixed in Wand's build.
 const TITLE: &[u8] = b"x-node-FB3795FA-AE8E-4138-B7D8-621E1DEDB721\0";
@@ -62,12 +63,12 @@ thread_local! {
 }
 
 fn state() -> MutexGuard<'static, State> {
-    STATE.lock().unwrap_or_else(PoisonError::into_inner)
+    lock(&STATE)
 }
 
 /// Blocking. Starts the host once; `Refused` while another (Wand's) holds the title.
 pub fn start() -> Result<()> {
-    let _one = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = lock(&STARTING);
     let ours = state().window;
     if another_host(ours) {
         return Err(anyhow!("another overlay host runs (Wand's own)").context(Failure::new(FailureKind::Refused)));

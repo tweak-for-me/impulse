@@ -13,14 +13,16 @@ use futures::{
 use model::{Failure, FailureKind, Process};
 use uuid::Uuid;
 
+use super::{
+    inject::{self, Startup},
+    trainer_host::TrainerHost,
+};
 use crate::{
     binary,
-    inject::{self, Startup},
     install::{PUBLISHERS, binaries, trainer_host},
     texts::{SERVICE_SILENT, SERVICE_TAKEN, text},
     tophat::{Event, Outcome, Run, Server, Session, within},
     trainer::Activate,
-    trainer_host::TrainerHost,
 };
 
 const DIAL_IN_WITHIN: Duration = Duration::from_secs(45);

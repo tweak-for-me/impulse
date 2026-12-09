@@ -33,6 +33,7 @@ use super::{
     proto::{self, Event, Incoming},
     server::Channel,
 };
+use crate::lock;
 use agent::Image;
 
 mod location;
@@ -158,10 +159,10 @@ impl Session {
         });
         ensure!(!self.started.swap(true, Ordering::Relaxed), "the session was already started");
         // Before the first await, so cancelling this future cannot drop them.
-        self.held.lock().unwrap().extend([plugin, run.trainer]);
+        lock(&self.held).extend([plugin, run.trainer]);
         let started = self.load_and_run(&plugin_path, params).await;
         if started.is_err() {
-            if self.plugin.lock().unwrap().is_some() {
+            if lock(&self.plugin).is_some() {
                 let _ = self.stop().await;
             } else {
                 // Nothing known to unload, so there is no teardown to ask for.
@@ -173,7 +174,7 @@ impl Session {
 
     async fn load_and_run(&self, plugin_path: &str, params: Value) -> Result<()> {
         let reply = self.call("LoadPlugin", &proto::load_plugin(PLUGIN, plugin_path), LOAD_PLUGIN_WITHIN).await?;
-        *self.plugin.lock().unwrap() = Some(proto::plugin_handle(&reply).map_err(|err| anyhow!("LoadPlugin: {err}"))?);
+        *lock(&self.plugin) = Some(proto::plugin_handle(&reply).map_err(|err| anyhow!("LoadPlugin: {err}"))?);
         self.execute("trainer_run_mod_json", Some(params), COMMAND_WITHIN).await?;
         let mut phase = self.phase.clone();
         let Some(settled) = within(&self.runtime, READY_WITHIN, phase.wait_for(|phase| *phase != Phase::Starting)).await else {
@@ -212,7 +213,7 @@ impl Session {
         }
         let _close = Forget(|| self.shared.close());
         let stopped = self.execute("trainer_stop_mod", None, STOP_WITHIN).await;
-        let handle = self.plugin.lock().unwrap().take();
+        let handle = lock(&self.plugin).take();
         let unloaded = match handle {
             Some(handle) => self
                 .call("UnloadPlugin", &proto::unload_plugin(handle), TEARDOWN_WITHIN)
@@ -282,7 +283,7 @@ impl<F: Fn()> Drop for Forget<F> {
 
 impl Shared {
     fn waiting(&self) -> MutexGuard<'_, Waiting> {
-        self.waiting.lock().unwrap()
+        lock(&self.waiting)
     }
 
     fn next_seq(&self) -> u64 {
@@ -290,14 +291,14 @@ impl Shared {
     }
 
     fn send(&self, message: Vec<u8>) -> Result<()> {
-        let outgoing = self.outgoing.lock().unwrap();
+        let outgoing = lock(&self.outgoing);
         let outgoing = outgoing.as_ref().ok_or_else(closed)?;
         outgoing.unbounded_send(message).map_err(|_| closed())
     }
 
     /// Ends our side of the stream and fails everything still waiting.
     fn close(&self) {
-        drop(self.outgoing.lock().unwrap().take());
+        drop(lock(&self.outgoing).take());
         *self.waiting() = Waiting::default();
         self.phase.send_replace(Phase::Closed);
     }
@@ -338,7 +339,7 @@ impl Shared {
                 if let Event::Value { name, value, .. } = &event
                     && let Some(&key) = location::TRACKED_KEYS.iter().find(|&&key| key == name)
                 {
-                    self.values.lock().unwrap().insert(key, *value);
+                    lock(&self.values).insert(key, *value);
                 }
                 let _ = events.try_send(event);
             }

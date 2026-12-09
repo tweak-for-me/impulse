@@ -122,10 +122,7 @@ impl Library {
     }
 
     pub fn games(&self) -> &[Arc<Game>] {
-        match &self.list {
-            Load::Ready(list) => &list.games,
-            _ => &[],
-        }
+        self.list.ready().map_or(&[], |list| &list.games)
     }
 
     pub fn game(&self, id: &GameId) -> Option<&Arc<Game>> {
@@ -319,11 +316,7 @@ impl Library {
         let was = self.open_id().cloned();
         // The browse under way, else the game shown.
         let browsed = self.wanted.clone().or_else(|| self.browsed.as_ref().map(|game| (game.source.id.clone(), false)));
-        let before = match &self.list {
-            Load::Ready(before) => Some(before),
-            _ => None,
-        };
-        let landing = list.land(before, self.open.as_ref(), browsed);
+        let landing = list.land(self.list.ready(), self.open.as_ref(), browsed);
         self.list = Load::Ready(list);
         let listed = match landing {
             Landing::Listed(id) => {

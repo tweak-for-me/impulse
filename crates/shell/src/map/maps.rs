@@ -21,7 +21,6 @@ use super::{
     titles::{Titles, TitlesEvent},
 };
 use crate::{
-    Load,
     library::{Library, LibraryEvent},
     run::{RunEvent, Runs},
     sources::{Sources, SourcesChanged},
@@ -270,10 +269,8 @@ impl Maps {
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         let Some(offer) = self.offers.get(self.chosen).cloned() else { return };
         // A map that failed or still loads is asked again too; it has no tiles to forget yet.
-        let templates: Vec<String> = match &self.board.read(cx).map {
-            Load::Ready(map) => map.tile_sets.iter().map(|set| set.tiles.template.clone()).collect(),
-            _ => Vec::new(),
-        };
+        let sets = self.board.read(cx).map.ready().map_or(&[][..], |map| &map.tile_sets[..]);
+        let templates: Vec<String> = sets.iter().map(|set| set.tiles.template.clone()).collect();
         self.registry.refresh(&offer.id);
         let (tiles, board) = (self.tiles.clone(), self.board.downgrade());
         // As `_load`: choosing another map or language drops it.

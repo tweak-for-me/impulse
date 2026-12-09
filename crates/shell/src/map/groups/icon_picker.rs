@@ -6,7 +6,6 @@ use std::rc::Rc;
 use client::map::state::{Face, IconRef, Link};
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, IntoElement, PathPromptOptions, Render, SharedString, Stateful, Subscription, Toggled, Window,
-    base::Align,
     component::{
         h_flex,
         input::{InputEvent, InputState},
@@ -18,9 +17,7 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Role, tokens,
-    widgets::{
-        Popover, PopoverHandle, Press, Size, Tipped, Variant, WithTip, button, eyebrow, popover, pressable, text_field, tip, toggle,
-    },
+    widgets::{Popover, PopoverHandle, Press, Size, Tipped, Variant, WithTip, button, eyebrow, pressable, text_field, tip, toggle},
 };
 
 use crate::{
@@ -28,7 +25,12 @@ use crate::{
         board::{Board, Target},
         markers::{Images, legible},
     },
-    ui::{input::input, key, select::select_face, text::t},
+    ui::{
+        input::input,
+        key,
+        select::{self, Picker, select_face},
+        text::t,
+    },
 };
 
 const WIDTH: f32 = 284.;
@@ -75,31 +77,7 @@ impl IconPicker {
 
     /// The icon select, `shown` on its face, and the picker it opens, for the pin whose card is open.
     pub fn popover(picker: &Entity<Self>, shown: impl IntoElement, cx: &App) -> Popover {
-        let (held, changed) = (picker.clone(), picker.downgrade());
-        popover(t(cx, key::MAP_ICON_PICK), select_face("map-icon", shown, cx), move |handle, _, cx| {
-            held.update(cx, |picker, _| picker.handle = Some(handle.clone()));
-            held
-        })
-        .align(Align::Start)
-        .tight()
-        .on_open_change(move |open, window, cx| {
-            let changed = changed.clone();
-            // A close comes from inside the picker's own update too (`dismiss`).
-            match open {
-                true => _ = changed.update(cx, |picker, cx| picker.opened(true, window, cx)),
-                false => window.defer(cx, move |window, cx| _ = changed.update(cx, |picker, cx| picker.opened(false, window, cx))),
-            }
-        })
-    }
-
-    fn opened(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.target = open.then(|| (self.aim)(self.board.read(cx))).flatten();
-        if open {
-            self.query.update(cx, |query, cx| query.set_value("", window, cx));
-            drop_images(&mut self.images, window);
-        } else {
-            self.handle = None;
-        }
+        select::picker(picker, t(cx, key::MAP_ICON_PICK), select_face("map-icon", shown, cx))
     }
 
     /// Closes the popover: the card it was for is gone or shows another pin.
@@ -177,6 +155,22 @@ pub fn named(board: &Board, icon: Option<&IconRef>, cx: &App) -> SharedString {
 pub fn drop_images(images: &mut Images, window: &mut Window) {
     for image in images.clear() {
         let _ = window.drop_image(image);
+    }
+}
+
+impl Picker for IconPicker {
+    fn keep(&mut self, handle: PopoverHandle) {
+        self.handle = Some(handle);
+    }
+
+    fn opened(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.target = open.then(|| (self.aim)(self.board.read(cx))).flatten();
+        if open {
+            self.query.update(cx, |query, cx| query.set_value("", window, cx));
+            drop_images(&mut self.images, window);
+        } else {
+            self.handle = None;
+        }
     }
 }
 

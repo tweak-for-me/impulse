@@ -42,13 +42,10 @@ mod tests {
 
     use futures::channel::mpsc::Receiver;
 
-    use super::{
-        super::tophat::{Event, Server, Session},
-        *,
-    };
+    use super::{super::trainer_host::TrainerHost, *};
     use crate::{
         install::{PUBLISHERS, binaries, installs, trainer_host},
-        trainer_host::TrainerHost,
+        tophat::{Event, Server, Session},
     };
 
     #[test]

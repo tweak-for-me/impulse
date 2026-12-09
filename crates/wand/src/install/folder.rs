@@ -4,7 +4,7 @@
 use std::{
     path::{Path, PathBuf},
     sync::{
-        Mutex, MutexGuard, PoisonError,
+        Mutex, MutexGuard,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -13,8 +13,8 @@ use model::{Failure, FailureKind, Folder, Ref, Text};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    files,
-    install::{self, Install},
+    install::{self, Install, files},
+    lock,
     texts::{FOLDER, FOLDER_EMPTY, FOLDER_HINT, text},
 };
 
@@ -96,7 +96,7 @@ impl Setting {
     }
 
     fn chosen(&self) -> MutexGuard<'_, Choice> {
-        self.chosen.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.chosen)
     }
 }
 

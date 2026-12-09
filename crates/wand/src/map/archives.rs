@@ -5,7 +5,7 @@ use std::{
     collections::HashMap,
     fmt,
     io::Read,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex},
 };
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -14,6 +14,7 @@ use model::{Failure, FailureKind};
 use uuid::Uuid;
 
 use super::pmtiles::{self, Compression, Entry, FIRST, Header, Leaf, Section};
+use crate::lock;
 
 const CDN: &str = "https://maps-cdn.wemod.com/maps/";
 const FILE: &str = "/map.pmtiles";
@@ -187,10 +188,6 @@ fn unpack(bytes: Vec<u8>, compression: Compression) -> Result<Vec<u8>> {
             Ok(out)
         }
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]
