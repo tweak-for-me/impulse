@@ -20,8 +20,8 @@ use model::{Cheat, Kind};
 use tweak_ui::{
     Role, Text, Tokens, tokens,
     widgets::{
-        Dropdown, MenuEvent, Press, Size, Slider, Variant, WithTip, button, icon, pressable, separator, switch, switch_pair, text,
-        text_field, tip,
+        Dropdown, MenuEvent, Press, Size, Slider, Variant, WithTip, badge_outline, button, icon, pressable, separator, switch, switch_pair,
+        text, text_field, tip,
     },
 };
 
@@ -51,7 +51,7 @@ pub(super) fn column(printed: &Printed, tk: &Tokens) -> f32 {
         Kind::Number => 2. * side + FIELD + 2. * gap,
         Kind::Button => 100.,
         Kind::Selection => SELECT,
-        Kind::Unknown => 0.,
+        Kind::Unknown => 100.,
     };
     printed.shapes.iter().map(width).fold(0., f32::max)
 }
@@ -169,7 +169,7 @@ impl CheatList {
                 .px(tk.u(3.5))
                 .into_any_element(),
             Kind::Selection => self.selection(index, value as usize, printed, running, cx),
-            Kind::Unknown => div().into_any_element(),
+            Kind::Unknown => badge_outline(t(cx, key::CHEATS_UNSUPPORTED), Role::Neutral, None, cx).into_any_element(),
         }
     }
 

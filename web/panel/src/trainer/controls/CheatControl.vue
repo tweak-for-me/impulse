@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { TwButton } from '@tweak/ui';
+import { TwBadge, TwButton } from '@tweak/ui';
 
 import type { CheatRow } from '@/api';
 import { useT } from '@/i18n/texts';
@@ -55,4 +55,6 @@ function press(): void {
         :value
         :disabled
         @set="emit('set', $event)" />
+    <!-- No run can set it: listed so the user sees what the trainer holds. -->
+    <TwBadge v-else :label="t('panel-cheat-unsupported')" />
 </template>

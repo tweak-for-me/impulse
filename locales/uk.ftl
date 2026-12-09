@@ -161,6 +161,12 @@ library-source-change = Змінити .exe
 library-source-remove = Відв'язати .exe
 library-source-trainer = Змінити трейнер...
 library-source-own-trainer = Свій трейнер
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = Версія
 library-version-row = { $date } · { $count ->
     [one] { $count } мод
@@ -247,6 +253,8 @@ cheats-edit-collection = Змінити колекцію
 cheats-new-collection = Нова колекція
 cheats-pin = Закріпити
 cheats-unpin = Відкріпити
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -1256,6 +1264,8 @@ panel-cheat-unpin = Відкріпити «{ $name }»
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = Скинути
 panel-actions-collect = Колекція
 panel-actions-forget = Видалити колекцію «{ $name }»

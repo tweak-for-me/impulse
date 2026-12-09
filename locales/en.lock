@@ -140,6 +140,12 @@ library-source-change 3864104aacfa8932
 library-source-remove 752c37069cefbf22
 library-source-trainer e7785ac39ddb5b76
 library-source-own-trainer cd0262511243a883
+library-source-import e4e011bffbfaefe9
+library-import-title 1d921dd75a28e949
+library-import-warning 8f2e94cd9e70148d
+library-import-pick ff97c55644b463e8
+library-imported 385706789518ed34
+library-import-failed 0ecdf23480675ed0
 library-source-version 30fb66f957ba03e2
 library-version-row 01a4ccb5ce54efde
 library-version-latest 48dc7196b5e630af
@@ -197,6 +203,8 @@ cheats-edit-collection 8f98e1caa7f6e782
 cheats-new-collection ebe20b7a5cee11de
 cheats-pin 65834f5bd0c7c9ff
 cheats-unpin d644d06d98333f63
+cheats-waits ffe8a20cb74d0b80
+cheats-unsupported 45832360fe18b7ef
 hotkeys-press-keys 1ce80223ae093aff
 hotkeys-off 9005330ca8ba705c
 hotkeys-in-game bb125e8c6995b0e1
@@ -1098,6 +1106,8 @@ panel-cheat-unpin 08ab9d7616d518a2
 panel-cheat-keys 0b0d0c6b61b2dac8
 panel-off 147dba9df0fc81b7
 panel-on 9920564f9a0fcae7
+panel-cheat-waits 5737add696c15116
+panel-cheat-unsupported 944ec88334f64515
 panel-actions-reset da77a4acf41fe5d5
 panel-actions-collect 3c1b7c019a038cad
 panel-actions-forget f4834ac9bc6792ed

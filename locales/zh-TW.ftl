@@ -156,6 +156,12 @@ library-source-change = 更換 .exe
 library-source-remove = 移除 .exe
 library-source-trainer = 更換修改器…
 library-source-own-trainer = 專屬修改器
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = 版本
 library-version-row = { $date } · { $count } 個修改項目
 library-version-latest = { $date } · { $count } 個修改項目 · 最新
@@ -222,6 +228,8 @@ cheats-edit-collection = 編輯組合
 cheats-new-collection = 新增組合
 cheats-pin = 釘選
 cheats-unpin = 取消釘選
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -1184,6 +1192,8 @@ panel-cheat-unpin = 取消釘選 { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = 重設
 panel-actions-collect = 組合
 panel-actions-forget = 刪除組合 { $name }

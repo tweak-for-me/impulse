@@ -147,14 +147,23 @@ impl Sheet {
         self.parent_on(index, &self.values)
     }
 
+    /// Off and not settable until its parent is on; one still on can always go to rest.
+    pub fn waits(&self, index: usize) -> bool {
+        !self.ready(index) && !self.is_live(index)
+    }
+
+    pub fn parent(&self, index: usize) -> Option<usize> {
+        let parent = self.cheats[index].parent.as_ref()?;
+        self.cheats.iter().position(|cheat| cheat.id == *parent)
+    }
+
     /// Whether `value` may reach the session now: to rest, or with its parent's activation taken.
     pub fn sendable(&self, index: usize, value: f64) -> bool {
         resting(&self.cheats[index], value) || self.parent_on(index, &self.taken)
     }
 
     fn parent_on(&self, index: usize, values: &[f64]) -> bool {
-        let Some(parent) = &self.cheats[index].parent else { return true };
-        self.cheats.iter().position(|cheat| cheat.id == *parent).is_some_and(|at| held(&self.cheats[at], values[at]))
+        self.cheats[index].parent.is_none() || self.parent(index).is_some_and(|at| held(&self.cheats[at], values[at]))
     }
 
     /// Sets `index`, unless it waits for its parent (`ready`): to rest it never does. The write's number, for `answered`.

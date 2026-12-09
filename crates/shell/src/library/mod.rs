@@ -20,7 +20,7 @@ use client::{
 };
 use futures::StreamExt;
 use gpui_kit::{AsyncApp, Context, Entity, EventEmitter, Task, WeakEntity};
-use model::{Imported, Ref, Snapshot};
+use model::{Failure, Imported, Ref, Snapshot};
 
 use crate::{Load, settings::Settings};
 pub use picker::GamePicker;
@@ -37,6 +37,8 @@ pub enum LibraryEvent {
     Linked,
     /// The user chose another record's trainer for the game, or its own again.
     Retrained(GameId),
+    /// A file the user imported as a game's trainer: its name, or why not.
+    Imported(Result<String, Failure>),
 }
 
 /// What `+ ADD` found for an executable.

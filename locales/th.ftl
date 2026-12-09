@@ -156,6 +156,12 @@ library-source-change = เปลี่ยน .exe
 library-source-remove = ลบ .exe
 library-source-trainer = เปลี่ยนเทรนเนอร์...
 library-source-own-trainer = เทรนเนอร์ของตัวเอง
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = เวอร์ชัน
 library-version-row = { $date } · { $count } ม็อด
 library-version-latest = { $date } · { $count } ม็อด · ล่าสุด
@@ -222,6 +228,8 @@ cheats-edit-collection = แก้ไขชุด
 cheats-new-collection = ชุดใหม่
 cheats-pin = ปักหมุด
 cheats-unpin = เลิกปักหมุด
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -1188,6 +1196,8 @@ panel-cheat-unpin = เลิกปักหมุด { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = รีเซ็ต
 panel-actions-collect = ชุด
 panel-actions-forget = ลบชุด { $name }

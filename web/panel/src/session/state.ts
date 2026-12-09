@@ -73,7 +73,16 @@ export function reduce(view: View): Partial<State> {
 
 /** The shown trainer's values: none until a values view names its sheet. */
 export function valuesOf(state: State): number[] | null {
-    return state.values && state.values.sheet === state.trainer?.sheet ? state.values.values : null;
+    return shownValues(state)?.values ?? null;
+}
+
+/** Which of the shown trainer's cheats wait on their parent: none until a values view names its sheet. */
+export function waitsOf(state: State): boolean[] | null {
+    return shownValues(state)?.waits ?? null;
+}
+
+function shownValues(state: State): Of<'values'> | null {
+    return state.values?.sheet === state.trainer?.sheet ? state.values : null;
 }
 
 /** The shown trainer's game is live and the socket is open: its controls act. */

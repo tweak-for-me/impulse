@@ -14,7 +14,7 @@ The GPUI UI: window root, page, library, trainers, runs, input, hotkeys, setup, 
 ## Owners
 One entity per slice owns its state and emits events; views read it and send its commands.
 - `Page` (`page/`) makes the entities and lays out their views. `clear` closes what lies over the page (HUD `Entered`, a tour's `MAIN` route).
-- `Library`: the list, picked exes, map and trainer links, the open game (`open`, kept in prefs; `browse`, a catalog record, never kept). `LibraryEvent`.
+- `Library`: the list, picked exes, map and trainer links, the open game (`open`, kept in prefs; `browse`, a catalog record, never kept), a trainer file's `import` as a game's trainer. `LibraryEvent` (`Imported`: a toast, or the components dialog for a missing part).
 - `Trainers`: sheets by game, `Hold`, `games.json`, the chosen release and each trainer's releases (session only). `TrainerEvent`.
 - `Runs`: the run, the live `Process`, the session, the `Tracker`, a `resume` game (a `--game` one is `hosted`: under Wine only it can start, another would start in its Proton prefix), `blocked` (why a game cannot start, typed; `can_start` is its absence; LAUNCH and the panel's Start read it), `restart_elevated` (the one owner of a restart as administrator; while it waits `is_active` holds). `RunEvent`. `Ask`: LAUNCH's questions (newer build, `ExternalLaunch`, `Elevate`), dialogs over the HUD too.
 - `Input`: the one keyboard and mouse hook (a live run, the HUD up or a capture on). Each `Owner` binds its whole list; a `Scope` is judged on the hook thread from atomics. While `Hud::Inside` with the game in front, every key goes to `typed_keys`.
@@ -56,6 +56,7 @@ One entity per slice owns its state and emits events; views read it and send its
 ## Traps
 - `Page` is drawn cached: an entity it reads must be observed; a changed global reaches cached views only through `cx.refresh_windows()`.
 - A view's notify redraws every view above it, and a child view not drawn `cached` is made again with its parent. A cached view's box is the style given to `cached` alone: the sidebar and the HUD's MODS body are; the cheat list, sized by its rows, cannot be.
+- A trainer import is a source menu row per import kind, behind a warning every time; the shell names no source. A cheat that `waits` on its parent is muted with a hint, its control off; an `Unknown` one is listed, tagged, never set.
 - The cheat list's menu, flash and editor hold an index: `CheatList::drop_state` whenever the trainer or game changes. A capture targets a cheat by id.
 - `reload` (caches cleared) stops the run first.
 - The kit's `keycap` and `clipped` cut text only inside a parent with `min_w_0`.

@@ -3,28 +3,31 @@
 use client::{
     Load,
     library::{
-        Game,
+        Game, GameId,
         sources::{Entry, Label, entries},
     },
 };
-use gpui_kit::{App, Entity, SharedString, Window};
+use gpui_kit::{App, Entity, FileFilter, PathPromptOptions, SharedString, Window};
 use i18n::Arg;
-use model::TrainerVersion;
+use model::{Text, TrainerVersion};
 
 use super::{
     GamePicker, Library,
     picker::{picked_file, prompt},
 };
 use crate::ui::{
+    dialog::ask,
     key,
-    text::{t, tf},
+    text::{t, text, tf},
 };
 
-/// The menu's options, the one in use and the Version row, if it has one.
-pub fn source_options(game: &Game, cx: &App) -> (Vec<SharedString>, usize, Option<usize>) {
-    let (entries, current) = entries(game);
+/// The menu's options, each row's action, the one in use and the Version row, if it has one.
+pub fn source_options(library: &Library, game: &Game, cx: &App) -> (Vec<SharedString>, Vec<Entry>, usize, Option<usize>) {
+    let kinds: Vec<Text> = library.import_kinds().into_iter().map(|(_, kind)| kind.name).collect();
+    let (entries, current) = entries(game, &kinds);
     let version = entries.iter().position(|(entry, _)| *entry == Entry::Version);
-    (entries.into_iter().map(|(_, label)| caption(&label, cx)).collect(), current, version)
+    let (actions, labels): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
+    (labels.iter().map(|label| caption(label, cx)).collect(), actions, current, version)
 }
 
 fn caption(label: &Label, cx: &App) -> SharedString {
@@ -36,6 +39,7 @@ fn caption(label: &Label, cx: &App) -> SharedString {
         Label::Remove => t(cx, key::LIBRARY_SOURCE_REMOVE),
         Label::Trainer => t(cx, key::LIBRARY_SOURCE_TRAINER),
         Label::OwnTrainer => t(cx, key::LIBRARY_SOURCE_OWN_TRAINER),
+        Label::Import(name) => tf(cx, key::LIBRARY_SOURCE_IMPORT, &[("name", Arg::Str(&text(cx, name)))]),
         Label::Version => t(cx, key::LIBRARY_SOURCE_VERSION),
     }
 }
@@ -59,11 +63,10 @@ pub fn version_rows(releases: Option<&Load<Vec<TrainerVersion>>>, shown: Option<
     }
 }
 
-pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, game: &Game, at: usize, window: &mut Window, cx: &mut App) {
-    let (id, entry) = (game.id.clone(), entries(game).0.get(at).map(|(entry, _)| *entry));
+pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, id: GameId, entry: Entry, window: &mut Window, cx: &mut App) {
     match entry {
-        Some(Entry::Use(true)) => library.update(cx, |library, cx| library.switch(&id, cx)),
-        Some(Entry::Pick) => {
+        Entry::Use(true) => library.update(cx, |library, cx| library.switch(&id, cx)),
+        Entry::Pick => {
             let (paths, library) = (prompt(cx), library.downgrade());
             cx.spawn(async move |cx| {
                 if let Some(exe) = picked_file(paths).await {
@@ -72,9 +75,34 @@ pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, game:
             })
             .detach();
         }
-        Some(Entry::Forget) => library.update(cx, |library, cx| library.forget(&id, cx)),
-        Some(Entry::Trainer) => picker.update(cx, |picker, cx| picker.trainer(&id, window, cx)),
-        Some(Entry::OwnTrainer) => library.update(cx, |library, cx| library.set_trainer(&id, None, cx)),
-        Some(Entry::Use(false) | Entry::Version) | None => {}
+        Entry::Forget => library.update(cx, |library, cx| library.forget(&id, cx)),
+        Entry::Trainer => picker.update(cx, |picker, cx| picker.trainer(&id, window, cx)),
+        Entry::OwnTrainer => library.update(cx, |library, cx| library.set_trainer(&id, None, cx)),
+        Entry::Import(kind) => import(library, id, kind, window, cx),
+        Entry::Use(false) | Entry::Version => {}
     }
+}
+
+/// Warns what an import does, asks for its file, then imports it as `id`'s trainer.
+fn import(library: &Entity<Library>, id: GameId, kind: usize, window: &mut Window, cx: &mut App) {
+    let Some((source, kind)) = library.read(cx).import_kinds().into_iter().nth(kind) else { return };
+    let (name, library) = (text(cx, &kind.name), library.downgrade());
+    let words = (key::LIBRARY_IMPORT_TITLE, key::LIBRARY_IMPORT_WARNING, key::LIBRARY_IMPORT_PICK);
+    let on_yes = {
+        let name = name.clone();
+        move |_: &mut Window, cx: &mut App| {
+            let extensions = kind.extensions.iter().cloned().map(SharedString::from).collect();
+            let filter = Some(FileFilter { name: name.clone(), extensions });
+            let prompt = Some(t(cx, key::LIBRARY_IMPORT_PICK));
+            let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt, filter });
+            let (library, source, id) = (library.clone(), source.clone(), id.clone());
+            cx.spawn(async move |cx| {
+                let Ok(Ok(Some(mut files))) = picked.await else { return };
+                let Some(file) = files.pop() else { return };
+                library.update(cx, |library, cx| library.import(id, &source, file, cx)).ok();
+            })
+            .detach();
+        }
+    };
+    ask(words, &name, on_yes, window, cx);
 }

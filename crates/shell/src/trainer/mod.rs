@@ -71,8 +71,8 @@ impl Trainers {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.subscribe(&library, |trainers, _, event: &LibraryEvent, cx| match event {
-            // A map link is not the trainer's.
-            LibraryEvent::Linked => {}
+            // A map link is not the trainer's; an import's trainer comes as `Retrained`.
+            LibraryEvent::Linked | LibraryEvent::Imported(_) => {}
             LibraryEvent::Retrained(game) => {
                 trainers.shelf.forget(game);
                 trainers.open(cx);

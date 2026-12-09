@@ -159,6 +159,12 @@ library-source-change = Cambia .exe
 library-source-remove = Rimuovi .exe
 library-source-trainer = Cambia trainer...
 library-source-own-trainer = Il suo trainer
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = Versione
 library-version-row = { $date } · { $count } mod
 library-version-latest = { $date } · { $count } mod · ultima
@@ -228,6 +234,8 @@ cheats-edit-collection = Modifica collezione
 cheats-new-collection = Nuova collezione
 cheats-pin = Fissa
 cheats-unpin = Stacca
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -1212,6 +1220,8 @@ panel-cheat-unpin = Non fissare più { $name } in alto
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = Reset
 panel-actions-collect = Collezione
 panel-actions-forget = Elimina la collezione { $name }

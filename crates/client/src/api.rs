@@ -53,10 +53,12 @@ pub enum View {
         game: Option<u32>,
         trainer: Sheet,
     },
-    /// One per cheat of `sheet`: 0 or 1 for a toggle, the option's index for a selection, else the number.
+    /// One per cheat of `sheet`: 0 or 1 for a toggle, the option's index for a selection, else the number; and
+    /// whether it waits on its parent, its control off.
     Values {
         sheet: u32,
         values: Vec<f64>,
+        waits: Vec<bool>,
     },
     /// `since`: when the run went live, in Unix seconds; `why`: why the last run failed, worded.
     Run {
@@ -122,6 +124,8 @@ pub struct CheatRow {
     /// The bound hotkeys as the desktop's caps print them (`↓ F4`); none for a mod without keys.
     pub keys: Vec<String>,
     pub control: Control,
+    /// The cheat it waits on, by index.
+    pub parent: Option<u32>,
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]

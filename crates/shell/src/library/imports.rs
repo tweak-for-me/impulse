@@ -1,11 +1,11 @@
 //! The trainers the user imported, which a game's trainer link may name.
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
-use client::Registry;
+use client::{Registry, library::GameId};
 use futures::{StreamExt, select};
 use gpui_kit::{Context, Task};
-use model::Imported;
+use model::{ImportKind, Imported, SourceId};
 
 use super::{Library, LibraryEvent};
 use crate::Load;
@@ -32,6 +32,28 @@ pub(super) fn listen(registry: &Arc<Registry>, cx: &mut Context<Library>) -> Tas
 }
 
 impl Library {
+    /// What the user may import as a game's trainer: each kind's source and what a file picker offers.
+    pub fn import_kinds(&self) -> Vec<(SourceId, ImportKind)> {
+        self.registry.import_kinds()
+    }
+
+    /// Imports `path` through `source`, then makes it `game`'s trainer; `LibraryEvent::Imported` tells how it went.
+    pub fn import(&mut self, game: GameId, source: &SourceId, path: PathBuf, cx: &mut Context<Self>) {
+        let imported = self.registry.import(source, path);
+        cx.spawn(async move |library, cx| {
+            let imported = imported.await;
+            library
+                .update(cx, |library, cx| {
+                    if let Ok(imported) = &imported {
+                        library.set_trainer(&game, Some(imported.offer.id.clone()), cx);
+                    }
+                    cx.emit(LibraryEvent::Imported(imported.map(|imported| imported.name)));
+                })
+                .ok();
+        })
+        .detach();
+    }
+
     /// A game linked to an import uses it as listed now.
     fn imported(&mut self, imports: Vec<Imported>, cx: &mut Context<Self>) {
         self.imports = imports;

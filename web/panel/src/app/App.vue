@@ -7,7 +7,7 @@ import { provideTexts, texts } from '@/i18n/texts';
 import GameHeader from '@/library/ui/GameHeader.vue';
 import LibraryDrawer from '@/library/ui/LibraryDrawer.vue';
 import LibrarySidebar from '@/library/ui/LibrarySidebar.vue';
-import { isLive, isOutdated, valuesOf } from '@/session/state';
+import { isLive, isOutdated, valuesOf, waitsOf } from '@/session/state';
 import { useSession } from '@/session/store';
 import { useDialogs } from '@/shared/dialogs';
 import { useWide } from '@/shared/wide';
@@ -80,6 +80,7 @@ const reload = () => location.reload();
                         :key="game.game"
                         :trainer="state.trainer"
                         :values="valuesOf(state)"
+                        :waits="waitsOf(state)"
                         :online
                         :live="isLive(state)" />
                 </template>

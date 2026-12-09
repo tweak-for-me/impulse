@@ -2,7 +2,7 @@
 
 export const VERSION = 3;
 
-export type View = { "type": "hello", version: number, } | { "type": "theme", vars: Array<[string, string]>, } | { "type": "locale", tag: string, layers: Array<string>, script: PanelScript, } | { "type": "library", games: Array<Game>, } | { "type": "trainer", sheet: number, game: number | null, trainer: Sheet, } | { "type": "values", sheet: number, values: Array<number>, } | { "type": "run", state: RunState, game: number | null, since: number | null, why: string | null, } | { "type": "note", text: string, };
+export type View = { "type": "hello", version: number, } | { "type": "theme", vars: Array<[string, string]>, } | { "type": "locale", tag: string, layers: Array<string>, script: PanelScript, } | { "type": "library", games: Array<Game>, } | { "type": "trainer", sheet: number, game: number | null, trainer: Sheet, } | { "type": "values", sheet: number, values: Array<number>, waits: Array<boolean>, } | { "type": "run", state: RunState, game: number | null, since: number | null, why: string | null, } | { "type": "note", text: string, };
 
 export type PanelScript = "default" | "cjk_sc" | "cjk_tc" | "ja";
 
@@ -24,7 +24,11 @@ export type CheatRow = { name: string, description: string | null, instructions:
 /**
  * The bound hotkeys as the desktop's caps print them (`↓ F4`); none for a mod without keys.
  */
-keys: Array<string>, control: Control, };
+keys: Array<string>, control: Control, 
+/**
+ * The cheat it waits on, by index.
+ */
+parent: number | null, };
 
 export type Control = { "kind": "toggle" } | { "kind": "button" } | { "kind": "number", min: number | null, max: number | null, step: number, apply: boolean, } | { "kind": "slider", min: number, max: number, step: number, } | { "kind": "selection", options: Array<string>, } | { "kind": "none" };
 

@@ -167,8 +167,11 @@ impl Hero {
         let modes: Vec<SharedString> = overlay_modes().map(|(_, caption)| t(cx, *caption)).collect();
         let mode = overlay_modes().position(|(choice, _)| *choice == trainers.game_profile(&game.id).overlay());
         // A run holds the install: the modes alone; else the sources, the Version row, and the modes as a row of their own.
-        let (mut options, current, version) =
-            if held { (modes.clone(), mode.unwrap_or(usize::MAX), None) } else { source_options(game, cx) };
+        let (mut options, actions, current, version) = if held {
+            (modes.clone(), Vec::new(), mode.unwrap_or(usize::MAX), None)
+        } else {
+            source_options(self.library.read(cx), game, cx)
+        };
         let overlay = options.len();
         if !held {
             options.push(t(cx, key::PAGE_OVERLAY));
@@ -188,9 +191,10 @@ impl Hero {
                     MenuEvent::Pick(at) => {
                         hero.menu = false;
                         if !hero.runs.read(cx).holds(&id)
-                            && let Some(game) = hero.library.read(cx).game(&id).cloned()
+                            && hero.library.read(cx).game(&id).is_some()
+                            && let Some(&entry) = actions.get(at)
                         {
-                            pick_source(&hero.library, &hero.picker, &game, at, window, cx);
+                            pick_source(&hero.library, &hero.picker, id.clone(), entry, window, cx);
                         }
                     }
                     MenuEvent::PickIn(row, at) if row == overlay => {

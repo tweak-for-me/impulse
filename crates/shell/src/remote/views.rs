@@ -118,8 +118,10 @@ impl Remote {
         }
         if dirty.has(Dirty::TRAINER | Dirty::VALUES) {
             let open = listed_open(library.read(cx)).map(|game| &game.id);
-            let values = open.and_then(|game| trainers.read(cx).sheet(game)).map(|sheet| sheet.values.clone()).unwrap_or_default();
-            send(&mut shown.values, View::Values { sheet: shown.sheet, values });
+            let sheet = open.and_then(|game| trainers.read(cx).sheet(game));
+            let values = sheet.map(|sheet| sheet.values.clone()).unwrap_or_default();
+            let waits = sheet.map(|sheet| (0..sheet.cheats.len()).map(|index| sheet.waits(index)).collect()).unwrap_or_default();
+            send(&mut shown.values, View::Values { sheet: shown.sheet, values, waits });
         }
         if dirty.has(Dirty::RUN) {
             let view = run(handles, runs, &mut shown.since, cx);
@@ -215,6 +217,7 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
         pinned: sheet.pinned.contains(&index),
         keys: bindings::bound_caps(cheat.kind, &sheet.hotkeys[index]),
         control: Control::of(cheat),
+        parent: sheet.parent(index).map(|at| at as u32),
     });
     let collections = collections.map(|kept| Collection { name: kept.name.clone(), icon: kept.icon.clone() });
     api::Sheet::Ready { sections: sections.collect(), cheats: cheats.collect(), collections: collections.collect() }

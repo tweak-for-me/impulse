@@ -254,7 +254,8 @@ fn a_child_waits_for_its_parent_and_goes_to_rest_before_it() {
     let cheats = vec![cheat("hook", Kind::Toggle, Args::default()), child("gold", Kind::Number), child("orphan", Kind::Toggle)];
     let mut sheet = sheet_with(cheats, 1, &TrainerProfile::default());
     sheet.cheats[2].parent = Some("gone".into());
-    assert!(sheet.set(1, 5.).is_none() && sheet.values[1] == 0.);
+    assert!(sheet.set(1, 5.).is_none() && sheet.values[1] == 0. && sheet.waits(1) && !sheet.waits(0));
+    assert_eq!((sheet.parent(1), sheet.parent(2)), (Some(0), None));
     let on: Values = [("hook", 1.), ("gold", 5.), ("orphan", 1.)].map(|(id, value)| (id.to_owned(), value)).into();
     assert_eq!(sheet.changes(&on), [(0, 1.), (1, 5.), (2, 1.)], "parents first");
     let hook = sheet.set(0, 1.).unwrap();
@@ -264,7 +265,9 @@ fn a_child_waits_for_its_parent_and_goes_to_rest_before_it() {
     assert!(sheet.set(2, 1.).is_none(), "a parent not listed never comes");
     assert_eq!(sheet.changes(&sheet.rest(&sheet.live_values())), [(1, 0.), (0, 0.)], "children first");
     sheet.set(0, 0.);
+    assert!(!sheet.waits(1), "on, it can still go to rest");
     assert!(sheet.set(1, 0.).is_some(), "to rest without its parent");
+    assert!(sheet.waits(1));
 }
 
 #[test]

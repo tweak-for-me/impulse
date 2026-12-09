@@ -156,6 +156,12 @@ library-source-change = .exe değiştir
 library-source-remove = .exe kaldır
 library-source-trainer = Trainer değiştir...
 library-source-own-trainer = Kendi trainer'ı
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = Sürüm
 library-version-row = { $date } · { $count } hile
 library-version-latest = { $date } · { $count } hile · en son
@@ -222,6 +228,8 @@ cheats-edit-collection = Koleksiyonu düzenle
 cheats-new-collection = Yeni koleksiyon
 cheats-pin = Sabitle
 cheats-unpin = Sabitlemeyi kaldır
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -1203,6 +1211,8 @@ panel-cheat-unpin = Sabitlemeyi kaldır: { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = Sıfırla
 panel-actions-collect = Koleksiyon
 panel-actions-forget = { $name } koleksiyonunu sil

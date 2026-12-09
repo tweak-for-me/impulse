@@ -156,6 +156,12 @@ library-source-change = .EXEを変更
 library-source-remove = .EXEの登録解除
 library-source-trainer = トレーナーを変更…
 library-source-own-trainer = 元のトレーナーに戻す
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = バージョン
 library-version-row = { $date } · { $count } 件のチート項目
 library-version-latest = { $date } · { $count } 件のチート項目 · 最新
@@ -222,6 +228,8 @@ cheats-edit-collection = コレクションを編集
 cheats-new-collection = 新しいコレクション
 cheats-pin = 固定
 cheats-unpin = 固定を解除
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -1184,6 +1192,8 @@ panel-cheat-unpin = { $name } の固定を解除
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = リセット
 panel-actions-collect = コレクション
 panel-actions-forget = コレクション「{ $name }」を削除

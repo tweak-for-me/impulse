@@ -19,6 +19,7 @@ const row = (
     pinned: false,
     keys: [],
     control,
+    parent: null,
     ...more,
 });
 
@@ -77,6 +78,8 @@ const cheats: CheatRow[] = [
         { keys: ['← F7', '→ F8'] },
     ),
     row('Save Position', { kind: 'button' }, { keys: ['F9'] }),
+    row('Jump Height', { kind: 'slider', min: 1, max: 5, step: 1 }, { parent: 3 }),
+    row('Fly Mode', { kind: 'none' }),
 ];
 
 const ready: Ready = {
@@ -88,7 +91,7 @@ const ready: Ready = {
         { name: 'Boss fights', icon: 'skull' },
     ],
 };
-let values = [1, 0, 1.5, 1, 0, 2, 1, 0];
+let values = [1, 0, 1.5, 1, 0, 2, 1, 0, 2, 0];
 let sheet = 1;
 let since: number | null = null;
 
@@ -99,21 +102,30 @@ function sectioned(): Ready {
         ...ready,
         sections: [
             ...(pinned.length ? [{ name: 'Pinned', pinned: true, cheats: pinned }] : []),
-            { name: 'Player', pinned: false, cheats: [0, 1, 2, 3] },
+            { name: 'Player', pinned: false, cheats: [0, 1, 2, 3, 8] },
             { name: 'Inventory', pinned: false, cheats: [4, 5] },
-            { name: 'World', pinned: false, cheats: [6, 7] },
+            { name: 'World', pinned: false, cheats: [6, 7, 9] },
         ],
     };
 }
 
 const library = () => receive({ type: 'library', games: games.map((one) => ({ ...one })) });
 
+/** A child waits while its parent is off. */
+const sendValues = () =>
+    receive({
+        type: 'values',
+        sheet,
+        values,
+        waits: cheats.map(({ parent }) => parent !== null && !values[parent]),
+    });
+
 function sendTrainer(): void {
     sheet += 1;
     const game = games.find((one) => one.open)?.game ?? null;
     const trainer = game === 0 ? sectioned() : ({ state: 'none' } as const);
     receive({ type: 'trainer', sheet, game, trainer });
-    receive({ type: 'values', sheet, values });
+    sendValues();
 }
 
 function open(game: number): void {
@@ -155,7 +167,7 @@ function answer(command: Command): void {
             values = values.map((value, index) =>
                 index === command.cheat ? command.value : value,
             );
-            receive({ type: 'values', sheet, values });
+            sendValues();
             break;
         case 'press':
             note(`${cheats[command.cheat]?.name} activated.`);
@@ -170,7 +182,7 @@ function answer(command: Command): void {
             values = values.map((value, index) =>
                 cheats[index]?.control.kind === 'toggle' ? 0 : value,
             );
-            receive({ type: 'values', sheet, values });
+            sendValues();
             break;
         case 'collect':
             ready.collections = [...ready.collections, { name: command.name, icon: 'swords' }];

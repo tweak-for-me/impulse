@@ -16,6 +16,9 @@ const props = defineProps<{
     cheat: number;
     sheet: number;
     value: number | undefined;
+    /** Whether it waits on its parent, whose name `parent` is. */
+    waits: boolean | undefined;
+    parent: string | null;
     query: string;
     online: boolean;
     live: boolean;
@@ -28,8 +31,14 @@ const t = useT();
 const wide = useWide();
 const trailing = computed(() => {
     const kind = props.row.control.kind;
-    return kind === 'toggle' || kind === 'button' || (wide.value && kind in WIDTHS);
+    return kind === 'toggle' || kind === 'button' || kind === 'none' || (wide.value && kind in WIDTHS);
 });
+// Unknown until its values come: off meanwhile.
+const off = computed(() => !props.live || (props.parent !== null && props.waits !== false));
+const hint = computed(() => (props.parent !== null && props.waits === true ? props.parent : null));
+const muted = computed(() =>
+    hint.value !== null || props.row.control.kind === 'none' ? 'text-fg-3' : !props.live && 'text-fg-2',
+);
 const staged = ref(false);
 const set = (value: number) => send({ type: 'set', sheet: props.sheet, cheat: props.cheat, value });
 const press = () => send({ type: 'press', sheet: props.sheet, cheat: props.cheat });
@@ -37,7 +46,7 @@ const press = () => send({ type: 'press', sheet: props.sheet, cheat: props.cheat
 
 <template>
     <TwListRow as="li" :title="row.name" flush>
-        <template #title><Highlight :text="row.name" :query :class="!live && 'text-fg-2'" /></template>
+        <template #title><Highlight :text="row.name" :query :class="muted" /></template>
         <template #actions>
             <template v-if="row.keys.length">
                 <span class="sr-only">{{ t('panel-cheat-keys', { keys: row.keys.join(', ') }) }}</span>
@@ -57,20 +66,21 @@ const press = () => send({ type: 'press', sheet: props.sheet, cheat: props.cheat
                 v-if="trailing"
                 :row
                 :value
-                :disabled="!live"
+                :disabled="off"
                 :class="WIDTHS[row.control.kind]"
                 @set="set"
                 @press="press"
                 @staged="staged = $event" />
         </template>
-        <template v-if="!trailing || row.description || row.instructions" #body>
+        <template v-if="!trailing || hint !== null || row.description || row.instructions" #body>
+            <p v-if="hint !== null" class="type-hint text-fg-3">{{ t('panel-cheat-waits', { name: hint }) }}</p>
             <p v-if="row.description" class="type-hint text-fg-3">{{ row.description }}</p>
             <TwCallout v-if="row.instructions" tone="warning" icon="icon-[lucide--triangle-alert]" :description="row.instructions" />
             <CheatControl
                 v-if="!trailing"
                 :row
                 :value
-                :disabled="!live"
+                :disabled="off"
                 @set="set"
                 @press="press"
                 @staged="staged = $event" />

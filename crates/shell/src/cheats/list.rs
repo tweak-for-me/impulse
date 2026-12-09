@@ -14,6 +14,7 @@ use gpui_kit::{
 };
 
 use i18n::Arg;
+use model::Kind;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
@@ -208,7 +209,9 @@ impl CheatList {
         let row = &printed.rows[index];
         let live = running && sheet.is_live(index);
         let pinned = sheet.pinned.contains(&index);
-        let name_color = match (live, running) {
+        let waits = sheet.waits(index);
+        let settable = running && !waits && sheet.cheats[index].kind != Kind::Unknown;
+        let name_color = match (live, settable) {
             (true, _) => tk.color.text_1,
             (false, true) => tk.color.text_2,
             (false, false) => tk.color.text_3,
@@ -248,6 +251,10 @@ impl CheatList {
                     .when_some(row.tip.clone(), |name, text| {
                         name.child(div().id(("info", index)).child(icon(Icon::Info.path(), 13., tk.color.warning.ink)).tip(tip(text)))
                     })
+                    .when_some(row.parent.as_ref().filter(|_| waits), |name, parent| {
+                        let hint = tf(cx, key::CHEATS_WAITS, &[("name", Arg::Str(parent))]);
+                        name.child(div().id(("waits", index)).child(icon(Icon::Info.path(), 13., tk.color.text_4)).tip(tip(hint)))
+                    })
                     .child(
                         icon_button(("pin", index), pin_label, icon(Icon::Pin.path(), 12., pin_color), 22., cx)
                             .on_press(cx.listener(move |list, _, _, cx| list.toggle_pin(index, cx))),
@@ -260,14 +267,14 @@ impl CheatList {
                     false => caps.into_any_element(),
                 })
             })
-            .child(
-                h_flex()
-                    .min_w(px(column(printed, tk)))
-                    .flex_none()
-                    .justify_end()
-                    .gap(tk.u(2.))
-                    .child(self.control(index, sheet, printed, running, live, cx)),
-            )
+            .child(h_flex().min_w(px(column(printed, tk))).flex_none().justify_end().gap(tk.u(2.)).child(self.control(
+                index,
+                sheet,
+                printed,
+                running && !waits,
+                live,
+                cx,
+            )))
     }
 }
 

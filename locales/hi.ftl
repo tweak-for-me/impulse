@@ -156,6 +156,12 @@ library-source-change = .exe बदलें
 library-source-remove = .exe हटाएँ
 library-source-trainer = ट्रेनर बदलें...
 library-source-own-trainer = इसका अपना ट्रेनर
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = वर्शन
 library-version-row = { $date } · { $count } मॉड
 library-version-latest = { $date } · { $count } मॉड · नवीनतम
@@ -222,6 +228,8 @@ cheats-edit-collection = कलेक्शन एडिट करें
 cheats-new-collection = नया कलेक्शन
 cheats-pin = पिन करें
 cheats-unpin = अनपिन करें
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -1207,6 +1215,8 @@ panel-cheat-unpin = { $name } अनपिन करें
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = रीसेट करें
 panel-actions-collect = कलेक्शन
 panel-actions-forget = कलेक्शन { $name } हटाएँ

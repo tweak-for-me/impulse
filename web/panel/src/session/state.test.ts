@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { initial, isLive, isRunning, type Run, reduce, type State, valuesOf } from './state';
+import {
+    initial,
+    isLive,
+    isRunning,
+    type Run,
+    reduce,
+    type State,
+    valuesOf,
+    waitsOf,
+} from './state';
 
 const run: Run = { type: 'run', state: 'live', game: 0, since: 0, why: null };
 const shown: State = {
@@ -18,8 +27,12 @@ function apply(state: State, ...views: Parameters<typeof reduce>[0][]): State {
 
 describe('the session state', () => {
     it('shows values only for the trainer view they name', () => {
-        expect(valuesOf(apply(shown, { type: 'values', sheet: 1, values: [1] }))).toBeNull();
-        expect(valuesOf(apply(shown, { type: 'values', sheet: 2, values: [1] }))).toEqual([1]);
+        const values = (sheet: number) =>
+            apply(shown, { type: 'values', sheet, values: [1], waits: [true] });
+        expect(valuesOf(values(1))).toBeNull();
+        expect(waitsOf(values(1))).toBeNull();
+        expect(valuesOf(values(2))).toEqual([1]);
+        expect(waitsOf(values(2))).toEqual([true]);
     });
 
     it('lets controls act only on the live game while the socket is open', () => {

@@ -22,6 +22,8 @@ pub struct Row {
     pub shared: Vec<bool>,
     pub tip: Option<SharedString>,
     pub options: Vec<SharedString>,
+    /// The name of the cheat it waits on.
+    pub parent: Option<SharedString>,
 }
 
 pub struct Printed {
@@ -61,7 +63,11 @@ impl Printed {
                 .iter()
                 .zip(&sheet.hotkeys)
                 .zip(shared)
-                .map(|((cheat, slots), shared)| row(cheat, slots, shared, cx))
+                .enumerate()
+                .map(|(index, ((cheat, slots), shared))| {
+                    let parent = sheet.parent(index).map(|at| sheet.cheats[at].name.clone().into());
+                    Row { parent, ..row(cheat, slots, shared, cx) }
+                })
                 .collect(),
             shapes: sheet.cheats.iter().map(|cheat| (cheat.kind, cheat.args.button)).fold(Vec::new(), |mut shapes, shape| {
                 if !shapes.contains(&shape) {
@@ -119,6 +125,7 @@ fn row(cheat: &Cheat, slots: &[Option<Chord>], shared: Vec<bool>, cx: &App) -> R
         shared,
         tip: cheat.instructions.clone().or_else(|| cheat.description.clone()).filter(|text| !text.is_empty()).map(SharedString::from),
         options: cheat.args.options.iter().cloned().map(SharedString::from).collect(),
+        parent: None,
     }
 }
 
