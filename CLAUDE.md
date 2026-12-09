@@ -44,5 +44,6 @@ Native Rust + GPUI client for the user's own Wand (WeMod) account and install. W
 ## Rules
 
 - `.claude/rules/` holds one file per slice, loaded when a file matching its `paths` is read; `architecture.md` has no `paths` and is always loaded.
-- A change to a boundary, a public surface or an invariant updates the matching rule file in the same change. A new crate adds a line above, a row in `GRAPH` (`crates/checks/src/graph.rs`) and a rule file or a glob in one. A rule that a lint or a test now enforces leaves the prose.
-- A rule file says what its slice owns, its surface, its rules and traps, in about 50 lines: no history, no tour of the code, no line numbers.
+- A rule file is not a second copy of the code: what a type or function does is its doc comment, and a rule file never lists them. It holds what its slice owns in a line, then `Invariants` (what breaks silently and one file does not show), `Traps` (what cost time to learn) and `Decisions` (one line each: what, because why). A section with nothing is left out; a long one may split by topic (`###`).
+- A rule file changes only when an invariant, a trap or a decision does: a new function, a rename or a new behaviour goes into the code's docs. A new crate adds a line above, a row in `GRAPH` (`crates/checks/src/graph.rs`) and a rule file or a glob in one. A rule that a lint or a test now enforces leaves the prose.
+- No history, no tour of the code, no line numbers.

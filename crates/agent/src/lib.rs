@@ -51,6 +51,7 @@ pub fn load(target: &Process, image: &Image, export: &str, arg: &[u8]) -> Result
     load_with(target, image, export, arg, LoadOptions::default())
 }
 
+/// `load` with compatibility opt-ins, applied after the checks and before the image maps.
 pub fn load_with(target: &Process, image: &Image, export: &str, arg: &[u8], options: LoadOptions) -> Result<()> {
     let start = inject::export(image.path(), export)?;
     let process = inject::open(target.pid).map_err(|denied| elevated::denied(target, denied))?;
