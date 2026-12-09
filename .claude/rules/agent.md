@@ -43,6 +43,3 @@ The game's process: find it, check what may enter it, load a DLL into it, start 
 - `LoadLibraryW`'s address is ours in an x64 target: kernel32 maps at one address in every x64 process of a boot. A WOW64 target's is its 32-bit kernel32's base plus the RVA in the SysWOW64 file; that module is recorded under System32 (redirected), so it is found by file name.
 - Image paths compare case-insensitively; creation time is in 100 ns ticks.
 - Capture `last_os_error` and restore a stripped stub before dropping the protection guard (`VirtualProtect` and `FlushInstructionCache` overwrite `GetLastError`); map negative `NTSTATUS` with `RtlNtStatusToDosError` so `STATUS_ACCESS_DENIED` marks `Protected`.
-
-## New code
-- Memory operations go in `agent::memory` (plan phase 5): data in, data out, identity-checked like `load`.

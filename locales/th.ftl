@@ -1093,6 +1093,7 @@ wand-part-browser-about = เบราว์เซอร์ของ Microsoft �
 # tables-ce-closed = Cheat Engine closed
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
+# tables-ungrouped = General
 wand-files-unsigned = ไฟล์ที่ดาวน์โหลดไม่ได้ลงนามโดย WeMod
 wand-browser-unfinished = ตัวติดตั้ง WebView2 ทำงานไม่เสร็จ
 wand-category-challenge = ม็อดชาเลนจ์

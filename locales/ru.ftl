@@ -1155,6 +1155,7 @@ wand-part-browser-about = Браузер Microsoft для входа, около
 # tables-ce-closed = Cheat Engine closed
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
+# tables-ungrouped = General
 wand-files-unsigned = скачанный файл не подписан WeMod
 wand-browser-unfinished = установщик WebView2 не завершил работу
 wand-category-challenge = Испытания

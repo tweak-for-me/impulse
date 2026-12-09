@@ -71,6 +71,7 @@ The overlay works inside the game's own picture only. In some Vulkan games, such
 
 - **Keep your usual controls.** Import your hotkeys, set your own, or limit them to the active game. Pin favorite mods and save sets of values as collections.
 - **Stay in the game.** Put your mods, map, minimap, and session in movable overlay panels, or control the trainer from your phone. On supported maps you can see your live position and heading, mark places, and teleport.
+- **Bring your own cheat tables.** Import a Cheat Engine table (`.CT`) as a game's trainer and use it like any other: hotkeys, overlay, phone. It runs through your own Cheat Engine install, hidden in the background. Tables are for single-player games only.
 - **Keep the footprint small.** The native app is built for low memory use. Previously opened content is cached locally, trainer files download on first use, and closing the window can send it to the tray.
 
 ## Screenshots

@@ -1090,6 +1090,7 @@ wand-part-browser-about = Browser Microsoft untuk masuk ke akun, sekitar 300 MB
 # tables-ce-closed = Cheat Engine closed
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
+# tables-ungrouped = General
 wand-files-unsigned = file yang diunduh tidak ditandatangani oleh WeMod
 wand-browser-unfinished = penginstal WebView2 tidak selesai
 wand-category-challenge = Mod tantangan

@@ -1092,6 +1092,7 @@ wand-part-browser-about = 用於登入的 Microsoft 瀏覽器元件，約 300 MB
 # tables-ce-closed = Cheat Engine closed
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
+# tables-ungrouped = General
 wand-files-unsigned = 下載的檔案未經 WeMod 簽章
 wand-browser-unfinished = WebView2 安裝程式未完成安裝
 wand-category-challenge = 挑戰修改

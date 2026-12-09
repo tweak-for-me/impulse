@@ -51,7 +51,7 @@ fn nested_groups_name_the_category_outer_first() {
     let hook = cheat(&mapped, "3");
     assert_eq!((hook.category.as_str(), hook.category_name.clone()), ("2", Some(Text::Plain("Classes / Scout".into()))));
     let loose = cheat(&mapped, "4");
-    assert_eq!((loose.category.as_str(), loose.category_name.clone()), ("", None));
+    assert_eq!((loose.category.as_str(), loose.category_name.clone()), ("", Some(text(UNGROUPED))));
 }
 
 #[test]

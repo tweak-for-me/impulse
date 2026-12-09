@@ -17,6 +17,7 @@ pub const NOT_A_TABLE: Key = Key("tables-not-a-table");
 pub const CE_CLOSED: Key = Key("tables-ce-closed");
 pub const SET_REFUSED: Key = Key("tables-set-refused");
 pub const UNREACHED: Key = Key("tables-unreached");
+pub const UNGROUPED: Key = Key("tables-ungrouped");
 
 pub fn text(key: Key) -> Text {
     Text::key(&crate::source(), key.0)

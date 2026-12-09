@@ -20,7 +20,8 @@ Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table
 - A request given up (dropped, timed out) leaves its answer owed, read before the next request goes: a STOP during a write still reaches CE. A send cut midway ends the link. After `stop` is done, nothing is sent.
 - The hello is read bounded in time and bytes: anyone on this PC may call the listener.
 - CE listens on nothing; we own the listener.
-- Cheats and bindings come from one `map` call: a run sets exactly what the sheet shows.
+- Cheats and bindings come from one `map` call: a run sets exactly what the sheet shows. Records outside any group are one category, `General`.
+- The user starts a table's game (`Launch::User`): its scripts expect a loaded game, and kept mods switched on during the load would fail.
 - `imports.json` commits a table; its file and CE's records of it are kept by revision (the file's SHA-256), so a crash never pairs another's. A file no entry names goes at load, never when `imports.json` could not be read. The records are kept, not the cheats: the mapping runs per sheet, and the listed count follows it.
 - A file not UTF-8 or not a `CheatTable` is refused before CE starts. A table is kept only once CE read it; the same file twice is one table.
 - CE runs only from our copy (`ce/<version-size-mtime-folder>`), without the install's `autorun`: in place our script would run on the user's own starts. A copy is made staged then renamed, one at a time; the first of a session removes the others, before any CE keeps their files open. A folder inside our copies is never an install.

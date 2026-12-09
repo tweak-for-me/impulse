@@ -1090,6 +1090,7 @@ wand-part-browser-about = 로그인에 사용되는 Microsoft 브라우저, 약 
 # tables-ce-closed = Cheat Engine closed
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
+# tables-ungrouped = General
 wand-files-unsigned = 다운로드한 파일에 WeMod 서명이 없습니다
 wand-browser-unfinished = WebView2 설치 프로그램이 완료되지 않았습니다
 wand-category-challenge = 챌린지 모드

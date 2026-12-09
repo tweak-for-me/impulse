@@ -9,7 +9,10 @@ use std::collections::{HashMap, HashSet};
 use icu_normalizer::ComposingNormalizerBorrowed;
 use model::{Args, Cheat, Chord, Kind, Text};
 
-use crate::engine::{Hotkey, Record};
+use crate::{
+    engine::{Hotkey, Record},
+    texts::{UNGROUPED, text},
+};
 
 const SCRIPT: &str = "vtAutoAssembler";
 /// Past 2^53 an f64 skips integers.
@@ -57,7 +60,7 @@ pub fn map(records: &[Record], freeze: impl Fn(&str) -> String) -> Mapped {
             id,
             name,
             category: place.category.as_ref().map_or_else(String::new, |(id, _)| id.to_string()),
-            category_name: place.category.as_ref().map(|(_, name)| Text::Plain(name.clone())),
+            category_name: Some(place.category.as_ref().map_or_else(|| text(UNGROUPED), |(_, name)| Text::Plain(name.clone()))),
             kind,
             args: Args::default(),
             hotkeys: Vec::new(),

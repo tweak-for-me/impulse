@@ -29,7 +29,7 @@ Native Rust + GPUI client for the user's own Wand (WeMod) account and install. W
 - `agent` - every operation on a game's process.
 - `launchers` - installed games from the launchers' own records.
 - `remote` - the remote panel's server: the embedded panel, pairing, the WebSocket; transport only.
-- `tables` - the cheat tables source: tables the user imports, run by their own Cheat Engine, hidden and driven over a local socket; everything that names CE (in progress: no runs yet).
+- `tables` - the cheat tables source: tables the user imports, run by their own Cheat Engine, hidden and driven over a local socket; everything that names CE.
 - `plugins` - the WASM host: a plugin as a source, its limits, the import of its answers, their cache.
 - `sdk` - what a plugin builds against: the v1 wire, the manifest's format, the guest's side of the ABI.
 - `i18n` - the languages we ship (`locales/`, the one dictionary: app, `wand-*`, `panel-*`), the catalogs over English and the validator.

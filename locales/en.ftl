@@ -1108,6 +1108,7 @@ tables-not-a-table = not a Cheat Engine table
 tables-ce-closed = Cheat Engine closed
 tables-set-refused = The table may not fit this game version
 tables-unreached = Not reached yet: play on and try again
+tables-ungrouped = General
 wand-files-unsigned = a downloaded file is not signed by WeMod
 wand-browser-unfinished = the WebView2 installer did not finish
 wand-category-challenge = Challenge mods

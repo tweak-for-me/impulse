@@ -3,6 +3,12 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
+## [Unreleased]
+
+### Cheat tables
+
+- You can now use a Cheat Engine table (`.CT`) as a game's trainer. Import one with "Import Cheat Engine table…" in the game's `⋯` menu. It runs through your own Cheat Engine, hidden in the background. Impulse finds Cheat Engine in Program Files, or you can point it at a folder in Settings. Start the game yourself, then press Launch + attach. Tables are for single-player games only.
+- A table's scripts show up as switches and its values as fields and lists. Its hotkeys work like your other Impulse hotkeys, in the overlay and from your phone too. If a mod needs another one turned on first, it tells you which, and anything Impulse can't run is marked Not supported.
 ## [0.10.1] - 2026-12-08
 
 ### Fixes

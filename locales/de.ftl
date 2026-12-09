@@ -1120,6 +1120,7 @@ wand-part-browser-about = Microsofts Browser für die Anmeldung, ca. 300 MB
 # tables-ce-closed = Cheat Engine closed
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
+# tables-ungrouped = General
 wand-files-unsigned = eine heruntergeladene Datei ist nicht von WeMod signiert
 wand-browser-unfinished = das WebView2-Installationsprogramm wurde nicht abgeschlossen
 wand-category-challenge = Challenge-Mods

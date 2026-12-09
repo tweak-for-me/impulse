@@ -1108,6 +1108,7 @@ wand-part-browser-about = Giriş yapmak için Microsoft'un tarayıcısı, yakla�
 # tables-ce-closed = Cheat Engine closed
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
+# tables-ungrouped = General
 wand-files-unsigned = indirilen bir dosya WeMod tarafından imzalanmamış
 wand-browser-unfinished = WebView2 yükleyicisi tamamlanmadı
 wand-category-challenge = Zorluk

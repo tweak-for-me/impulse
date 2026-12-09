@@ -1155,6 +1155,7 @@ wand-part-browser-about = Przeglądarka Microsoft do logowania, ok. 300 MB
 # tables-ce-closed = Cheat Engine closed
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
+# tables-ungrouped = General
 wand-files-unsigned = pobrany plik nie ma podpisu WeMod
 wand-browser-unfinished = instalator WebView2 nie ukończył instalacji
 wand-category-challenge = Wyzwania
