@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The root's padding keeps everything off the system bars; its fill, set with the shown screen, paints them. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:ignore="MergeRootFrame">
+
+    <!-- The WebView goes in once the app knows it can make one. -->
+    <FrameLayout
+        android:id="@+id/page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/stage"
+        android:visibility="gone" />
+
+    <!-- Scrolls in a short window: split screen, landscape, large text. -->
+    <ScrollView
+        android:id="@+id/status"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/stage"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <ImageView
+                android:id="@+id/icon"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/tile"
+                android:importantForAccessibility="no"
+                android:padding="12dp" />
+
+            <TextView
+                android:id="@+id/title"
+                style="@style/Title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp" />
+
+            <TextView
+                android:id="@+id/body"
+                style="@style/Body"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:maxWidth="360dp" />
+
+            <TextView
+                android:id="@+id/address"
+                style="@style/Body"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="monospace" />
+
+            <Button
+                android:id="@+id/primary"
+                style="@style/Action"
+                android:layout_marginTop="32dp"
+                android:background="@drawable/action_primary"
+                android:textColor="@color/accent_fg" />
+
+            <Button
+                android:id="@+id/secondary"
+                style="@style/Action"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/action_outline"
+                android:textColor="@color/text_1" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

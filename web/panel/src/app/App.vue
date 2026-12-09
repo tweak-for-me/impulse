@@ -10,6 +10,7 @@ import LibrarySidebar from '@/library/ui/LibrarySidebar.vue';
 import { isLive, isOutdated, valuesOf, waitsOf } from '@/session/state';
 import { useSession } from '@/session/store';
 import { useDialogs } from '@/shared/dialogs';
+import { keepAwake, paintBars } from '@/shared/shell';
 import { useWide } from '@/shared/wide';
 import TrainerSheet from '@/trainer/ui/TrainerSheet.vue';
 
@@ -31,7 +32,11 @@ watchEffect(() => {
 });
 watchEffect(() => {
     if (state.theme) applyTheme(scripted(state.theme.vars, state.locale?.script ?? 'default'));
+    // The phone's system bars take the bar face: the kit's own until the theme comes.
+    paintBars(getComputedStyle(document.documentElement).getPropertyValue('--bar-fill').trim());
 });
+// The phone stays on while the game runs, as a screen on a desk should.
+watchEffect(() => keepAwake(isLive(state)));
 const { add } = useToast();
 watch(
     () => state.note,

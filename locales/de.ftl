@@ -1250,6 +1250,27 @@ panel-control-increase = { $name } erhöhen
 panel-control-no-options = Keine Optionen
 # panel-notes = Notes
 # panel-note-dismiss = Dismiss
+# panel-scan = Scan QR code
+
+## Android app
+
+# android-pair-title = Pair with your PC
+# android-pair-body = In Impulse on your PC, click the phone button in the title bar and scan its QR code.
+# android-scan = Scan QR code
+# android-scan-prompt = Point at the QR code in Impulse
+# android-scan-wrong = Not an Impulse QR code
+# android-connecting = Connecting to Impulse
+# android-unreachable-title = Can't reach Impulse
+# android-unreachable-body = Check that Impulse is open with phone access on, on the same network.
+# android-retry = Retry
+# android-camera-off-title = No camera access
+# android-camera-off-body = Allow the camera in settings to scan the QR code.
+# android-network-off-title = No local network access
+# android-network-off-body = Allow nearby devices in settings to reach your PC.
+# android-settings = Open settings
+# android-webview-old-title = Update Android System WebView
+# android-webview-old-body = This version is too old to show the panel.
+# android-update = Update
 
 ## SYNC
 sync-title = Deine Karten auf jedem PC

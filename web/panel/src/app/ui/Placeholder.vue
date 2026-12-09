@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { TwEmpty, TwIconTile, TwKbd, TwSpinner } from '@tweak/ui';
+import { TwButton, TwEmpty, TwIconTile, TwKbd, TwSpinner } from '@tweak/ui';
 import { computed } from 'vue';
 
 import { useT } from '@/i18n/texts';
+import { inShell, scan } from '@/shared/shell';
 
 import type { Why } from '../why';
 
-/** Why no trainer shows, centered; its way out (Reload, the library) is in the bottom bar, under the thumb. */
+/** Why no trainer shows, centered; its way out (Reload, the library) is in the bottom bar, under the thumb. A browser
+ * has no camera over plain HTTP, so only the Android app offers to scan a new code. */
 defineProps<{ why: Why }>();
 
 const t = useT();
@@ -25,7 +27,11 @@ const steps = computed(() => [
         icon="icon-[lucide--circle-x]"
         :title="t('panel-placeholder-refused')"
         :description="t('panel-placeholder-refused-body')"
-        class="min-h-full" />
+        class="min-h-full">
+        <template v-if="inShell" #actions>
+            <TwButton tone="accent" icon="icon-[lucide--scan-qr-code]" :label="t('panel-scan')" @click="scan" />
+        </template>
+    </TwEmpty>
     <TwEmpty
         v-else-if="why === 'outdated'"
         tone="warning"
@@ -40,6 +46,9 @@ const steps = computed(() => [
                 <span class="type-hint text-fg-1">{{ step }}</span>
             </li>
         </ol>
+        <template v-if="inShell" #actions>
+            <TwButton tone="accent" icon="icon-[lucide--scan-qr-code]" :label="t('panel-scan')" @click="scan" />
+        </template>
     </TwEmpty>
     <TwEmpty v-else-if="why === 'connecting'" :title="t('panel-placeholder-connecting')" class="min-h-full">
         <template #leading>

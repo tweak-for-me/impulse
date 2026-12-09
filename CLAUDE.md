@@ -8,6 +8,7 @@ Native Rust + GPUI client for the user's own Wand (WeMod) account and install. W
 - `cargo build` - debug build (shaders compile at runtime; release needs `fxc.exe` and `rc.exe` from the Windows SDK). `cargo test -p <crate>` tests one crate; crates other than `shell` and `app` build without GPUI.
 - `scripts\ui.ps1 -Steps 'click:1016,25;wait:800;shot:out.png'` - starts the debug exe, drives it with posted window messages (`wait`, `move`, `click`, `rclick`, `wheel`, `text`, `key`, `shot`, `mem`, `threads`; client pixels; `-Arguments` for Impulse's command line) and captures it with `PrintWindow`, then kills it. No real cursor, focus or screen capture; refuses to run while Impulse is open. Build first with `cargo build`.
 - `scripts\panel.ps1` - builds the remote panel (`web/panel`, pnpm) into `web/panel/dist`, which the next cargo build embeds; `-Dev` runs its dev server (`/?demo`).
+- `android\gradlew.bat assembleDebug testDebugUnitTest lintDebug` - the Android app around the remote panel (`android/`, JDK 17+, `ANDROID_HOME`); its own workflow and `android-v*` tags (`.claude/rules/android.md`).
 - `scripts\release-notes.ps1 -Tag v0.2.0` - checks a release tag against the workspace version (`v1.2.3`, a pre-release `v1.2.3-pre`) and prints its `CHANGELOG.md` section; `.github/workflows/release.yml` uses it on a tag push.
 - `scripts/linux/impulse-proton` - Linux. With no arguments (the README's `curl ... | sh`) it installs itself into `~/.local/bin`, `Impulse.exe` and WebView2's installer into `~/.local/share/impulse`, and the Steam compatibility tool `Impulse` (`compatibilitytools.d`; it runs the newest Proton, or `IMPULSE_PROTON`, under the runtime its manifest names). Through the tool or as a launch option (`impulse-proton %command%`) it moves a prefix Proton cannot make on an NTFS drive to the home folder (behind a link; what an earlier try left is kept aside), swaps the game's `.exe` in Proton's command for `Impulse.exe --game <exe>` and sets the prefix up once (the frame key, links to the shared folders: Impulse's, and Wand's sign-in and install when copied from Windows).
 - `scripts\smoke.ps1 <label>` - screenshots of the main states into `target\smoke\<label>\`, to compare before and after a change. Set `IMPULSE_LOCALE=pseudo` first for the pseudo-locale (debug builds).
@@ -37,7 +38,7 @@ Native Rust + GPUI client for the user's own Wand (WeMod) account and install. W
 - `updater` - self-update: the release feed, the download checked against its digest, the swap of the running executable, `CHANGELOG.md`'s sections.
 - `journal`, `disk`, `fetch`, `pe` - the log, atomic file writes and typed JSON files (and the DPAPI seal), public CDN GETs, PE headers.
 - `drive` - the user's Google Drive app folder as a `model::Cloud`, and the sign-in to it.
-- `checks` - tests holding the crate graph, file sizes, the texts (no literal caption, every id in English, every translation through `i18n`'s validator) and the rule files' globs; they cover `web/panel` too.
+- `checks` - tests holding the crate graph, file sizes, the texts (no literal caption, every id in English, every translation through `i18n`'s validator) and the rule files' globs; they cover `web/panel` and `android` too, and make the Android app's `strings.xml`.
 
 ## Rules
 

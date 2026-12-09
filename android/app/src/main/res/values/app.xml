@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Impulse</string>
+
+    <!-- The panel's default dark look (`web/panel/src/session/demo-theme.json`, hud). -->
+    <color name="stage">#070706</color>
+    <color name="bar">#090A09</color>
+    <color name="text_1">#E8E9EC</color>
+    <color name="text_2">#A5FFFFFF</color>
+    <color name="stroke">#22FFFFFF</color>
+    <color name="accent">#C6FF3D</color>
+    <color name="accent_fg">#000000</color>
+    <color name="press">#33000000</color>
+    <color name="press_light">#22FFFFFF</color>
+
+    <style name="Shell" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bar</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Title">
+        <item name="android:textColor">@color/text_1</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.06</item>
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="Body">
+        <item name="android:textColor">@color/text_2</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:lineSpacingMultiplier">1.2</item>
+    </style>
+
+    <style name="Action">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+</resources>

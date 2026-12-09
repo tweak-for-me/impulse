@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon's pulse; alone, its themed form. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="VectorPath"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="768"
+    android:viewportHeight="768">
+    <path
+        android:pathData="M304 272h.01M336 272h.01M368 272h.01M400 272h.01
+            M304 304h.01M336 304h.01M368 304h.01M400 304h.01
+            M272 336h.01M304 336h.01M368 336h.01M400 336h.01
+            M16 368h.01M48 368h.01M80 368h.01M112 368h.01M144 368h.01M176 368h.01M208 368h.01M240 368h.01M272 368h.01M304 368h.01M368 368h.01M400 368h.01M496 368h.01M528 368h.01M560 368h.01M592 368h.01M624 368h.01M656 368h.01M688 368h.01M720 368h.01M752 368h.01
+            M16 400h.01M48 400h.01M80 400h.01M112 400h.01M144 400h.01M176 400h.01M208 400h.01M240 400h.01M272 400h.01M400 400h.01M432 400h.01M496 400h.01M528 400h.01M560 400h.01M592 400h.01M624 400h.01M656 400h.01M688 400h.01M720 400h.01M752 400h.01
+            M400 432h.01M432 432h.01M464 432h.01M496 432h.01
+            M400 464h.01M432 464h.01M464 464h.01M496 464h.01
+            M400 496h.01M432 496h.01M464 496h.01M496 496h.01
+            M432 528h.01M464 528h.01
+            M432 560h.01M464 560h.01"
+        android:strokeColor="#C6FF3D"
+        android:strokeLineCap="round"
+        android:strokeWidth="26" />
+    <path
+        android:pathData="M336 208h.01M368 208h.01
+            M336 240h.01M368 240h.01"
+        android:strokeColor="#F2F5EE"
+        android:strokeLineCap="round"
+        android:strokeWidth="26" />
+</vector>

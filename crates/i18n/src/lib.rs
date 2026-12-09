@@ -2,6 +2,7 @@
 //! stack: the user's overrides, the language's file, English. Any other domain (a plugin's) answers only from its own
 //! files, never from the app's.
 
+mod android;
 mod check;
 mod languages;
 mod pseudo;
@@ -13,6 +14,7 @@ use fluent_bundle::{FluentArgs, FluentBundle, FluentResource, FluentValue};
 use rust_embed::RustEmbed;
 use unic_langid::LanguageIdentifier;
 
+pub use android::{ANDROID, android_qualifier, android_strings};
 pub use check::{Count, Coverage, OUTDATED, PANEL, TABLES, WAND, coverage, panel_projection};
 pub use languages::{LANGUAGES, Language};
 pub use sync::{changed, lock, sync};

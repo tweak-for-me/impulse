@@ -1,16 +1,24 @@
 //! The one dictionary, `locales/`: the code's ids match English's (the shell's unprefixed, a built-in source's under
 //! its prefix, the panel's `panel-*`), every translation passes `i18n`'s validator and follows English
-//! (`i18n::sync`), and `languages.json` names the files shipped.
+//! (`i18n::sync`), `languages.json` names the files shipped, and the Android app's `strings.xml` are made from them.
 
-use std::{collections::BTreeSet, env, fs};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env, fs,
+};
 
-use i18n::{LANGUAGES, PANEL, TABLES, WAND, coverage, panel_projection};
+use i18n::{ANDROID, LANGUAGES, PANEL, TABLES, WAND, android_qualifier, android_strings, coverage, panel_projection};
 
 use crate::{files, root, verdict};
 
 /// Where each domain's ids are named, and the prefix its ids carry (`None`: none of the others).
-const DOMAINS: [(&str, Option<&str>); 4] =
-    [("crates/shell/src/", None), ("crates/wand/src/", Some(WAND)), ("crates/tables/src/", Some(TABLES)), ("web/panel/src/", Some(PANEL))];
+const DOMAINS: [(&str, Option<&str>); 5] = [
+    ("crates/shell/src/", None),
+    ("crates/wand/src/", Some(WAND)),
+    ("crates/tables/src/", Some(TABLES)),
+    ("web/panel/src/", Some(PANEL)),
+    ("android/app/src/main/", Some(ANDROID)),
+];
 
 fn read(path: &str) -> String {
     fs::read_to_string(root().join(path)).unwrap().replace("\r\n", "\n")
@@ -43,11 +51,19 @@ fn calls(source: &str) -> impl Iterator<Item = String> + '_ {
     })
 }
 
+/// The Android app's ids, named as resources (`R.string.android_x`, `@string/android_x`), dashed as in Fluent.
+fn resources<'a>(source: &'a str, by: &'a str) -> impl Iterator<Item = String> + 'a {
+    let name = |rest: &str| rest.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next().unwrap_or_default().replace('_', "-");
+    source.split(by).skip(1).map(move |rest| format!("{ANDROID}{}", name(rest)))
+}
+
 /// The ids a source file names; any other file (a font) is not read.
 fn used(path: &str) -> Vec<String> {
     match path.rsplit_once('.').map(|(_, extension)| extension) {
         Some("rs") => keys(&read(path)).collect(),
         Some("ts" | "vue") => calls(&read(path)).collect(),
+        Some("kt") => resources(&read(path), "R.string.android_").collect(),
+        Some("xml") => resources(&read(path), "@string/android_").collect(),
         _ => Vec::new(),
     }
 }
@@ -114,6 +130,40 @@ fn locales_follow_english() {
 }
 
 const LOCK: &str = "locales/en.lock";
+
+const RES: &str = "android/app/src/main/res/";
+
+/// The Android build reads the committed files, so its CI needs no Rust. `IMPULSE_BLESS=1` writes them; `scripts\check.ps1`
+/// does it first.
+#[test]
+fn android_strings_follow_english() {
+    let english = read("locales/en.ftl");
+    // A file whose language now says only what English says goes too.
+    let mut made: BTreeMap<String, Option<String>> =
+        files().into_iter().filter(|path| path.starts_with(RES) && path.ends_with("/strings.xml")).map(|path| (path, None)).collect();
+    for language in LANGUAGES.iter() {
+        let english = (language.tag != "en").then_some(english.as_str());
+        let folder = if english.is_none() { "values".into() } else { format!("values-{}", android_qualifier(language.tag)) };
+        match android_strings(&read(&format!("locales/{}.ftl", language.tag)), english) {
+            Ok(xml) => made.insert(format!("{RES}{folder}/strings.xml"), xml),
+            Err(problems) => panic!("locales/{}.ftl: {problems:?}", language.tag),
+        };
+    }
+    let kept = |path: &str| fs::read_to_string(root().join(path)).ok().map(|text| text.replace("\r\n", "\n"));
+    let stale: Vec<_> = made.into_iter().filter(|(path, xml)| kept(path) != *xml).collect();
+    if env::var("IMPULSE_BLESS").is_ok_and(|bless| bless == "1") {
+        for (path, xml) in &stale {
+            let path = root().join(path);
+            match xml {
+                Some(xml) => fs::create_dir_all(path.parent().unwrap()).and_then(|()| fs::write(&path, xml)).unwrap(),
+                None => fs::remove_file(&path).unwrap(),
+            }
+        }
+        return;
+    }
+    let paths: Vec<_> = stale.iter().map(|(path, _)| path.as_str()).collect();
+    assert!(paths.is_empty(), "{paths:?} do not follow locales/: IMPULSE_BLESS=1 cargo test -p checks follow_english");
+}
 
 #[test]
 fn languages_json_names_the_files_shipped_and_the_panel_gets_only_its_own() {
