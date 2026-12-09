@@ -39,7 +39,7 @@ pub fn caps(
         let warn = tk.color.warning.edge;
         let cap = keycap_button(("cap", index * 2 + slot), text.clone(), text, cx)
             .when(unbound, |cap| cap.text_color(tk.color.text_4))
-            .when(shared, |cap| cap.border_color(warn).hover(move |style| style.border_color(warn)))
+            .when(shared, |cap| cap.border_color(warn).no_hover())
             .when(held.is_some(), |cap| {
                 cap.border_color(tk.color.accent.edge)
                     .text_color(tk.color.accent.ink)
