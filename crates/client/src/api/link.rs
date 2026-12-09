@@ -90,6 +90,7 @@ struct Board {
     closed: Vec<u32>,
     // One per socket; a full one already has a wake waiting.
     wakes: Vec<mpsc::Sender<()>>,
+    style: Option<Arc<str>>,
 }
 
 /// What a socket has sent.
@@ -117,6 +118,9 @@ impl Views {
             View::Note { .. } => return log::warn!("a note is for a device: Views::note"),
         };
         let mut board = lock(&self.0);
+        if let View::Theme { vars } = view {
+            board.style = Some(style(vars).into());
+        }
         board.slots[kind].json = Some(json.into());
         board.slots[kind].version += 1;
         board.wake();
@@ -150,6 +154,11 @@ impl Feed {
         board.wakes.retain(|wake| !wake.is_closed());
         board.wakes.push(sender);
         (receiver, Seen { versions: [0; KINDS], note: board.noted })
+    }
+
+    /// The newest theme as an HTML `style` attribute's value, escaped.
+    pub fn style(&self) -> Option<Arc<str>> {
+        lock(&self.0).style.clone()
     }
 
     /// What `device` has not been sent, in order; `None`: it was revoked.
@@ -187,6 +196,11 @@ pub fn coalesce(mut burst: Vec<Ask>) -> Vec<Ask> {
     });
     burst.reverse();
     burst
+}
+
+fn style(vars: &[(String, String)]) -> String {
+    let css: String = vars.iter().map(|(name, value)| format!("{name}:{value};")).collect();
+    css.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;")
 }
 
 fn locale_json(tag: &str, layers: &[String], script: PanelScript) -> Option<String> {
@@ -283,6 +297,15 @@ mod tests {
         let sent = server.feed().since(1, &mut seen).unwrap();
         let kinds: Vec<_> = sent.iter().map(|json| serde_json::from_str::<serde_json::Value>(json).unwrap()["type"].clone()).collect();
         assert_eq!(kinds, ["hello", "theme", "locale", "library"]);
+    }
+
+    #[test]
+    fn a_theme_is_kept_as_an_escaped_style() {
+        let (server, views, _) = link();
+        assert!(server.feed().style().is_none());
+        let font = ("--font".into(), r#""A&B", sans-serif"#.into());
+        views.publish(&View::Theme { vars: vec![("--unit".into(), "4px".into()), font] });
+        assert_eq!(server.feed().style().as_deref(), Some("--unit:4px;--font:&quot;A&amp;B&quot;, sans-serif;"));
     }
 
     #[test]

@@ -98,3 +98,15 @@ fn a_paired_socket_gets_the_views_sends_commands_and_ends_on_revoke() {
         assert!(matches!(socket.next().await, Some(Ok(Message::Close(_))) | None));
     });
 }
+
+#[test]
+fn a_paired_device_gets_the_page_in_the_theme() {
+    with_server(async |address, views, _| {
+        views.publish(&View::Theme { vars: vec![("--unit".into(), "4px".into())] });
+        let get = |cookie: &str| format!("GET / HTTP/1.1\r\nHost: {address}\r\nCookie: impulse={cookie}\r\n\r\n");
+        let (paired, stranger) = (http(address, &get(TOKEN)).await, http(address, &get("f")).await);
+        assert!(!stranger.contains("--unit"));
+        // A build without the panel answers 503 to both.
+        assert!(paired.starts_with("HTTP/1.1 503") || paired.contains(r#"<html style="--unit:4px;""#), "{paired}");
+    });
+}

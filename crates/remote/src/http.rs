@@ -60,7 +60,7 @@ pub async fn connection(mut stream: TcpStream, address: SocketAddr, side: &Serve
                 None => refuse(&mut stream, StatusCode::NOT_FOUND).await,
             }
         }
-        ("GET", path) => file(&mut stream, path).await,
+        ("GET", path) => file(&mut stream, path, &request, side).await,
         _ => refuse(&mut stream, StatusCode::NOT_FOUND).await,
     }
 }
@@ -97,19 +97,37 @@ async fn ask<T>(side: &ServerSide, make: impl FnOnce(oneshot::Sender<T>) -> Ask)
 const CACHE_NONE: &str = "no-store";
 const CACHE_ASSET: &str = "public, max-age=31536000, immutable";
 
-async fn file(stream: &mut TcpStream, path: &str) {
+async fn file(stream: &mut TcpStream, path: &str, request: &Request, side: &ServerSide) {
     let name = match path.split('?').next().unwrap_or_default().trim_start_matches('/') {
         "" => "index.html",
         name => name,
     };
     match Panel::get(name) {
-        Some(file) => answer_cached(stream, StatusCode::OK, kind(name), &file.data, cache_of(name), "").await,
+        Some(file) => {
+            let themed = match name == "index.html" {
+                true => themed(request, side, &file.data).await,
+                false => None,
+            };
+            let body = themed.as_deref().unwrap_or(&file.data);
+            answer_cached(stream, StatusCode::OK, kind(name), body, cache_of(name), "").await
+        }
         None if name == "index.html" => {
             let text = b"The panel is not built: scripts\\panel.ps1";
             answer(stream, StatusCode::SERVICE_UNAVAILABLE, "text/plain", text, "").await;
         }
         None => refuse(stream, StatusCode::NOT_FOUND).await,
     }
+}
+
+/// A paired device's page opens in the app's theme: else the kit's shows until the socket brings it.
+async fn themed(request: &Request, side: &ServerSide, page: &[u8]) -> Option<Vec<u8>> {
+    device(request, side).await?;
+    styled(page, &side.feed().style()?)
+}
+
+fn styled(page: &[u8], style: &str) -> Option<Vec<u8>> {
+    let at = page.windows(5).position(|tag| tag == b"<html")? + 5;
+    Some([&page[..at], format!(r#" style="{style}""#).as_bytes(), &page[at..]].concat())
 }
 
 /// Content-hashed Vite bundles under `assets/` are immutable; `index.html` and everything else stay uncached.
@@ -123,6 +141,7 @@ fn kind(name: &str) -> &'static str {
         "js" => "text/javascript",
         "css" => "text/css",
         "svg" => "image/svg+xml",
+        "ico" => "image/x-icon",
         "png" => "image/png",
         "woff2" => "font/woff2",
         "json" | "webmanifest" => "application/json",
@@ -226,6 +245,12 @@ mod tests {
         assert!(matches!(parsed.parse(raw), Ok(httparse::Status::Complete(_))));
         let req = request(&parsed).unwrap();
         assert_eq!(req.token.as_deref(), Some("abc123"));
+    }
+
+    #[test]
+    fn the_style_goes_on_the_root() {
+        let page = styled(b"<!doctype html><html lang=\"en\"><head>", "--unit:4px;").unwrap();
+        assert_eq!(page, b"<!doctype html><html style=\"--unit:4px;\" lang=\"en\"><head>");
     }
 
     #[test]

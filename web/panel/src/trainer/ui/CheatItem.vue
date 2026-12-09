@@ -10,7 +10,8 @@ import { useWide } from '@/shared/wide';
 
 import CheatControl from '../controls/CheatControl.vue';
 
-/** A cheat: its name, then its keys, pin and a toggle or a button; a wider control goes under it. */
+/** A cheat: its name, then its keys (wide only: a phone is not where they are pressed), pin and a toggle or a
+ *  button; a wider control goes under it. */
 const props = defineProps<{
     row: CheatRow;
     cheat: number;
@@ -48,7 +49,7 @@ const press = () => send({ type: 'press', sheet: props.sheet, cheat: props.cheat
     <TwListRow as="li" :title="row.name" flush>
         <template #title><Highlight :text="row.name" :query :class="muted" /></template>
         <template #actions>
-            <template v-if="row.keys.length">
+            <template v-if="wide && row.keys.length">
                 <span class="sr-only">{{ t('panel-cheat-keys', { keys: row.keys.join(', ') }) }}</span>
                 <TwKbd v-for="key in row.keys" :key="key" :label="key" aria-hidden="true" />
             </template>

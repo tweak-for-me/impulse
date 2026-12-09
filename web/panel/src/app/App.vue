@@ -65,7 +65,8 @@ const reload = () => location.reload();
         <TopBar :link="state.link" @connection="dialog = 'connection'" />
         <div class="flex min-h-0 flex-1">
             <LibrarySidebar v-if="sidebar" :games="state.games" :run="state.run" :online />
-            <main class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+            <!-- The top padding clears the pulse's dip, in this scroll and the sidebar's. -->
+            <main class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pt-u-2">
                 <div v-if="lost" :class="wide ? 'px-u-6 pt-u-4' : 'px-u-4 pt-u-3'">
                     <TwCallout tone="danger" icon="icon-[lucide--wifi-off]" :description="t('panel-link-lost-body')" />
                 </div>
