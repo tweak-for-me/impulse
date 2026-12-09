@@ -837,11 +837,14 @@ remote-switch = Akses ponsel
 remote-hint = kendalikan Impulse dari ponsel di jaringan ini
 remote-address = Alamat
 remote-address-hint = pindai dengan ponsel; kode ini menyandingkan sekali dan diperbarui tiap 5 menit
+# remote-copy-link = copy the pairing link
 remote-failed = tidak ada alamat jaringan yang dapat digunakan
 remote-devices = Perangkat
 remote-devices-hint = ponsel dan browser yang tersanding; perangkat yang dicabut langsung keluar
 remote-no-devices = belum ada perangkat
 remote-device = perangkat { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = Browser
 remote-revoke = Cabut
 remote-trust = HTTP biasa: siapa pun di jaringan ini dapat melihatnya. Gunakan hanya di jaringan tepercaya.
@@ -978,7 +981,6 @@ about-contact-hint = hal lainnya, atau urusan pribadi: { $address }
 about-email = Email
 alpha = Alfa
 plugins-alpha-hint = Eksperimental: plugin bisa berhenti bekerja setelah pembaruan.
-remote-copy = salin alamat
 
 ## Updates
 

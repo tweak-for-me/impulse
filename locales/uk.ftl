@@ -902,11 +902,14 @@ remote-switch = Доступ з телефона
 remote-hint = керуйте Impulse з телефона в тій самій мережі
 remote-address = Адреса
 remote-address-hint = відскануйте QR-код камерою телефона. Код одноразовий і оновлюється кожні п'ять хвилин
+# remote-copy-link = copy the pairing link
 remote-failed = не вдалося знайти мережеву адресу для підключення
 remote-devices = Пристрої
 remote-devices-hint = прив'язані телефони й браузери. Якщо забрати доступ, пристрій одразу від'єднається
 remote-no-devices = пристроїв поки немає
 remote-device = пристрій { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = Браузер
 remote-revoke = Забрати доступ
 remote-trust = HTTP без шифрування: будь-хто в цій мережі може бачити, що передається. Користуйтеся пультом лише в мережах, яким довіряєте.
@@ -1043,7 +1046,6 @@ about-contact-hint = усе інше або особисте питання: { $
 about-email = Пошта
 alpha = Альфа
 plugins-alpha-hint = плагіни експериментальні: формат може змінитися, а плагін може перестати працювати після оновлення
-remote-copy = скопіювати адресу
 
 ## Updates
 

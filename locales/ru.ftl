@@ -902,11 +902,14 @@ remote-switch = Доступ с телефона
 remote-hint = телефон и ПК должны быть в одной сети
 remote-address = Адрес
 remote-address-hint = наведите камеру телефона на QR-код: он одноразовый и обновляется каждые пять минут
+# remote-copy-link = copy the pairing link
 remote-failed = не удалось найти сетевой адрес для подключения
 remote-devices = Устройства
 remote-devices-hint = телефоны и браузеры с доступом к пульту; удаление сразу отключит устройство
 remote-no-devices = устройств пока нет
 remote-device = устройство { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = Браузер
 remote-revoke = Удалить
 remote-trust = HTTP не шифрует данные: их может увидеть любой в этой сети. Подключайтесь только в сетях, которым доверяете.
@@ -1043,7 +1046,6 @@ about-contact-hint = всё остальное или личный вопрос:
 about-email = Почта
 alpha = Альфа
 plugins-alpha-hint = плагины экспериментальные: формат может измениться, а плагин может перестать работать после обновления
-remote-copy = скопировать адрес
 
 ## Updates
 

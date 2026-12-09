@@ -839,11 +839,14 @@ remote-switch = スマートフォンからのアクセス
 remote-hint = 同じネットワーク上のスマートフォンからImpulseを操作
 remote-address = アドレス
 remote-address-hint = スマートフォンのカメラで読み取ってください。コードは1回限り有効で、5分ごとに更新されます
+# remote-copy-link = copy the pairing link
 remote-failed = 待ち受けに使用できるネットワークアドレスがありません
 remote-devices = デバイス
 remote-devices-hint = ペアリング済みのスマートフォンとブラウザ。ペアリングを解除すると即座にログアウトされます
 remote-no-devices = デバイスなし
 remote-device = デバイス { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = ブラウザ
 remote-revoke = 解除
 remote-trust = 暗号化されていないHTTP通信：同じネットワーク上の誰でも通信内容を閲覧できます。信頼できるネットワークでのみ使用してください。
@@ -980,7 +983,6 @@ about-contact-hint = その他のお問い合わせや非公開の内容につ�
 about-email = メール
 alpha = ALPHA
 plugins-alpha-hint = プラグインは実験的な機能です。形式が変更され、アップデート後にプラグインが動作しなくなる場合があります。
-remote-copy = アドレスをコピー
 
 ## Updates
 

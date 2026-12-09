@@ -855,11 +855,14 @@ remote-switch = Phone access
 remote-hint = control Impulse from a phone on this network
 remote-address = Address
 remote-address-hint = scan it with the phone; the code pairs once and renews every 5 minutes
+remote-copy-link = copy the pairing link
 remote-failed = no network address to listen on
 remote-devices = Devices
 remote-devices-hint = paired phones and browsers; a revoked one is signed out at once
 remote-no-devices = no device yet
 remote-device = device { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+remote-device-via = { $client } · device { $number }
 remote-unknown-device = Browser
 remote-revoke = Revoke
 remote-trust = plain HTTP: anyone on this network can watch it. Trusted networks only.
@@ -996,7 +999,6 @@ about-contact-hint = anything else, or something private: { $address }
 about-email = Email
 alpha = Alpha
 plugins-alpha-hint = Experimental: a plugin may break after an update.
-remote-copy = copy the address
 
 ## Updates
 

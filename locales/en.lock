@@ -785,11 +785,13 @@ remote-switch a4610f511f1e9a79
 remote-hint 8b12a79413a0b312
 remote-address 632bfd7868e6e3c1
 remote-address-hint 4ebd9711245cc461
+remote-copy-link cf2521c99cfc494b
 remote-failed accbde124deadfa0
 remote-devices 8be03239b07b6025
 remote-devices-hint f24845f6b4fd203e
 remote-no-devices a717316a46c21b39
 remote-device 77537e8dbd8679f2
+remote-device-via f0aa9d0344efbd6f
 remote-unknown-device 3f08993f64da7c94
 remote-revoke b09bd4f6a6895a83
 remote-trust 2ea163a5cb5d3ce8
@@ -914,7 +916,6 @@ about-contact-hint 4dfe2319e9cea723
 about-email 432b3f12befbe23a
 alpha 75bdeff17e9c466e
 plugins-alpha-hint d09fc820fb763cfb
-remote-copy 9878f881f68b7e94
 update-title 3a563cf1b02064c0
 update-state-idle db3ce0a5e80ae5b4
 update-state-current 330ef0e931f6208f

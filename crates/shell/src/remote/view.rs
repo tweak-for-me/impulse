@@ -105,7 +105,7 @@ impl Render for RemoteView {
         let copied = self.copied.is_some();
         let pairing = remote.link().map(|(link, qr)| {
             // The tip stays the same: only the glyph confirms.
-            let (said, copy) = (t(cx, key::REMOTE_COPY), link.clone());
+            let said = t(cx, key::REMOTE_COPY_LINK);
             let glyph = match copied {
                 true => icon(Icon::Check.path(), 14., tk.color.accent.ink),
                 false => icon(Icon::Copy.path(), 14., tk.color.text_3),
@@ -114,7 +114,8 @@ impl Render for RemoteView {
                 .border_1()
                 .border_color(tk.color.stroke_2)
                 .on_press(cx.listener(move |view, _, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(copy.to_string()));
+                    let Some(invite) = view.remote.read(cx).invite() else { return };
+                    cx.write_to_clipboard(ClipboardItem::new_string(invite.to_string()));
                     view.copied = Some(flash(cx, |view: &mut Self| view.copied = None));
                 }))
                 .tip(tip(said));
@@ -135,7 +136,12 @@ impl Render for RemoteView {
             };
             let revoke = button(("revoke", id as usize), t(cx, key::REMOTE_REVOKE), Variant::Outline, Role::Neutral, Size::Sm, cx)
                 .on_press(cx.listener(move |view, _, _, cx| view.remote.update(cx, |remote, cx| remote.revoke(id, cx))));
-            row(who, tf(cx, key::REMOTE_DEVICE, &[("number", Arg::Num(f64::from(id)))]), cx).child(revoke)
+            let number = ("number", Arg::Num(f64::from(id)));
+            let how = match device.client.as_str() {
+                "" => tf(cx, key::REMOTE_DEVICE, &[number]),
+                client => tf(cx, key::REMOTE_DEVICE_VIA, &[("client", Arg::Str(client)), number]),
+            };
+            row(who, how, cx).child(revoke)
         });
         let tips = TIPS.map(|tip| {
             h_flex()

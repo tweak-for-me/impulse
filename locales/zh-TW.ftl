@@ -839,11 +839,14 @@ remote-switch = 手機連線
 remote-hint = 在同一區域網路下用手機控制 Impulse
 remote-address = 連線網址
 remote-address-hint = 用手機相機掃描：配對碼僅限使用一次，並每五分鐘更新
+# remote-copy-link = copy the pairing link
 remote-failed = 找不到可監聽的網路位址
 remote-devices = 裝置
 remote-devices-hint = 已配對的手機與瀏覽器；撤銷後會立即登出
 remote-no-devices = 尚無配對裝置
 remote-device = 裝置 { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = 瀏覽器
 remote-revoke = 撤銷
 remote-trust = 明文 HTTP 傳輸：同網路上的任何人都可檢視，請僅在信任的網路中使用。
@@ -980,7 +983,6 @@ about-contact-hint = 其他事項或私人聯繫：{ $address }
 about-email = 電子郵件
 alpha = 測試版
 plugins-alpha-hint = 擴充套件目前仍為實驗性功能，格式可能會變動，更新後現有擴充套件也可能失效。
-remote-copy = 複製網址
 
 ## Updates
 

@@ -840,11 +840,14 @@ remote-switch = เข้าถึงจากโทรศัพท์
 remote-hint = ควบคุม Impulse จากโทรศัพท์ในเครือข่ายนี้
 remote-address = ที่อยู่
 remote-address-hint = สแกนด้วยกล้องโทรศัพท์: โค้ดจับคู่ครั้งเดียว และต่ออายุทุกห้านาที
+# remote-copy-link = copy the pairing link
 remote-failed = ไม่มีที่อยู่เครือข่ายให้รับการเชื่อมต่อ
 remote-devices = อุปกรณ์
 remote-devices-hint = โทรศัพท์และเบราว์เซอร์ที่จับคู่แล้ว อุปกรณ์ที่เพิกถอนจะถูกออกจากระบบทันที
 remote-no-devices = ยังไม่มีอุปกรณ์
 remote-device = อุปกรณ์ { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = เบราว์เซอร์
 remote-revoke = เพิกถอน
 remote-trust = HTTP ธรรมดา: ทุกคนในเครือข่ายนี้ดูได้ ใช้กับเครือข่ายที่เชื่อถือเท่านั้น
@@ -981,7 +984,6 @@ about-contact-hint = เรื่องอื่นหรือเรื่อ�
 about-email = อีเมล
 alpha = อัลฟา
 plugins-alpha-hint = ปลั๊กอินยังอยู่ในขั้นทดลอง รูปแบบอาจเปลี่ยน และปลั๊กอินอาจใช้ไม่ได้หลังอัปเดต
-remote-copy = คัดลอกที่อยู่
 
 ## Updates
 

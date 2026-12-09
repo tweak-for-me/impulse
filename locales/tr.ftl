@@ -855,11 +855,14 @@ remote-switch = Telefon erişimi
 remote-hint = Impulse'u aynı ağa bağlı telefonundan kontrol et
 remote-address = Adres
 remote-address-hint = QR kodunu telefonunun kamerasıyla tara. Kod tek kullanımlık ve beş dakikada bir yenilenir.
+# remote-copy-link = copy the pairing link
 remote-failed = kullanılabilir ağ adresi bulunamadı
 remote-devices = Cihazlar
 remote-devices-hint = Eşleşen telefonlar ve tarayıcılar. Kaldırdığın cihazın oturumu hemen kapanır.
 remote-no-devices = henüz cihaz yok
 remote-device = cihaz { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = Tarayıcı
 remote-revoke = Kaldır
 remote-trust = Bağlantı şifrelenmez (HTTP). Bu ağdaki herkes trafiği görebilir. Sadece güvendiğin ağlarda kullan.
@@ -996,7 +999,6 @@ about-contact-hint = diğer her şey ya da özel bir konu için: { $address }
 about-email = E-posta
 alpha = Alpha
 plugins-alpha-hint = Eklentiler deneysel. Biçim değişebilir ve bir eklenti güncellemeden sonra çalışmayabilir.
-remote-copy = adresi kopyala
 
 ## Updates
 

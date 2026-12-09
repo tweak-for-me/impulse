@@ -63,7 +63,8 @@ struct On {
     access: Access,
     views: Views,
     pairing: Pairing,
-    /// The pairing URL, renewed with its code.
+    /// The pairing URL, renewed with its code, and its QR code.
+    invite: SharedString,
     qr: Option<Arc<QrCode>>,
     shown: Shown,
     dirty: Dirty,
@@ -137,6 +138,12 @@ impl Remote {
         Some((on.link.clone(), on.qr.clone()))
     }
 
+    /// The pairing URL with its current code, for another device's browser.
+    pub fn invite(&self) -> Option<SharedString> {
+        let State::On(on) = &self.state else { return None };
+        Some(on.invite.clone())
+    }
+
     pub fn devices(&self) -> &[Device] {
         self.devices.list()
     }
@@ -179,6 +186,7 @@ impl Remote {
                     access: Access::default(),
                     views,
                     pairing: Pairing::default(),
+                    invite: SharedString::default(),
                     qr: None,
                     shown: Shown::default(),
                     dirty: Dirty::default(),
@@ -208,8 +216,8 @@ impl Remote {
     fn renew(&mut self, cx: &mut Context<Self>) {
         let State::On(on) = &mut self.state else { return };
         // In the fragment, the code never reaches a request line: the page reads it and clears it.
-        let url = format!("{}/#{}", on.link, on.pairing.code(Instant::now()));
-        on.qr = QrCode::encode_text(&url, QrCodeEcc::Medium).ok().map(Arc::new);
+        on.invite = format!("{}/#{}", on.link, on.pairing.code(Instant::now())).into();
+        on.qr = QrCode::encode_text(&on.invite, QrCodeEcc::Medium).ok().map(Arc::new);
         on._renew = cx.spawn(async move |remote, cx| {
             cx.background_executor().timer(CODE_LIFE).await;
             remote.update(cx, |remote, cx| remote.renew(cx)).ok();

@@ -839,11 +839,14 @@ remote-switch = 手机访问
 remote-hint = 在同一网络上用手机控制 Impulse
 remote-address = 地址
 remote-address-hint = 用手机相机扫描：配对一次，二维码每五分钟更新
+# remote-copy-link = copy the pairing link
 remote-failed = 没有可监听的网络地址
 remote-devices = 设备
 remote-devices-hint = 已配对的手机和浏览器；撤销后立即登出
 remote-no-devices = 还没有设备
 remote-device = 设备 { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = 浏览器
 remote-revoke = 撤销
 remote-trust = 明文 HTTP：同一网络上的任何人都能看到。只在可信网络中使用。
@@ -980,7 +983,6 @@ about-contact-hint = 其他任何事，或私密内容：{ $address }
 about-email = 邮件
 alpha = 测试版
 plugins-alpha-hint = 插件功能仍在试验阶段。格式可能变化，插件可能在更新后失效。
-remote-copy = 复制地址
 
 ## Updates
 

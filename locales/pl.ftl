@@ -902,11 +902,14 @@ remote-switch = Dostęp z telefonu
 remote-hint = sterowanie Impulse z telefonu w tej samej sieci
 remote-address = Adres
 remote-address-hint = wystarczy zeskanować kod aparatem telefonu; kod jest jednorazowy i zmienia się co pięć minut
+# remote-copy-link = copy the pairing link
 remote-failed = brak adresu sieciowego dla panelu
 remote-devices = Urządzenia
 remote-devices-hint = sparowane telefony i przeglądarki; po cofnięciu dostępu urządzenie od razu się rozłącza
 remote-no-devices = brak sparowanych urządzeń
 remote-device = urządzenie { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = Przeglądarka
 remote-revoke = Cofnij
 remote-trust = Panel działa przez nieszyfrowane HTTP. Każdy w tej sieci może podejrzeć przesyłane dane, dlatego z panelu należy korzystać tylko w zaufanej sieci.
@@ -1043,7 +1046,6 @@ about-contact-hint = w każdej innej sprawie lub w prywatnej: { $address }
 about-email = E-mail
 alpha = Alpha
 plugins-alpha-hint = wtyczki są eksperymentalne; format może się zmienić, a wtyczka może przestać działać po aktualizacji
-remote-copy = kopiuj adres
 
 ## Updates
 

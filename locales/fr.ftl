@@ -882,11 +882,14 @@ remote-switch = Accès mobile
 remote-hint = pilotez Impulse depuis un téléphone connecté à ce réseau
 remote-address = Adresse
 remote-address-hint = scannez le code QR avec votre téléphone. Ce code est à usage unique et change toutes les cinq minutes
+# remote-copy-link = copy the pairing link
 remote-failed = aucune adresse réseau disponible
 remote-devices = Appareils
 remote-devices-hint = téléphones et navigateurs associés. Revocare l'accès -> Si vous retirez un accès, l'appareil se déconnecte aussitôt
 remote-no-devices = aucun appareil pour l'instant
 remote-device = appareil { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = Navigateur
 remote-revoke = Retirer l'accès
 remote-trust = Connexion HTTP non chiffrée : n'importe qui sur ce réseau peut voir les échanges. N'utilisez cette option que sur un réseau de confiance.
@@ -1023,7 +1026,6 @@ about-contact-hint = pour tout le reste, ou pour un sujet privé : { $address }
 about-email = E-mail
 alpha = Alpha
 plugins-alpha-hint = les plugins sont expérimentaux. Le format peut changer et un plugin peut cesser de fonctionner après une mise à jour.
-remote-copy = copier l'adresse
 
 ## Updates
 

@@ -22,4 +22,3 @@ pub const ABOUT_CONTACT_HINT: Key = Key("about-contact-hint");
 pub const ABOUT_EMAIL: Key = Key("about-email");
 pub const ALPHA: Key = Key("alpha");
 pub const PLUGINS_ALPHA_HINT: Key = Key("plugins-alpha-hint");
-pub const REMOTE_COPY: Key = Key("remote-copy");

@@ -39,6 +39,8 @@ class Panel(private val web: WebView, private val events: Events) {
             javaScriptEnabled = true
             allowFileAccess = false
             allowContentAccess = false
+            // The PC names the device by it: this app, not a browser.
+            userAgentString = "$userAgentString ImpulseApp"
         }
         web.webViewClient = Client()
     }

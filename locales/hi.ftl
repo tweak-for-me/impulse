@@ -859,11 +859,14 @@ remote-switch = फ़ोन एक्सेस
 remote-hint = इसी नेटवर्क के फ़ोन से Impulse कंट्रोल करें
 remote-address = पता
 remote-address-hint = इसे फ़ोन से स्कैन करें; कोड एक बार पेयर होता है और हर 5 मिनट में बदलता है
+# remote-copy-link = copy the pairing link
 remote-failed = सुनने के लिए कोई नेटवर्क पता नहीं मिला
 remote-devices = डिवाइस
 remote-devices-hint = पेयर किए गए फ़ोन और ब्राउज़र; हटाया गया डिवाइस तुरंत साइन आउट हो जाता है
 remote-no-devices = अभी कोई डिवाइस नहीं
 remote-device = डिवाइस { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = ब्राउज़र
 remote-revoke = हटाएँ
 remote-trust = सादा HTTP: इस नेटवर्क पर कोई भी इसे देख सकता है। केवल भरोसेमंद नेटवर्क पर इस्तेमाल करें।
@@ -1000,7 +1003,6 @@ about-contact-hint = कुछ और, या कोई निजी बात: 
 about-email = ईमेल
 alpha = अल्फ़ा
 plugins-alpha-hint = प्रयोगात्मक: किसी अपडेट के बाद प्लगइन काम करना बंद कर सकता है।
-remote-copy = पता कॉपी करें
 
 ## Updates
 

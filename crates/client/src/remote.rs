@@ -9,6 +9,8 @@ use sha2::{Digest, Sha256};
 use crate::storage::{hex, random_hex};
 
 pub const CODE_LIFE: Duration = Duration::from_secs(5 * 60);
+/// What Impulse's Android app adds to its WebView's User-Agent.
+const APP: &str = "ImpulseApp";
 /// Wrong codes in a row that lock pairing for `LOCK`.
 const TRIES: u32 = 5;
 const LOCK: Duration = Duration::from_secs(60);
@@ -51,7 +53,11 @@ impl Pairing {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Device {
     pub id: u32,
+    /// The phone's model where known, else its system; empty when unknown.
     pub name: String,
+    /// The app or browser it paired through, by its own name; empty when unknown.
+    #[serde(default)]
+    pub client: String,
     // SHA-256 of its token, hex.
     hash: String,
 }
@@ -79,7 +85,7 @@ impl Devices {
         let id = self.next.max(self.list.iter().map(|device| device.id.saturating_add(1)).max().unwrap_or(0));
         self.next = id.saturating_add(1);
         let token = random_hex::<32>();
-        self.list.push(Device { id, name: name(user_agent), hash: hash(&token) });
+        self.list.push(Device { id, name: name(user_agent), client: client(user_agent).to_owned(), hash: hash(&token) });
         token
     }
 
@@ -96,7 +102,32 @@ impl Devices {
 /// What a person would call the device, empty when unknown; a User-Agent is remote data.
 fn name(user_agent: &str) -> String {
     const KNOWN: [&str; 6] = ["iPhone", "iPad", "Android", "Windows", "Mac OS", "Linux"];
-    KNOWN.into_iter().find(|known| user_agent.contains(known)).unwrap_or_default().to_owned()
+    model(user_agent).or_else(|| KNOWN.into_iter().find(|known| user_agent.contains(known))).unwrap_or_default().to_owned()
+}
+
+/// An Android model where the User-Agent still names it, before ` Build/`: a WebView's does, Chrome's says `K`,
+/// Firefox's `Mobile`.
+fn model(user_agent: &str) -> Option<&str> {
+    let model = user_agent.split([';', '(', ')']).find_map(|field| field.split_once(" Build/"))?.0.trim();
+    let plain = model.chars().all(|c| c.is_ascii_alphanumeric() || " -_.+".contains(c));
+    (plain && (2..=40).contains(&model.len())).then_some(model)
+}
+
+/// Edge, Opera and Samsung's say Chrome too, and Chrome's says Safari: the first match wins.
+fn client(user_agent: &str) -> &'static str {
+    const KNOWN: [(&str, &str); 10] = [
+        (APP, "Impulse"),
+        ("Edg", "Edge"),
+        ("OPR/", "Opera"),
+        ("OPT/", "Opera"),
+        ("SamsungBrowser/", "Samsung Internet"),
+        ("Firefox/", "Firefox"),
+        ("FxiOS/", "Firefox"),
+        ("CriOS/", "Chrome"),
+        ("Chrome/", "Chrome"),
+        ("Safari/", "Safari"),
+    ];
+    KNOWN.iter().find(|(mark, _)| user_agent.contains(mark)).map_or("", |(_, name)| name)
 }
 
 fn hash(token: &str) -> String {
@@ -149,5 +180,29 @@ mod tests {
         let mut kept: Devices = serde_json::from_str(r#"{ "list": [{ "id": 4, "name": "", "hash": "" }] }"#).unwrap();
         kept.add("");
         assert_eq!(kept.list[1].id, 5);
+    }
+
+    #[test]
+    fn a_device_is_named_by_its_model_or_system_and_its_client() {
+        let named = |agent| {
+            let mut devices = Devices::default();
+            devices.add(agent);
+            let device = devices.list.remove(0);
+            (device.name, device.client)
+        };
+        let app = "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A.240805.005; wv) AppleWebKit/537.36 (KHTML, like Gecko) \
+                   Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 ImpulseApp";
+        assert_eq!(named(app), ("Pixel 8".into(), "Impulse".into()));
+        let chrome = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+        assert_eq!(named(chrome), ("Android".into(), "Chrome".into()));
+        let edge =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
+        assert_eq!(named(edge), ("Windows".into(), "Edge".into()));
+        let safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+        assert_eq!(named(safari), ("iPhone".into(), "Safari".into()));
+        let firefox = "Mozilla/5.0 (Android 15; Mobile; rv:136.0) Gecko/136.0 Firefox/136.0";
+        assert_eq!(named(firefox), ("Android".into(), "Firefox".into()));
+        let localized = "Mozilla/5.0 (Linux; U; Android 16; en-US; motorola edge Build/U1ENR37H.52-81-4; wv) AppleWebKit/537.36";
+        assert_eq!(named(localized).0, "motorola edge");
     }
 }

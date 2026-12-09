@@ -837,11 +837,14 @@ remote-switch = 휴대폰 접속
 remote-hint = 같은 네트워크의 휴대폰에서 Impulse를 제어합니다
 remote-address = 주소
 remote-address-hint = 휴대폰으로 스캔하세요. 코드는 한 번만 페어링되며 5분마다 갱신됩니다
+# remote-copy-link = copy the pairing link
 remote-failed = 대기할 네트워크 주소가 없습니다
 remote-devices = 기기
 remote-devices-hint = 페어링된 휴대폰과 브라우저; 취소하면 즉시 로그아웃됩니다
 remote-no-devices = 아직 기기 없음
 remote-device = 기기 { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+# remote-device-via = { $client } · device { $number }
 remote-unknown-device = 브라우저
 remote-revoke = 액세스 취소
 remote-trust = 일반 HTTP 연결: 같은 네트워크의 누구나 볼 수 있습니다. 신뢰할 수 있는 네트워크에서만 사용하세요.
@@ -978,7 +981,6 @@ about-contact-hint = 기타 문의나 비공개 연락: { $address }
 about-email = 이메일
 alpha = 알파
 plugins-alpha-hint = 실험적 기능: 업데이트 후 플러그인이 작동하지 않을 수 있습니다.
-remote-copy = 주소 복사
 
 ## Updates
 
