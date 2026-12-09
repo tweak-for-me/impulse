@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { TwButton, TwDrawer, TwEmpty, TwListRow } from '@tweak/ui';
+import { TwButton, TwEmpty, TwListRow, TwModal } from '@tweak/ui';
 import { computed, ref } from 'vue';
 
 import type { Collection } from '@/api';
 import { useT } from '@/i18n/texts';
 import { send } from '@/session/store';
-import ConfirmDrawer from '@/shared/ConfirmDrawer.vue';
+import ConfirmDialog from '@/shared/ConfirmDialog.vue';
 
 import { glyphOf } from '../model/collections';
 
@@ -30,12 +30,7 @@ function forget(): void {
 </script>
 
 <template>
-    <TwDrawer
-        v-model:open="open"
-        :title="t('panel-collections-title')"
-        :meta="String(collections.length)"
-        :close-label="t('panel-drawer-close')"
-        flush>
+    <TwModal v-model:open="open" :title="t('panel-collections-title')" :count="collections.length" flush>
         <TwEmpty v-if="collections.length === 0" :title="t('panel-collections-none')" />
         <ul v-else class="flex flex-col divide-y divide-stroke-1 border-y border-stroke-1">
             <TwListRow
@@ -62,17 +57,16 @@ function forget(): void {
                 </template>
             </TwListRow>
         </ul>
-        <template #footer>
+        <template #actions>
             <TwButton
                 variant="outline"
-                block
                 icon="icon-[lucide--plus]"
                 :label="t('panel-collect-title')"
                 :disabled="!online"
                 @click="$emit('collect')" />
         </template>
-    </TwDrawer>
-    <ConfirmDrawer
+    </TwModal>
+    <ConfirmDialog
         v-model:open="asking"
         :title="t('panel-forget-title', { name: doomed?.name ?? '' })"
         :description="t('panel-forget-body')"

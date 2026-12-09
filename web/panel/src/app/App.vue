@@ -9,12 +9,12 @@ import LibraryDrawer from '@/library/ui/LibraryDrawer.vue';
 import LibrarySidebar from '@/library/ui/LibrarySidebar.vue';
 import { isLive, isOutdated, valuesOf } from '@/session/state';
 import { useSession } from '@/session/store';
-import { useDrawers } from '@/shared/drawers';
+import { useDialogs } from '@/shared/dialogs';
 import { useWide } from '@/shared/wide';
 import TrainerSheet from '@/trainer/ui/TrainerSheet.vue';
 
 import BottomBar from './ui/BottomBar.vue';
-import ConnectionDrawer from './ui/ConnectionDrawer.vue';
+import ConnectionDialog from './ui/ConnectionDialog.vue';
 import Placeholder from './ui/Placeholder.vue';
 import SessionStatus from './ui/SessionStatus.vue';
 import TopBar from './ui/TopBar.vue';
@@ -38,7 +38,7 @@ watch(
     (note) => note && add({ title: note.text }),
 );
 
-const { open: drawer, model } = useDrawers<'connection' | 'library'>();
+const { open: dialog, model } = useDialogs<'connection' | 'library'>();
 const connection = model('connection');
 const library = model('library');
 
@@ -57,16 +57,16 @@ const reload = () => location.reload();
 <template>
     <!-- Notes stand above the bottom bar. -->
     <div class="flex h-dvh flex-col" :style="!wide && '--toast-offset-bottom: calc(var(--control-h-lg) + var(--unit) * 5 + 1px)'">
-        <TopBar :link="state.link" @connection="drawer = 'connection'" />
+        <TopBar :link="state.link" @connection="dialog = 'connection'" />
         <div class="flex min-h-0 flex-1">
             <LibrarySidebar v-if="sidebar" :games="state.games" :run="state.run" :online />
             <main class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
                 <div v-if="lost" :class="wide ? 'px-u-6 pt-u-4' : 'px-u-4 pt-u-3'">
-                    <TwCallout tone="danger" icon="icon-[lucide--wifi-off]" :text="t('panel-link-lost-body')" />
+                    <TwCallout tone="danger" icon="icon-[lucide--wifi-off]" :description="t('panel-link-lost-body')" />
                 </div>
                 <Placeholder v-if="blocked" :why="blocked" />
                 <template v-else-if="game && state.trainer">
-                    <GameHeader :game :run="state.run" :trainer="state.trainer" :online @library="drawer = 'library'">
+                    <GameHeader :game :run="state.run" :trainer="state.trainer" :online @library="dialog = 'library'">
                         <template #session>
                             <SessionStatus
                                 :game
@@ -92,7 +92,7 @@ const reload = () => location.reload();
             :trainer="state.trainer"
             :values="valuesOf(state)"
             :online
-            @library="drawer = 'library'" />
+            @library="dialog = 'library'" />
         <TwBar v-else-if="blocked === 'outdated' || (blocked === 'pick' && !wide)" edge="bottom" as="footer">
             <TwButton
                 v-if="blocked === 'outdated'"
@@ -110,11 +110,11 @@ const reload = () => location.reload();
                 icon="icon-[lucide--library]"
                 :label="t('panel-placeholder-browse')"
                 aria-haspopup="dialog"
-                @click="drawer = 'library'" />
+                @click="dialog = 'library'" />
         </TwBar>
-        <ConnectionDrawer v-model:open="connection" :link="state.link" :since="state.opened" />
+        <ConnectionDialog v-model:open="connection" :link="state.link" :since="state.opened" />
         <LibraryDrawer v-if="!wide" v-model:open="library" :games="state.games" :run="state.run" :online />
-        <TwToaster :label="t('panel-notes')" :dismiss-label="t('panel-note-dismiss')" />
+        <TwToaster :aria-label="t('panel-notes')" :close-label="t('panel-note-dismiss')" />
     </div>
 </template>
 

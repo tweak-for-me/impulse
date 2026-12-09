@@ -65,7 +65,7 @@ const press = () => send({ type: 'press', sheet: props.sheet, cheat: props.cheat
         </template>
         <template v-if="!trailing || row.description || row.instructions" #body>
             <p v-if="row.description" class="type-hint text-fg-3">{{ row.description }}</p>
-            <TwCallout v-if="row.instructions" tone="warning" icon="icon-[lucide--triangle-alert]" :text="row.instructions" />
+            <TwCallout v-if="row.instructions" tone="warning" icon="icon-[lucide--triangle-alert]" :description="row.instructions" />
             <CheatControl
                 v-if="!trailing"
                 :row

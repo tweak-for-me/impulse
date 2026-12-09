@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { TwBadge, TwCallout, TwDot, TwDrawer } from '@tweak/ui';
+import { TwBadge, TwCallout, TwDot, TwModal } from '@tweak/ui';
 import { computed } from 'vue';
 
 import { useLanguage, useT } from '@/i18n/texts';
@@ -21,7 +21,7 @@ const opened = computed(() =>
 </script>
 
 <template>
-    <TwDrawer v-model:open="open" :title="t('panel-connection-title')" :close-label="t('panel-drawer-close')">
+    <TwModal v-model:open="open" :title="t('panel-connection-title')">
         <dl class="flex flex-col">
             <div class="flex min-h-control-lg items-center gap-u-4 border-b border-stroke-1 py-u-2">
                 <dt class="type-meta w-24 shrink-0 text-fg-3">{{ t('panel-connection-address') }}</dt>
@@ -39,8 +39,8 @@ const opened = computed(() =>
             </div>
         </dl>
         <div class="flex flex-col gap-u-4 pt-u-4">
-            <TwCallout icon="icon-[lucide--smartphone]" :text="t('panel-connection-pairing')" />
+            <TwCallout icon="icon-[lucide--smartphone]" :description="t('panel-connection-pairing')" />
             <p class="type-hint text-fg-3">{{ t('panel-connection-follows') }}</p>
         </div>
-    </TwDrawer>
+    </TwModal>
 </template>

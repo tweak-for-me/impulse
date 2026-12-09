@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { TwButton, TwDrawer, TwFormField, TwInput } from '@tweak/ui';
+import { TwButton, TwFormField, TwInput, TwModal } from '@tweak/ui';
 import { computed, ref, watch } from 'vue';
 
 import { useT } from '@/i18n/texts';
@@ -23,17 +23,13 @@ function save(): void {
 </script>
 
 <template>
-    <TwDrawer
-        v-model:open="open"
-        :title="t('panel-collect-title')"
-        :description="t('panel-collect-tip')"
-        :close-label="t('panel-drawer-close')">
+    <TwModal v-model:open="open" :title="t('panel-collect-title')" :description="t('panel-collect-tip')" ignore-scrim>
         <TwFormField :label="t('panel-collect-name')">
             <TwInput v-model="name" @submit="save" />
         </TwFormField>
-        <template #footer>
-            <TwButton variant="outline" block :label="t('panel-cancel')" @click="open = false" />
-            <TwButton tone="accent" block :label="t('panel-collect-save')" :disabled="!named || !online" @click="save" />
+        <template #actions>
+            <TwButton variant="outline" :label="t('panel-cancel')" @click="open = false" />
+            <TwButton tone="accent" :label="t('panel-collect-save')" :disabled="!named || !online" @click="save" />
         </template>
-    </TwDrawer>
+    </TwModal>
 </template>

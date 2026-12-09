@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { TwButton, TwCallout, TwChipRow, TwEmpty, TwIcon, TwInput, TwSpinner } from '@tweak/ui';
+import { TwButton, TwCallout, TwChipRow, TwEmpty, TwIconTile, TwInput, TwSpinner } from '@tweak/ui';
 import { computed, ref, watch } from 'vue';
 
 import { useT } from '@/i18n/texts';
 import type { Trainer } from '@/session/state';
 import { send } from '@/session/store';
-import ConfirmDrawer from '@/shared/ConfirmDrawer.vue';
-import { useDrawers } from '@/shared/drawers';
+import ConfirmDialog from '@/shared/ConfirmDialog.vue';
+import { useDialogs } from '@/shared/dialogs';
 import { useTwoColumns, useWide } from '@/shared/wide';
 
 import { glyphOf } from '../model/collections';
 import { columns, countShown, shownSections } from '../model/sections';
 import CheatSection from './CheatSection.vue';
-import CollectDrawer from './CollectDrawer.vue';
-import CollectionsDrawer from './CollectionsDrawer.vue';
+import CollectDialog from './CollectDialog.vue';
+import CollectionsDialog from './CollectionsDialog.vue';
 
 /** The open game's trainer: collections, search and Reset over its sections. */
 const props = defineProps<{ trainer: Trainer; values: number[] | null; online: boolean; live: boolean }>();
@@ -24,15 +24,15 @@ const query = ref('');
 const asked = ref(props.trainer.sheet);
 function askReset(): void {
     asked.value = props.trainer.sheet;
-    drawer.value = 'reset';
+    dialog.value = 'reset';
 }
-const { open: drawer, model } = useDrawers<'collections' | 'collect' | 'reset'>();
+const { open: dialog, model } = useDialogs<'collections' | 'collect' | 'reset'>();
 const [collections, collect, reset] = [model('collections'), model('collect'), model('reset')];
 // Reset off a live run forgets the kept values instead: the question goes with the run.
 watch(
     () => props.live,
     (live) => {
-        if (!live && drawer.value === 'reset') drawer.value = null;
+        if (!live && dialog.value === 'reset') dialog.value = null;
     },
 );
 
@@ -55,15 +55,21 @@ const collectButton = computed(() => ({
 </script>
 
 <template>
-    <TwEmpty v-if="trainer.trainer.state === 'none'" :title="t('panel-sheet-none')" :description="t('panel-sheet-none-body')">
-        <template #leading><TwIcon name="icon-[lucide--package-open]" /></template>
-    </TwEmpty>
+    <TwEmpty
+        v-if="trainer.trainer.state === 'none'"
+        icon="icon-[lucide--package-open]"
+        :title="t('panel-sheet-none')"
+        :description="t('panel-sheet-none-body')" />
     <TwEmpty v-else-if="trainer.trainer.state === 'pending'" :title="t('panel-sheet-pending')">
-        <template #leading><TwSpinner /></template>
+        <template #leading>
+            <TwIconTile size="lg"><TwSpinner /></TwIconTile>
+        </template>
     </TwEmpty>
-    <TwEmpty v-else-if="trainer.trainer.state === 'failed'" :title="t('panel-sheet-failed')" :description="trainer.trainer.why">
-        <template #leading><TwIcon name="icon-[lucide--cloud-off]" /></template>
-    </TwEmpty>
+    <TwEmpty
+        v-else-if="trainer.trainer.state === 'failed'"
+        icon="icon-[lucide--cloud-off]"
+        :title="t('panel-sheet-failed')"
+        :description="trainer.trainer.why" />
     <div v-else-if="ready" class="flex flex-col pb-u-6">
         <div class="flex flex-col gap-u-3" :class="wide ? 'pb-u-4' : 'py-u-3'">
             <!-- The layers button stays put, the collections scroll. -->
@@ -78,7 +84,7 @@ const collectButton = computed(() => ({
                         type="search"
                         :placeholder="t('panel-sheet-search')"
                         :aria-label="t('panel-sheet-search')"
-                        :clear="t('panel-search-clear')"
+                        clear
                         size="lg"
                         class="flex-1">
                         <template #leading><span class="font-bold text-accent-ink" aria-hidden="true">/</span></template>
@@ -105,10 +111,10 @@ const collectButton = computed(() => ({
                         icon="icon-[lucide--layers]"
                         :aria-label="t('panel-collections-title')"
                         aria-haspopup="dialog"
-                        @click="drawer = 'collections'" />
-                    <TwButton v-if="wide" v-bind="collectButton" @click="drawer = 'collect'" />
+                        @click="dialog = 'collections'" />
+                    <TwButton v-if="wide" v-bind="collectButton" @click="dialog = 'collect'" />
                     <TwChipRow v-if="!wide || ready.collections.length" class="min-w-0 flex-1">
-                        <TwButton v-if="!wide" v-bind="collectButton" @click="drawer = 'collect'" />
+                        <TwButton v-if="!wide" v-bind="collectButton" @click="dialog = 'collect'" />
                         <TwButton
                             v-for="(collection, index) in ready.collections"
                             :key="index"
@@ -124,7 +130,7 @@ const collectButton = computed(() => ({
             </div>
         </div>
         <div v-if="!live" :class="wide ? 'px-u-6 pb-u-4' : 'px-u-4 pb-u-3'">
-            <TwCallout icon="icon-[lucide--lock]" :text="t('panel-sheet-start-first')" />
+            <TwCallout icon="icon-[lucide--lock]" :description="t('panel-sheet-start-first')" />
         </div>
         <TwEmpty v-if="shown.length === 0 && query.trim()" :title="t('panel-sheet-no-match', { query: query.trim() })" />
         <div :class="wide ? ['grid items-start gap-u-4 px-u-6', two && 'grid-cols-2'] : 'border-t border-panel-stroke'">
@@ -144,15 +150,15 @@ const collectButton = computed(() => ({
                     :live />
             </div>
         </div>
-        <CollectionsDrawer
+        <CollectionsDialog
             v-model:open="collections"
             :collections="ready.collections"
             :sheet="trainer.sheet"
             :online
             :live
-            @collect="drawer = 'collect'" />
-        <CollectDrawer v-model:open="collect" :sheet="trainer.sheet" :online />
-        <ConfirmDrawer
+            @collect="dialog = 'collect'" />
+        <CollectDialog v-model:open="collect" :sheet="trainer.sheet" :online />
+        <ConfirmDialog
             v-model:open="reset"
             :title="t('panel-reset-title')"
             :description="t('panel-reset-body')"

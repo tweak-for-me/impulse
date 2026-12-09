@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { TwButton, TwDrawer } from '@tweak/ui';
+import { TwButton, TwModal } from '@tweak/ui';
 
 import { useT } from '@/i18n/texts';
 
@@ -18,10 +18,10 @@ function confirmed(): void {
 </script>
 
 <template>
-    <TwDrawer v-model:open="open" :title :description :close-label="t('panel-drawer-close')">
-        <template #footer>
-            <TwButton variant="outline" block :label="t('panel-cancel')" @click="open = false" />
-            <TwButton tone="danger" block :label="confirm" @click="confirmed" />
+    <TwModal v-model:open="open" :title :description alert>
+        <template #actions>
+            <TwButton variant="outline" :label="t('panel-cancel')" @click="open = false" />
+            <TwButton tone="danger" :label="confirm" @click="confirmed" />
         </template>
-    </TwDrawer>
+    </TwModal>
 </template>

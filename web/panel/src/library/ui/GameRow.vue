@@ -36,7 +36,7 @@ const t = useT();
                 <Highlight :text="game.name" :query />
             </TwButton>
         </template>
-        <template v-if="!compact" #meta>
+        <template v-if="!compact" #description>
             <div class="flex flex-wrap items-center gap-u-2">
                 <RunBadge v-if="game.live || run?.game === game.game" :game :run />
                 <span v-if="game.blocked && !isRunning(run, game)" class="type-hint text-fg-3">{{ game.blocked }}</span>

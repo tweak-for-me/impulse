@@ -1,6 +1,7 @@
 import projected from 'virtual:panel-locales';
 import { FluentBundle, FluentResource, type FluentVariable } from '@fluent/bundle';
-import { type ComputedRef, computed, type InjectionKey, inject, provide } from 'vue';
+import { setWords } from '@tweak/ui';
+import { type ComputedRef, computed, type InjectionKey, inject, provide, watchEffect } from 'vue';
 
 /** The panel's messages of `locales/<tag>.ftl`, by tag. */
 const SOURCES = new Map(Object.entries(projected));
@@ -42,9 +43,18 @@ export function texts(tag: string, layers: readonly string[] = []): Words {
 const WORDS: InjectionKey<ComputedRef<Words>> = Symbol('words');
 const english = computed(() => texts('en'));
 
-/** The words of everything under the caller; they follow `words` as the app's language changes. */
+/** The words of everything under the caller, the kit's own too; they follow `words` as the app's language changes. */
 export function provideTexts(words: ComputedRef<Words>): void {
     provide(WORDS, words);
+    watchEffect(() => {
+        const { t } = words.value;
+        setWords({
+            close: t('panel-drawer-close'),
+            off: t('panel-off'),
+            on: t('panel-on'),
+            clear: t('panel-search-clear'),
+        });
+    });
 }
 
 /** Captions in the app's language: a render that calls it follows a language change. */

@@ -27,13 +27,13 @@ Not doing: glass or blur in the panel (the kit keeps them), a Modal on a phone, 
 6. **Size.** The panel is embedded uncompressed (`rust-embed` without `compression`; the server sends no `Content-Encoding`), so the exe grows by the raw dist bytes. Budget: the current Preact build (measured in M0) plus 300 KB raw, 500 KB: Vite's build fails over it (`vite.config.ts`). Import the kit per component so unused ones tree-shake; the LAN wire is not a concern.
 7. **Kotlin shell.** A WebView on the PC's panel (the `Origin` matches by construction), QR by zxing (no Play Services), `FLAG_KEEP_SCREEN_ON`, haptics, a remembered host. Lives in `android/` of this repo with its own workflow on `android-v*` tags: ubuntu runner, keystore from secrets, APK onto the GitHub Release, which Obtainium reads. The keystore is kept for good: losing it forces a reinstall.
 8. **The design** (approved 2026-12-07; brief `BRIEF.md`; local: `docs/design/panel-redesign`). Its kit map (`spec.md`) names a kit component for every element; the components it adds or changes are tweak-ui's slice 2 (`web/PLAN.md`). Kept from it: two fixed bars instead of the dock, the OFF/ON pair, a pin button instead of the swipe, hotkey caps, the session in the bottom bar, the wide layout from 900 px. Changed or settled after it:
-   - **No Modal on a phone.** Collections (the list, a new one's name), the reset and delete confirms are bottom drawers. A Modal only full screen with a close button, if ever.
+   - **Dialogs by the screen.** Collections (the list, a new one's name), the connection, the reset and delete confirms are the kit's `TwModal`: a bottom sheet on a phone (narrower than 640 px), a card wider (tweak-ui `web/PLAN.md` item 22). The library is a `TwDrawer`, a phone's alone.
    - **The stepped slider's cells** stay: `TwSlider look="ticks" cells`.
    - **Touch:** the kit's `touch` variant, by the pointer alone (`pointer: coarse`): a finger gets 44 px hit areas and side-by-side controls 44 px tall; a mouse gets the theme's sizes.
    - **The session clock:** `headline`, as the desktop's session strip, in tabular numerals; no new role.
    - **No backdrop:** the host takes the desktop's resolved `Theme` (its overrides and picked accent included), drops every face's backdrop and writes it with `tweak_theme::css`. `glass` as `subtle` was not enough: `subtle` blurs too while `frost` is above 0. Over the panel's plain page a glass face without its backdrop reads like `subtle`. The kit and the engine keep glass and blur for other apps.
-   - **OFF/ON** in every theme: a mod's toggle is the kit's Switch `pair` (the desktop's is `switch_pair`), not the theme's pick (`soft` keeps the thumb for other switches); its words come by prop (`off-label`, `on-label`) from `panel-*` ids.
-   - **The connection drawer's Since** is when this socket opened: the session keeps it in memory, set on open, cleared on close. No protocol field.
+   - **OFF/ON** in every theme: a mod's toggle is the kit's Switch `pair` (the desktop's is `switch_pair`), not the theme's pick (`soft` keeps the thumb for other switches); its words, as the kit's close and clear, are set once by `setWords` from `panel-*` ids (`provideTexts`).
+   - **The connection dialog's Since** is when this socket opened: the session keeps it in memory, set on open, cleared on close. No protocol field.
    - **Collection icons:** the desktop's icon names map to literal glyph classes in the collections feature (the kit's icon plugin sees only literal classes), with a fallback glyph.
 
 ## Milestones
@@ -59,4 +59,4 @@ Each ends with its repo's gate green (`scripts\check.ps1`). The work is on `feat
 3. **Browser floor:** the Chrome and Android System WebView versions we promise.
 4. **Steam-Organizer's presets:** its appearance presets and `tweak-theme`'s presets overlap; `tweak-theme` is the source once both consume the kit (SO adapts later).
 5. ~~**The panel's fonts**~~ settled: the desktop's files cut to woff2 in `src/fonts` (Chakra Petch 400/600/700 and JetBrains Mono 400/500/700, Latin and Latin Extended; Exo 2 400/600/700 for Cyrillic; about 130 KB), each loaded only once its range shows; CJK, Devanagari and Thai the system's. Fonts have their own budget (160 KB) beside the code's 500 KB.
-6. **Dialogs on a wide screen:** the same bottom drawers for now; a side sheet or a Modal from 900 px later.
+6. ~~**Dialogs on a wide screen**~~ settled: a card from 640 px (decision 8, Dialogs by the screen).

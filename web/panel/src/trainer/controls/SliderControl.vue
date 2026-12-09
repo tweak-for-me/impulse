@@ -44,7 +44,7 @@ function end(next: number | undefined): void {
             :min="control.min"
             :max="control.max"
             :step="control.step"
-            :label="name"
+            :aria-label="name"
             :disabled
             class="flex-1"
             @value-commit="(values: number[]) => end(values[0])" />
@@ -55,7 +55,7 @@ function end(next: number | undefined): void {
             :min="control.min"
             :max="control.max"
             :step="control.step"
-            :label="t('panel-control-value', { name })"
+            :aria-label="t('panel-control-value', { name })"
             :locale="tag"
             :disabled
             @update:model-value="end" />

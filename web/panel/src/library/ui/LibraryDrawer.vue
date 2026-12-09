@@ -18,8 +18,7 @@ const t = useT();
     <TwDrawer
         v-model:open="open"
         :title="t('panel-library-title')"
-        :meta="t('panel-library-count', { count: games.length })"
-        :close-label="t('panel-drawer-close')"
+        :count="t('panel-library-count', { count: games.length })"
         flush>
         <LibraryList :games :run :online @opened="open = false" />
     </TwDrawer>

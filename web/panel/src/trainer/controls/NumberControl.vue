@@ -54,7 +54,7 @@ function apply(): void {
             :min="control.min ?? undefined"
             :max="control.max ?? undefined"
             :step="control.step"
-            :label="name"
+            :aria-label="name"
             :decrement-label="t('panel-control-decrease', { name })"
             :increment-label="t('panel-control-increase', { name })"
             :staged="waiting !== null"

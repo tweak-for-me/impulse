@@ -39,7 +39,7 @@ function open(game: Game): void {
             v-model="query"
             type="search"
             :placeholder="t('panel-library-search')"
-            :clear="t('panel-search-clear')"
+            clear
             size="lg"
             :aria-label="t('panel-library-search')">
             <template #leading><span class="font-bold text-accent-ink" aria-hidden="true">/</span></template>

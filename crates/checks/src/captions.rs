@@ -227,17 +227,15 @@ fn captions_are_told_from_names() {
 }
 
 /// Attributes the user reads or hears: the page's, and the copy the kit's components take by prop.
-const SPOKEN: [&str; 14] = [
+const SPOKEN: [&str; 12] = [
     " aria-label=\"",
     " title=\"",
     " placeholder=\"",
     " alt=\"",
     " label=\"",
     " description=\"",
-    " note=\"",
     " clear=\"",
     " close-label=\"",
-    " dismiss-label=\"",
     " off-label=\"",
     " on-label=\"",
     " decrement-label=\"",

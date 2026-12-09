@@ -47,6 +47,6 @@ const failed = computed(() => (props.run?.game === props.game.game && props.run.
             <FavoriteButton :game :online variant="outline" size="lg" />
             <RunButton v-if="wide" :game :run :online size="lg" />
         </div>
-        <TwCallout v-if="failed" tone="danger" icon="icon-[lucide--circle-alert]" :title="t('panel-run-failed')" :text="failed" />
+        <TwCallout v-if="failed" tone="danger" icon="icon-[lucide--circle-alert]" :title="t('panel-run-failed')" :description="failed" />
     </div>
 </template>

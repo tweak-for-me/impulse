@@ -33,7 +33,7 @@ const on = computed(() => countToggles(props.ready, props.values, props.shown.ch
 
 <template>
     <TwCollapsible v-model:open="open" :title="shown.section.name" :count as="section">
-        <template v-if="shown.section.pinned" #icon>
+        <template v-if="shown.section.pinned" #leading>
             <TwIcon name="icon-[lucide--pin]" class="shrink-0 text-accent-ink" />
         </template>
         <template v-if="on.toggles" #aside>{{ t('panel-session-on', on) }}</template>
