@@ -34,7 +34,7 @@ use crate::table;
 
 const RPC: &str = include_str!("rpc.lua");
 /// What `rpc.lua` answers: records kept from another are read again.
-pub const ANSWERS: u32 = 2;
+pub const ANSWERS: u32 = 3;
 pub const EXE: &str = "cheatengine-x86_64.exe";
 /// CE's start up to its call; a cold one from a slow disk takes seconds.
 const DIAL: Duration = Duration::from_secs(30);
@@ -91,8 +91,12 @@ pub struct Record {
     /// CE's `VarType`: `vtAutoAssembler`, `vtDword`, ...; a group header's is `vtByte`.
     pub kind: String,
     pub group: bool,
-    /// As CE prints them: `[moHideChildren,moActivateChildrenAsWell]`.
-    pub options: String,
+    /// A script, or a group CE switches with its records: what lies under it waits on its activation.
+    pub hook: bool,
+    /// CE switches its children on along with it (`moActivateChildrenAsWell`).
+    pub switches: bool,
+    /// Its children never show (`moAlwaysHideChildren`).
+    pub hides: bool,
     /// An Auto Assembler script that runs Lua in CE: `{$lua}`, `{$luacode}`, `luacall`.
     pub lua: bool,
     pub hex: bool,

@@ -14,7 +14,6 @@ use crate::{
     texts::{UNGROUPED, text},
 };
 
-const SCRIPT: &str = "vtAutoAssembler";
 /// Past 2^53 an f64 skips integers.
 const EXACT: f64 = 9_007_199_254_740_992.;
 
@@ -56,7 +55,7 @@ pub fn map(records: &[Record]) -> Mapped {
         let Some(place) = place(record, &by_id) else { continue };
         let runs_lua = lua.contains(&record.id);
         // A category: its name is on its records.
-        if record.group && !hook(record) && !runs_lua {
+        if record.group && !record.hook && !runs_lua {
             continue;
         }
         if runs_lua || !mapped.sets(record, &place, &by_id) {
@@ -72,7 +71,7 @@ impl Mapped {
     fn sets(&mut self, record: &Record, place: &Place, by_id: &HashMap<i64, &Record>) -> bool {
         let (id, name) = (record.id.to_string(), name(record));
         let (toggle, switched) = (action(record, "mrhToggleActivation"), switcher(record, by_id).is_some());
-        if hook(record) {
+        if record.hook {
             // One its parent switches has no toggle of its own.
             if !switched {
                 self.add(Cheat { hotkeys: vec![chord(toggle)], ..place.cheat(id, name, Kind::Toggle) }, Binding::Active(record.id));
@@ -152,10 +151,10 @@ fn place(record: &Record, by_id: &HashMap<i64, &Record>) -> Option<Place> {
     // Bounded: a chain longer than the table is a loop in a damaged copy.
     for _ in 0..by_id.len() {
         let Some(&up) = above else { break };
-        if has(up, "moAlwaysHideChildren") {
+        if up.hides {
             return None;
         }
-        if hook(up) && switcher(up, by_id).is_none() {
+        if up.hook && switcher(up, by_id).is_none() {
             parent.get_or_insert(up.id);
         } else if up.group {
             groups.push(up);
@@ -166,19 +165,9 @@ fn place(record: &Record, by_id: &HashMap<i64, &Record>) -> Option<Place> {
     Some(Place { category: groups.first().map(|inner| (inner.id, names())), parent })
 }
 
-/// A script, or a group that switches its records with it: what lies under it waits on its activation.
-fn hook(record: &Record) -> bool {
-    record.kind == SCRIPT || record.group && switches(record)
-}
-
-/// CE switches its children on along with it.
-fn switches(record: &Record) -> bool {
-    has(record, "moActivateChildrenAsWell")
-}
-
 /// The parent CE switches it on along with: its activation is that parent's.
 fn switcher<'a>(record: &Record, by_id: &HashMap<i64, &'a Record>) -> Option<&'a Record> {
-    record.parent.and_then(|id| by_id.get(&id).copied()).filter(|parent| switches(parent))
+    record.parent.and_then(|id| by_id.get(&id).copied()).filter(|parent| parent.switches)
 }
 
 /// A number (typed, then set) or a list, each value written once: the game's value is never read back; and whether it
@@ -242,10 +231,6 @@ fn action<'a>(record: &'a Record, action: &str) -> Option<&'a Hotkey> {
 fn chord(hotkey: Option<&Hotkey>) -> Option<Chord> {
     let vks: Option<Vec<u16>> = hotkey?.keys.iter().map(|&vk| u16::try_from(vk).ok()).collect();
     Chord::from_vks(&vks?)
-}
-
-fn has(record: &Record, option: &str) -> bool {
-    record.options.trim_matches(['[', ']']).split(',').any(|named| named.trim() == option)
 }
 
 fn name(record: &Record) -> String {

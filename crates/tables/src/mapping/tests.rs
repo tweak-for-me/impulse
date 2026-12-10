@@ -2,11 +2,11 @@ use serde_json::{Value, json};
 
 use super::*;
 
-/// Records as `rpc.lua` reports them, the fields a test leaves out at CE's defaults.
+/// Records as `rpc.lua` reports them, the fields a test leaves out at CE's defaults; a script says `hook` itself.
 fn records(list: Value) -> Vec<Record> {
     let full = list.as_array().unwrap().iter().map(|record| {
-        let mut full =
-            json!({ "name": "", "kind": "vtByte", "group": false, "options": "[]", "lua": false, "hex": false, "signed": false });
+        let mut full = json!({ "name": "", "kind": "vtByte", "group": false, "hook": false, "switches": false, "hides": false,
+                               "lua": false, "hex": false, "signed": false });
         full.as_object_mut().unwrap().extend(record.as_object().unwrap().clone());
         full
     });
@@ -28,8 +28,8 @@ fn shift(vk: u16) -> Option<Chord> {
 #[test]
 fn a_hook_is_a_toggle_in_its_groups_category() {
     let mapped = mapped(json!([
-        { "id": 1, "name": "Combat", "group": true, "options": "[moHideChildren]" },
-        { "id": 2, "name": "God mode", "parent": 1, "kind": "vtAutoAssembler",
+        { "id": 1, "name": "Combat", "group": true },
+        { "id": 2, "name": "God mode", "parent": 1, "kind": "vtAutoAssembler", "hook": true,
           "hotkeys": [{ "id": 0, "action": "mrhToggleActivation", "keys": [16, 49] }] },
     ]));
     assert_eq!(mapped.cheats.len(), 1, "a plain group is a category, not a row");
@@ -45,8 +45,8 @@ fn nested_groups_name_the_category_outer_first() {
     let mapped = mapped(json!([
         { "id": 1, "name": "Classes", "group": true },
         { "id": 2, "name": "Scout", "parent": 1, "group": true },
-        { "id": 3, "name": "Hook", "parent": 2, "kind": "vtAutoAssembler" },
-        { "id": 4, "name": "Loose", "kind": "vtAutoAssembler" },
+        { "id": 3, "name": "Hook", "parent": 2, "kind": "vtAutoAssembler", "hook": true },
+        { "id": 4, "name": "Loose", "kind": "vtAutoAssembler", "hook": true },
     ]));
     let hook = cheat(&mapped, "3");
     assert_eq!((hook.category.as_str(), hook.category_name.clone()), ("2", Some(Text::Plain("Classes / Scout".into()))));
@@ -58,10 +58,10 @@ fn nested_groups_name_the_category_outer_first() {
 fn a_group_that_switches_its_records_is_one_toggle() {
     let mapped = mapped(json!([
         { "id": 1, "name": "Infinite shroud", "group": true,
-          "options": "[moAlwaysHideChildren,moActivateChildrenAsWell,moDeactivateChildrenAsWell]" },
-        { "id": 2, "name": "Inside", "parent": 1, "kind": "vtAutoAssembler" },
-        { "id": 3, "name": "No recoil", "group": true, "options": "[moHideChildren,moActivateChildrenAsWell]" },
-        { "id": 4, "name": "Up and down", "parent": 3, "kind": "vtAutoAssembler" },
+          "hook": true, "switches": true, "hides": true },
+        { "id": 2, "name": "Inside", "parent": 1, "kind": "vtAutoAssembler", "hook": true },
+        { "id": 3, "name": "No recoil", "group": true, "hook": true, "switches": true },
+        { "id": 4, "name": "Up and down", "parent": 3, "kind": "vtAutoAssembler", "hook": true },
         { "id": 5, "name": "Recoil", "parent": 4, "kind": "vtDword" },
         { "id": 6, "name": "Spread", "parent": 3, "kind": "vtDword" },
     ]));
@@ -88,7 +88,7 @@ fn a_value_ce_would_run_as_lua_is_never_sent() {
 #[test]
 fn a_hooks_value_is_a_number_its_freeze_and_its_presets() {
     let mapped = mapped(json!([
-        { "id": 1, "name": "Dig size multiplier", "kind": "vtAutoAssembler" },
+        { "id": 1, "name": "Dig size multiplier", "kind": "vtAutoAssembler", "hook": true },
         { "id": 2, "name": "Dig size", "parent": 1, "kind": "vtSingle", "hotkeys": [
             { "id": 0, "action": "mrhToggleActivation", "keys": [16, 54] },
             { "id": 1, "action": "mrhSetValue", "keys": [16, 54], "value": "300" },
@@ -163,7 +163,7 @@ fn a_list_is_a_selection_of_its_names() {
 #[test]
 fn what_needs_lua_or_holds_no_number_is_listed_and_never_set() {
     let mapped = mapped(json!([
-        { "id": 1, "name": "Compact view", "kind": "vtAutoAssembler", "lua": true },
+        { "id": 1, "name": "Compact view", "kind": "vtAutoAssembler", "hook": true, "lua": true },
         { "id": 2, "name": "Its value", "parent": 1, "kind": "vtDword" },
         { "id": 3, "name": "Player name", "kind": "vtString" },
     ]));
@@ -178,11 +178,11 @@ fn what_needs_lua_or_holds_no_number_is_listed_and_never_set() {
 #[test]
 fn a_group_that_would_switch_a_lua_script_on_is_never_set() {
     let mapped = mapped(json!([
-        { "id": 1, "name": "Shroud", "group": true, "options": "[moActivateChildrenAsWell]" },
-        { "id": 2, "name": "Inner", "parent": 1, "group": true, "options": "[moActivateChildrenAsWell]" },
-        { "id": 3, "name": "Script", "parent": 2, "kind": "vtAutoAssembler", "lua": true },
+        { "id": 1, "name": "Shroud", "group": true, "hook": true, "switches": true },
+        { "id": 2, "name": "Inner", "parent": 1, "group": true, "hook": true, "switches": true },
+        { "id": 3, "name": "Script", "parent": 2, "kind": "vtAutoAssembler", "hook": true, "lua": true },
         { "id": 4, "name": "Plain", "group": true },
-        { "id": 5, "name": "Other", "parent": 4, "kind": "vtAutoAssembler", "lua": true },
+        { "id": 5, "name": "Other", "parent": 4, "kind": "vtAutoAssembler", "hook": true, "lua": true },
     ]));
     let ids: Vec<&str> = mapped.cheats.iter().map(|cheat| cheat.id.as_str()).collect();
     assert_eq!(ids, ["1", "2", "3", "5"], "a group that switches nothing stays a category");
@@ -209,7 +209,7 @@ fn a_repeated_id_is_its_first_record() {
             { "id": 3, "action": "mrhSetValue", "value": "[os.exit()]" },
             { "id": 3, "action": "mrhSetValue", "value": "30" },
         ] },
-        { "id": 1, "name": "Hook", "kind": "vtAutoAssembler" },
+        { "id": 1, "name": "Hook", "kind": "vtAutoAssembler", "hook": true },
     ]));
     let value = cheat(&mapped, "2");
     assert_eq!((value.parent.clone(), value.category.as_str()), (None, "1"));
@@ -221,9 +221,9 @@ fn a_repeated_id_is_its_first_record() {
 #[test]
 fn names_read_in_our_fonts() {
     let mapped = mapped(json!([
-        { "id": 1, "name": "𝘾𝙊𝙈𝙋𝘼𝘾𝙏 𝙈𝙊𝘿𝙀", "kind": "vtAutoAssembler" },
-        { "id": 2, "name": "  ", "kind": "vtAutoAssembler" },
-        { "id": 2, "name": "again", "kind": "vtAutoAssembler" },
+        { "id": 1, "name": "𝘾𝙊𝙈𝙋𝘼𝘾𝙏 𝙈𝙊𝘿𝙀", "kind": "vtAutoAssembler", "hook": true },
+        { "id": 2, "name": "  ", "kind": "vtAutoAssembler", "hook": true },
+        { "id": 2, "name": "again", "kind": "vtAutoAssembler", "hook": true },
     ]));
     let names: Vec<&str> = mapped.cheats.iter().map(|cheat| cheat.name.as_str()).collect();
     assert_eq!(names, ["COMPACT MODE", "#2"], "a repeated id is listed once");

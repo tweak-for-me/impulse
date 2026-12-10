@@ -234,8 +234,8 @@ fn a_table_loads_without_a_game_in_two_engines_at_once() {
         let names: Vec<&str> = records.iter().map(|record| record.name.as_str()).collect();
         assert_eq!(names, ["Player", "God mode", "Speed", "Compact view"], "the table's own Lua never ran");
         let [player, god, speed, compact] = &records[..] else { unreachable!() };
-        assert!(player.group && player.options.contains("moActivateChildrenAsWell") && player.parent.is_none());
-        assert_eq!((god.kind.as_str(), god.parent), ("vtAutoAssembler", Some(1)));
+        assert!(player.group && player.hook && player.switches && !player.hides && player.parent.is_none());
+        assert_eq!((god.kind.as_str(), god.parent, god.hook, god.switches), ("vtAutoAssembler", Some(1), true, false));
         assert_eq!((god.hotkeys[0].action.as_str(), &god.hotkeys[0].keys[..]), ("mrhToggleActivation", &[16, 49][..]));
         assert_eq!((speed.kind.as_str(), speed.parent, speed.signed), ("vtDword", Some(2), true));
         let choices: Vec<(&str, &str)> = speed.choices.iter().map(|choice| (choice.value.as_str(), choice.name.as_str())).collect();

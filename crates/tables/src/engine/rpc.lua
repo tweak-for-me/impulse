@@ -26,12 +26,23 @@ local function choices(m)
   return list(out)
 end
 
+-- CE switches its children on along with it.
+local function switches(m)
+  return m.Options:find("moActivateChildrenAsWell", 1, true) ~= nil
+end
+
+-- What lies under it waits on its activation; one switched along has no toggle of its own (`mapping`).
+local function hook(m)
+  return m.Type == vtAutoAssembler or m.IsGroupHeader and switches(m)
+end
+
 local function record(m)
   local parent, script = m.Parent, (m.Script or ""):lower()
   return {
     id = m.ID, name = m.Description, parent = parent and parent.ID, kind = m.VarType, group = m.IsGroupHeader,
+    hook = hook(m), switches = switches(m), hides = m.Options:find("moAlwaysHideChildren", 1, true) ~= nil,
     -- `{$lua` also finds `{$luacode`.
-    options = m.Options, lua = script:find("{$lua", 1, true) ~= nil or script:find("luacall", 1, true) ~= nil,
+    lua = script:find("{$lua", 1, true) ~= nil or script:find("luacall", 1, true) ~= nil,
     hex = m.ShowAsHex, signed = m.ShowAsSigned, choices = choices(m), hotkeys = hotkeys(m),
   }
 end
@@ -77,15 +88,6 @@ local function switch(m, on)
   m.Active = on
   m.OnActivationFailure = nil
   if m.Active ~= on then error(why or (on and "not activated" or "not deactivated"), 0) end
-end
-
--- CE switches its children on along with it; a hook so switched has no toggle of its own (`mapping`).
-local function switches(m)
-  return m.Options:find("moActivateChildrenAsWell", 1, true) ~= nil
-end
-
-local function hook(m)
-  return m.Type == vtAutoAssembler or m.IsGroupHeader and switches(m)
 end
 
 -- Off as one toggle: what CE switched on along with it goes off too, children first, since CE leaves it on without
