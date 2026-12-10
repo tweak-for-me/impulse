@@ -2,12 +2,12 @@
 
 use std::{collections::HashSet, path::Path};
 
-use model::{Installation, Origin, Ref, Text};
+use model::{Installation, Origin, Ref, SourceId, Text};
 
 use super::{Game, Support};
 
 /// What an entry of a game's source menu does.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Entry {
     /// `true`: the install not in use.
     Use(bool),
@@ -17,8 +17,8 @@ pub enum Entry {
     Trainer,
     /// Back to its own record's trainer.
     OwnTrainer,
-    /// A trainer from a file of the import kind at this index, as the game's.
-    Import(usize),
+    /// A trainer from a file this source imports, as the game's.
+    Import(SourceId),
     /// A list of the trainer's releases beside it, never picked itself.
     Version,
 }
@@ -41,8 +41,8 @@ pub enum Label {
 }
 
 /// The menu: the launcher's install first, then the picked executable, then what to do with one, then the trainer's
-/// choice, one import per kind (`imports`, their names) and its release; and the entry in use.
-pub fn entries(game: &Game, imports: &[Text]) -> (Vec<(Entry, Label)>, usize) {
+/// choice, one import per importing source (`imports`, with its kind's name) and its release; and the entry in use.
+pub fn entries(game: &Game, imports: &[(SourceId, Text)]) -> (Vec<(Entry, Label)>, usize) {
     let mut sources: Vec<(bool, &Installation)> = [(false, game.install.as_ref()), (true, game.other.as_ref())]
         .into_iter()
         .filter_map(|(other, install)| Some((other, install?)))
@@ -68,7 +68,7 @@ pub fn entries(game: &Game, imports: &[Text]) -> (Vec<(Entry, Label)>, usize) {
     if game.trainer_from.is_some() {
         entries.push((Entry::OwnTrainer, Label::OwnTrainer));
     }
-    entries.extend(imports.iter().cloned().enumerate().map(|(at, name)| (Entry::Import(at), Label::Import(name))));
+    entries.extend(imports.iter().map(|(source, name)| (Entry::Import(source.clone()), Label::Import(name.clone()))));
     // An imported file has no releases.
     let imported = game.trainer_from.as_ref().is_some_and(|from| from.record.is_none());
     if game.support != Support::NoTrainer && !imported {
@@ -99,7 +99,7 @@ pub fn install(game: &model::Game, exe: &Path) -> Option<Installation> {
 mod tests {
     use std::sync::Arc;
 
-    use model::{Installation, Origin, Ref, StoreId};
+    use model::{Installation, Origin, Ref, SourceId, StoreId};
 
     use super::{super::Game, Entry, Label, entries};
     use crate::library::{GameId, Support};
@@ -186,8 +186,10 @@ mod tests {
         let offer = model::Offer { id: Ref::parse("t:1").unwrap(), cheats: 1, builds: None, revision: None };
         imported.trainer_from = Some(crate::library::Choice { offer, name: "T".into(), record: None });
         imported.support = Support::NotChecked;
-        let tail: Vec<Entry> = entries(&imported, &[model::Text::Plain("Table".into())]).0.into_iter().map(|(entry, _)| entry).collect();
-        assert_eq!(tail[tail.len() - 3..], [Entry::Trainer, Entry::OwnTrainer, Entry::Import(0)]);
+        let tables = SourceId::new("tables").unwrap();
+        let kinds = [(tables.clone(), model::Text::Plain("Table".into()))];
+        let tail: Vec<Entry> = entries(&imported, &kinds).0.into_iter().map(|(entry, _)| entry).collect();
+        assert_eq!(tail[tail.len() - 3..], [Entry::Trainer, Entry::OwnTrainer, Entry::Import(tables)]);
     }
 
     #[test]

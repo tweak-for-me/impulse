@@ -9,7 +9,7 @@ use client::{
 };
 use gpui_kit::{App, Entity, FileFilter, PathPromptOptions, SharedString, Window};
 use i18n::Arg;
-use model::{Text, TrainerVersion};
+use model::{SourceId, Text, TrainerVersion};
 
 use super::{
     GamePicker, Library,
@@ -23,7 +23,7 @@ use crate::ui::{
 
 /// The menu's options, each row's action, the one in use and the Version row, if it has one.
 pub fn source_options(library: &Library, game: &Game, cx: &App) -> (Vec<SharedString>, Vec<Entry>, usize, Option<usize>) {
-    let kinds: Vec<Text> = library.import_kinds().into_iter().map(|(_, kind)| kind.name).collect();
+    let kinds: Vec<(SourceId, Text)> = library.import_kinds().into_iter().map(|(source, kind)| (source, kind.name)).collect();
     let (entries, current) = entries(game, &kinds);
     let version = entries.iter().position(|(entry, _)| *entry == Entry::Version);
     let (actions, labels): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
@@ -78,14 +78,15 @@ pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, id: G
         Entry::Forget => library.update(cx, |library, cx| library.forget(&id, cx)),
         Entry::Trainer => picker.update(cx, |picker, cx| picker.trainer(&id, window, cx)),
         Entry::OwnTrainer => library.update(cx, |library, cx| library.set_trainer(&id, None, cx)),
-        Entry::Import(kind) => import(library, id, kind, window, cx),
+        Entry::Import(source) => import(library, id, source, window, cx),
         Entry::Use(false) | Entry::Version => {}
     }
 }
 
-/// Warns what an import does, asks for its file, then imports it as `id`'s trainer.
-fn import(library: &Entity<Library>, id: GameId, kind: usize, window: &mut Window, cx: &mut App) {
-    let Some((source, kind)) = library.read(cx).import_kinds().into_iter().nth(kind) else { return };
+/// Warns what an import does, asks for its file, then imports it through `source` as `id`'s trainer; nothing once
+/// `source` is gone.
+fn import(library: &Entity<Library>, id: GameId, source: SourceId, window: &mut Window, cx: &mut App) {
+    let Some((_, kind)) = library.read(cx).import_kinds().into_iter().find(|(kind, _)| *kind == source) else { return };
     let (name, library) = (text(cx, &kind.name), library.downgrade());
     let words = (key::LIBRARY_IMPORT_TITLE, key::LIBRARY_IMPORT_WARNING, key::LIBRARY_IMPORT_PICK);
     let on_yes = {

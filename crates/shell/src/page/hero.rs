@@ -192,9 +192,9 @@ impl Hero {
                         hero.menu = false;
                         if !hero.runs.read(cx).holds(&id)
                             && hero.library.read(cx).game(&id).is_some()
-                            && let Some(&entry) = actions.get(at)
+                            && let Some(entry) = actions.get(at)
                         {
-                            pick_source(&hero.library, &hero.picker, id.clone(), entry, window, cx);
+                            pick_source(&hero.library, &hero.picker, id.clone(), entry.clone(), window, cx);
                         }
                     }
                     MenuEvent::PickIn(row, at) if row == overlay => {
