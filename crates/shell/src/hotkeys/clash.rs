@@ -77,8 +77,8 @@ impl Hotkeys {
     ) {
         let app: &App = cx;
         let Some(sheet) = self.trainers.read(app).sheet(game) else { return };
-        let Some(index) = sheet.cheats.iter().position(|found| found.id == cheat) else { return };
-        let asked = self.store.rebind(&sheet.trainer, &sheet.cheats, (index, slot), choice, resolution, |chord| {
+        let Some(index) = sheet.cheats().iter().position(|found| found.id == cheat) else { return };
+        let asked = self.store.rebind(&sheet.trainer, sheet.cheats(), (index, slot), choice, resolution, |chord| {
             self.input.read(app).taken(Owner::Trainer, chord)
         });
         let clash = match asked {
@@ -96,13 +96,13 @@ impl Hotkeys {
             Err(_) if !window.is_window_active() => return,
             Err(clash) => clash,
         };
-        let keys = choice.chord(&sheet.cheats[index], slot).map(|chord| chord.to_string()).unwrap_or_default();
+        let keys = choice.chord(&sheet.cheats()[index], slot).map(|chord| chord.to_string()).unwrap_or_default();
         let mut holders: Vec<usize> = match &clash {
             Clash::Slots { held, .. } => held.iter().map(|&(holder, _)| holder).collect(),
             Clash::Reserved => Vec::new(),
         };
         holders.dedup();
-        let names = holders.iter().map(|&holder| sheet.cheats[holder].name.as_str()).collect::<Vec<_>>().join(", ");
+        let names = holders.iter().map(|&holder| sheet.cheats()[holder].name.as_str()).collect::<Vec<_>>().join(", ");
         // An answer that asks again keeps the focus it first took.
         let before = self.conflict.as_ref().map_or_else(|| window.focused(app), |asked| asked.before.clone());
         self.focus.focus(window, cx);

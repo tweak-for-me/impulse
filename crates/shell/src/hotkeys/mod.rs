@@ -127,7 +127,7 @@ impl Hotkeys {
 
     pub(super) fn slots_with(store: &Store, input: &Input, sheet: &Sheet) -> Vec<Vec<Option<Chord>>> {
         sheet
-            .cheats
+            .cheats()
             .iter()
             .map(|cheat| {
                 store

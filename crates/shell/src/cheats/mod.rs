@@ -201,7 +201,7 @@ impl CheatList {
     /// The live trainer refused the cheat `index`'s value: a toast says why.
     fn refused(&self, index: usize, failure: &Failure, window: &mut Window, cx: &mut Context<Self>) {
         let Some(game) = self.runs.read(cx).live() else { return };
-        let Some(name) = self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.cheats.get(index)).map(|cheat| cheat.name.clone())
+        let Some(name) = self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.cheats().get(index)).map(|cheat| cheat.name.clone())
         else {
             return;
         };

@@ -14,5 +14,5 @@ fn the_brand_files_follow_logo() {
         ("web/panel/public/favicon.ico", logo::ico()),
         ("web/panel/src/app/ui/beat.ts", beat.into_bytes()),
     ];
-    made_from("crates/logo", "brand_files", made.into_iter().map(|(path, bytes)| (path.into(), Some(bytes))).collect());
+    made_from("crates/logo", "brand_files", made.map(|(path, bytes)| (path.into(), Some(bytes))));
 }

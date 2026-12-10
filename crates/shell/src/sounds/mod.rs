@@ -108,7 +108,7 @@ impl Cues {
     }
 
     fn cue(&self, game: &GameId, index: usize, value: f64, cx: &App) {
-        let Some(cheat) = self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.cheats.get(index)) else { return };
+        let Some(cheat) = self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.cheats().get(index)) else { return };
         let cue = match cheat.kind {
             Kind::Toggle if value == 0. => Cue::ToggleOff,
             Kind::Toggle => Cue::ToggleOn,

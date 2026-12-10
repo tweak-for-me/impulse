@@ -124,7 +124,7 @@ impl Remote {
     fn cheat<'a>(&self, sheet: u32, cheat: u32, cx: &'a App) -> Result<(GameId, usize, &'a Cheat), Key> {
         let (game, sheet) = self.sheet(sheet, cx)?;
         let index = cheat as usize;
-        Ok((game, index, sheet.cheats.get(index).ok_or(CHANGED)?))
+        Ok((game, index, sheet.cheats().get(index).ok_or(CHANGED)?))
     }
 
     /// The open game, when it still has the collection.

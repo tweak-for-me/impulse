@@ -64,7 +64,7 @@ pub fn status_bar(
         .child(anchor(anchor::LINKS, links(cx)))
         .map(|bar| match running {
             Some(game) => {
-                let (active, total) = trainers.sheet(&game.id).map_or((0, 0), |sheet| (sheet.active(), sheet.cheats.len()));
+                let (active, total) = trainers.sheet(&game.id).map_or((0, 0), |sheet| (sheet.active(), sheet.cheats().len()));
                 bar.child(
                     h_flex()
                         .gap(tk.u(2.))

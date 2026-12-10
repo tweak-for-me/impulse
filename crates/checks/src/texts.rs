@@ -141,7 +141,7 @@ fn android_strings_follow_english() {
             Err(problems) => panic!("locales/{}.ftl: {problems:?}", language.tag),
         };
     }
-    made_from("locales/", "follow_english", made.into_iter().collect());
+    made_from("locales/", "follow_english", made);
 }
 
 #[test]

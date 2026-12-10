@@ -21,7 +21,7 @@ pub fn caps(
     cx: &App,
 ) -> impl IntoElement {
     let tk = tokens(cx);
-    let cheat = &sheet.cheats[index];
+    let cheat = &sheet.cheats()[index];
     let bound = hotkeys.read(cx);
     h_flex().flex_initial().min_w_0().justify_end().gap(tk.u(1.)).children(keys.iter().enumerate().map(|(slot, label)| {
         let held = bound.held_slot(game, &cheat.id, slot);

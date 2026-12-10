@@ -53,7 +53,7 @@ pub fn trainer(index: Arc<Index>, ce: Arc<CheatEngine>, id: String) -> BoxStream
 async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, entry: Entry) -> Result<Trainer> {
     let table = {
         let (index, revision) = (index.clone(), entry.revision.clone());
-        blocking::unblock(move || table::for_ce(&index.text(&revision)?)).await?
+        blocking::unblock(move || table::for_ce(&index.text(&revision)?).with_context(unread)).await?
     };
     let records = read(ce.clone(), table).await?;
     let mapped = map(&records);
@@ -70,9 +70,12 @@ async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, entry: Entry) -> Result<
 /// CE's records of `table`, read by our copy of the user's CE.
 pub async fn read(ce: Arc<CheatEngine>, table: ForCe) -> Result<Vec<Record>> {
     let copy = blocking::unblock(move || ce.copy()).await?;
-    let unread = || Failure::new(FailureKind::Internal).saying(texts::text(READ_FAILED));
     let engine = Engine::start(&copy).await.with_context(unread)?;
     engine.load(table).await.with_context(unread)
+}
+
+fn unread() -> Failure {
+    Failure::new(FailureKind::Internal).saying(texts::text(READ_FAILED))
 }
 
 /// The cheats that set something.

@@ -28,7 +28,7 @@ const open = computed({
     },
 });
 const count = computed(() => String(props.shown.cheats.length).padStart(2, '0'));
-const on = computed(() => countToggles(props.ready, props.values?.values ?? null, props.shown.cheats));
+const on = computed(() => countToggles(props.ready, props.values, props.shown.cheats));
 const parentOf = (cheat: number) => {
     const parent = props.ready.cheats[cheat]?.parent;
     return parent == null ? null : (props.ready.cheats[parent]?.name ?? '');
@@ -42,6 +42,7 @@ const parentOf = (cheat: number) => {
         </template>
         <template v-if="on.toggles" #aside>{{ t('panel-session-on', on) }}</template>
         <ul class="flex flex-col divide-y divide-stroke-1">
+            <!-- `waits?.`: an older app's values come without them. -->
             <CheatItem
                 v-for="cheat in shown.cheats"
                 :key="cheat"
@@ -49,7 +50,7 @@ const parentOf = (cheat: number) => {
                 :cheat
                 :sheet
                 :value="values?.values[cheat]"
-                :waits="values?.waits[cheat]"
+                :waits="values?.waits?.[cheat]"
                 :parent="parentOf(cheat)"
                 :query
                 :online

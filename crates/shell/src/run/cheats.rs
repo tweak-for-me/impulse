@@ -77,7 +77,7 @@ impl Runs {
     pub fn press(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(game) = self.live() else { return };
         let sheet = self.trainers.read(cx).sheet(game).filter(|sheet| sheet.ready(index));
-        if let Some(pressed) = sheet.map(|sheet| sheet.cheats[index].args.pressed) {
+        if let Some(pressed) = sheet.map(|sheet| sheet.cheats()[index].args.pressed) {
             self.send(index, pressed, None, cx);
             cx.emit(RunEvent::Pressed(index));
         }
@@ -116,7 +116,7 @@ impl Runs {
     /// Queues the value for the trainer; `false` for a cheat that sets nothing.
     fn send(&self, index: usize, value: f64, write: Option<u32>, cx: &mut Context<Self>) -> bool {
         let Play::Live { game, writes, .. } = &self.play else { return false };
-        let Some(key) = self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.cheats[index].key.clone()) else { return false };
+        let Some(key) = self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.cheats()[index].key.clone()) else { return false };
         // Gone only with the run.
         let _ = writes.unbounded_send(Write { index, key, value, write });
         true

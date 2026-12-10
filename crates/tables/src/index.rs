@@ -106,7 +106,8 @@ impl Index {
         if let Some(listed) = state.saved.tables.iter().find(|listed| listed.revision == entry.revision) {
             return Ok(listed.clone());
         }
-        state.change(|tables| tables.push(entry.clone()))?;
+        state.saved.try_edit(|saved| saved.tables.push(entry.clone()))?;
+        state.tell();
         Ok(entry)
     }
 
@@ -151,13 +152,6 @@ impl Index {
 }
 
 impl State {
-    /// Saves the changed list, then tells the watchers; `Err` keeps the list as it was.
-    fn change(&mut self, change: impl FnOnce(&mut Vec<Entry>)) -> Result<()> {
-        self.saved.try_edit(|saved| change(&mut saved.tables))?;
-        self.tell();
-        Ok(())
-    }
-
     fn tell(&mut self) {
         let Self { saved, watchers } = self;
         watchers.retain(|tx| tx.unbounded_send(saved.tables.clone()).is_ok());
@@ -166,7 +160,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, process};
+    use std::{collections::BTreeSet, env, process};
 
     use futures::{StreamExt, executor::block_on_stream};
 
@@ -190,10 +184,11 @@ mod tests {
         index.keep_records("r9", Vec::new()).unwrap();
         fs::write(root.join(FILES).join(format!("{}x", disk::TEMP)), b"").unwrap();
         let again = Index::load(&root);
-        let left = |dir: &str| -> Vec<String> {
+        let left = |dir: &str| -> BTreeSet<String> {
             fs::read_dir(root.join(dir)).unwrap().map(|file| file.unwrap().file_name().into_string().unwrap()).collect()
         };
-        assert_eq!((left(FILES), left(RECORDS)), (vec!["r1.CT".to_owned(), "r2.CT".into()], vec!["r1.json".to_owned(), "r2.json".into()]));
+        let named = |names: [&str; 2]| names.map(String::from).into();
+        assert_eq!((left(FILES), left(RECORDS)), (named(["r1.CT", "r2.CT"]), named(["r1.json", "r2.json"])));
         assert_eq!(
             (again.text("r2").unwrap().as_str(), ids(block_on_stream(again.watch()).next().unwrap())),
             ("two", vec!["a".to_owned(), "b".into()])

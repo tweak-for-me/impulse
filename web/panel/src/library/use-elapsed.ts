@@ -1,20 +1,18 @@
-import { computed, type MaybeRefOrGetter, onScopeDispose, ref, toValue, watch } from 'vue';
+import { computed, type MaybeRefOrGetter, ref, toValue, watch } from 'vue';
 
 /** Whole seconds since `since` (Unix seconds); ticks once a second, and only while it is set. */
 export function useElapsed(since: MaybeRefOrGetter<number | null>) {
     const now = ref(Date.now());
-    let timer: number | undefined;
-    const stop = () => window.clearInterval(timer);
     watch(
         () => toValue(since) !== null,
-        (on) => {
-            stop();
+        (on, _, onCleanup) => {
             now.value = Date.now();
-            if (on) timer = window.setInterval(() => (now.value = Date.now()), 1000);
+            if (!on) return;
+            const timer = window.setInterval(() => (now.value = Date.now()), 1000);
+            onCleanup(() => window.clearInterval(timer));
         },
         { immediate: true },
     );
-    onScopeDispose(stop);
     return computed(() => {
         const start = toValue(since);
         return start === null ? null : Math.max(0, Math.floor(now.value / 1000) - start);

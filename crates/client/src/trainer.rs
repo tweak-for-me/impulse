@@ -21,7 +21,8 @@ pub const NOTES: &str = "app:notes";
 pub struct Sheet {
     /// Its profile's key.
     pub trainer: Ref,
-    pub cheats: Vec<Cheat>,
+    /// Fixed from `new`: `parents` is made from it.
+    cheats: Vec<Cheat>,
     /// By cheat, then slot: the source's bindings, with the user's choices once their owner lays them over.
     pub hotkeys: Vec<Vec<Option<Chord>>>,
     /// What it was asked for; another stamp on the game means it is stale.
@@ -155,6 +156,10 @@ impl Sheet {
     /// Off and not settable until its parent is on; one still on can always go to rest.
     pub fn waits(&self, index: usize) -> bool {
         !self.ready(index) && !self.is_live(index)
+    }
+
+    pub fn cheats(&self) -> &[Cheat] {
+        &self.cheats
     }
 
     pub fn parent(&self, index: usize) -> Option<usize> {

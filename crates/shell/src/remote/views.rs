@@ -115,7 +115,7 @@ impl Remote {
             let open = listed_open(library.read(cx)).map(|game| &game.id);
             let sheet = open.and_then(|game| trainers.read(cx).sheet(game));
             let values = sheet.map(|sheet| sheet.values.clone()).unwrap_or_default();
-            let waits = sheet.map(|sheet| (0..sheet.cheats.len()).map(|index| sheet.waits(index)).collect()).unwrap_or_default();
+            let waits = sheet.map(|sheet| (0..sheet.cheats().len()).map(|index| sheet.waits(index)).collect()).unwrap_or_default();
             send(&mut shown.values, View::Values { sheet: shown.sheet, values, waits });
         }
         if dirty.has(Dirty::RUN) {
@@ -200,12 +200,12 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
     let sections = sections.map(|(id, cheats)| Section {
         name: match id == PINNED {
             true => t(cx, key::CHEATS_PINNED).to_string(),
-            false => category(&sheet.cheats[cheats[0]], cx).to_string(),
+            false => category(&sheet.cheats()[cheats[0]], cx).to_string(),
         },
         pinned: id == PINNED,
         cheats: cheats.into_iter().map(|index| index as u32).collect(),
     });
-    let cheats = sheet.cheats.iter().enumerate().map(|(index, cheat)| CheatRow {
+    let cheats = sheet.cheats().iter().enumerate().map(|(index, cheat)| CheatRow {
         name: cheat.name.clone(),
         description: cheat.description.clone(),
         instructions: cheat.instructions.clone(),

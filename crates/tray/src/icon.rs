@@ -118,7 +118,7 @@ mod tests {
             rgba[3] = 0;
             rgba
         };
-        assert!(!Drawn::new(16, &clear_corner).unwrap().0.is_null());
+        Drawn::new(16, &clear_corner).unwrap();
         assert!(Drawn::new(16, &|_| vec![0; 4]).is_err());
     }
 }

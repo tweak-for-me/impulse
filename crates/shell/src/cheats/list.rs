@@ -210,7 +210,7 @@ impl CheatList {
         let live = running && sheet.is_live(index);
         let pinned = sheet.pinned.contains(&index);
         let waits = sheet.waits(index);
-        let settable = running && !waits && sheet.cheats[index].kind != Kind::Unknown;
+        let settable = running && !waits && sheet.cheats()[index].kind != Kind::Unknown;
         let name_color = match (live, settable) {
             (true, _) => tk.color.text_1,
             (false, true) => tk.color.text_2,

@@ -17,7 +17,7 @@ const since = computed(() => (props.run?.state === 'live' && props.run.game === 
 const on = computed(() => {
     const sheet = props.trainer?.trainer;
     if (sheet?.state !== 'ready') return null;
-    const counted = countToggles(sheet, props.values?.values ?? null);
+    const counted = countToggles(sheet, props.values);
     return counted.toggles > 0 ? counted : null;
 });
 </script>

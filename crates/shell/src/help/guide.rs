@@ -27,7 +27,7 @@ pub struct Bridge {
 impl Bridge {
     fn mods(&self, cx: &App) -> bool {
         let game = self.library.read(cx).opened();
-        game.and_then(|game| self.trainers.read(cx).sheet(&game.id)).is_some_and(|sheet| !sheet.cheats.is_empty())
+        game.and_then(|game| self.trainers.read(cx).sheet(&game.id)).is_some_and(|sheet| !sheet.cheats().is_empty())
     }
 }
 

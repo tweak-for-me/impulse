@@ -68,7 +68,7 @@ impl CheatList {
             return None;
         }
         let sheet = self.trainers.read(cx).sheet(game)?;
-        Some((sheet.cheats.get(index)?, *sheet.values.get(index)?))
+        Some((sheet.cheats().get(index)?, *sheet.values.get(index)?))
     }
 
     /// `set_value` to what `to` makes of the live value, but not for what the cheat already has: a drag inside one tick
@@ -123,7 +123,7 @@ impl CheatList {
         cx: &Context<Self>,
     ) -> AnyElement {
         let tk = tokens(cx);
-        let cheat = &sheet.cheats[index];
+        let cheat = &sheet.cheats()[index];
         let value = sheet.values[index];
         let name = printed.rows[index].name.clone();
         let value_color = if live { tk.color.accent.ink } else { tk.color.text_3 };
@@ -257,7 +257,7 @@ impl CheatList {
 
     /// The kit's slider in its stops; muted while the value is not in effect.
     fn ticks(&self, game: &GameId, sheet: &Sheet, index: usize, running: bool, live: bool, cx: &Context<Self>) -> impl IntoElement {
-        let (cheat, value) = (&sheet.cheats[index], sheet.values[index]);
+        let (cheat, value) = (&sheet.cheats()[index], sheet.values[index]);
         let span = Span::of(&cheat.args);
         let (list, game) = (cx.weak_entity(), game.clone());
         let set = move |at: f32, _: &mut Window, cx: &mut App| {

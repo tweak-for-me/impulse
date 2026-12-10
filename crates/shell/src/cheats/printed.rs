@@ -42,7 +42,7 @@ pub struct Printed {
 impl Printed {
     pub fn new(game: GameId, sheet: &Sheet, window: &mut Window, cx: &mut App) -> Self {
         let inputs = sheet
-            .cheats
+            .cheats()
             .iter()
             .enumerate()
             .filter(|(_, cheat)| matches!(cheat.kind, Kind::Number | Kind::Slider))
@@ -59,17 +59,17 @@ impl Printed {
         Self {
             game,
             rows: sheet
-                .cheats
+                .cheats()
                 .iter()
                 .zip(&sheet.hotkeys)
                 .zip(shared)
                 .enumerate()
                 .map(|(index, ((cheat, slots), shared))| {
-                    let parent = sheet.parent(index).map(|at| sheet.cheats[at].name.clone().into());
+                    let parent = sheet.parent(index).map(|at| sheet.cheats()[at].name.clone().into());
                     Row { parent, ..row(cheat, slots, shared, cx) }
                 })
                 .collect(),
-            shapes: sheet.cheats.iter().map(|cheat| (cheat.kind, cheat.args.button)).fold(Vec::new(), |mut shapes, shape| {
+            shapes: sheet.cheats().iter().map(|cheat| (cheat.kind, cheat.args.button)).fold(Vec::new(), |mut shapes, shape| {
                 if !shapes.contains(&shape) {
                     shapes.push(shape);
                 }
@@ -83,7 +83,7 @@ impl Printed {
 
     pub fn recap(&mut self, sheet: &Sheet) {
         let shared = bindings::shared(&sheet.hotkeys);
-        for (((row, cheat), slots), shared) in self.rows.iter_mut().zip(&sheet.cheats).zip(&sheet.hotkeys).zip(shared) {
+        for (((row, cheat), slots), shared) in self.rows.iter_mut().zip(sheet.cheats()).zip(&sheet.hotkeys).zip(shared) {
             row.keys = caps(cheat.kind, slots);
             row.shared = shared;
         }

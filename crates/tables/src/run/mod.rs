@@ -54,8 +54,12 @@ impl model::Runner for Runner {
     fn prepare(&self) -> BoxFuture<'_, Answer<Box<dyn Attach>>> {
         let (index, ce, revision, bindings) = (self.index.clone(), self.ce.clone(), self.revision.clone(), self.bindings.clone());
         async move {
-            let prepared = unblock(move || anyhow::Ok((ce.copy()?, table::for_ce(&index.text(&revision)?)?))).await;
-            let (folder, table) = prepared.map_err(|e| failed("table run", e))?;
+            let prepared = unblock(move || {
+                let folder = ce.copy()?;
+                let table = table::for_ce(&index.text(&revision)?).context(Failure::new(FailureKind::TrainerFailed))?;
+                anyhow::Ok((folder, table))
+            });
+            let (folder, table) = prepared.await.map_err(|e| failed("table run", e))?;
             Ok(Box::new(Prepared { folder, table, bindings }) as Box<dyn Attach>)
         }
         .boxed()

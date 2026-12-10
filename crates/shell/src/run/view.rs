@@ -112,7 +112,7 @@ pub fn session_panel(runs: &Runs, trainers: &Trainers, game: &Game, strip: bool,
     let last = trainers.game_profile(&game.id).last;
     let title = t(cx, if live.is_none() && last > 0 { key::RUN_LAST_SESSION } else { key::RUN_SESSION });
     let sheet = trainers.sheet(&game.id);
-    let total = sheet.map_or(game.mods as usize, |sheet| sheet.cheats.len());
+    let total = sheet.map_or(game.mods as usize, |sheet| sheet.cheats().len());
     let active = match (running, sheet) {
         (true, Some(sheet)) => format!("{:02}", sheet.active()),
         _ => "-".to_owned(),

@@ -39,7 +39,7 @@ fn meta(trainers: &Trainers, game: &Game, cx: &App) -> impl IntoElement {
         Support::NoTrainer => t(cx, key::TRAINER_NONE),
         // The catalog count, until the trainer itself is there.
         _ => {
-            let count = trainers.sheet(&game.id).map_or(game.mods as usize, |sheet| sheet.cheats.len());
+            let count = trainers.sheet(&game.id).map_or(game.mods as usize, |sheet| sheet.cheats().len());
             tf(cx, key::TRAINER_MODS, &[("count", Arg::Num(count as f64))])
         }
     };

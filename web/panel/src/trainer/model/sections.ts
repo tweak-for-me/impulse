@@ -1,5 +1,5 @@
 import type { Section } from '@/api';
-import type { Ready } from '@/session/state';
+import type { Ready, Values } from '@/session/state';
 import { spot } from '@/shared/spot';
 
 /** A section as the app sent it, with only the cheats the query leaves. */
@@ -39,7 +39,7 @@ export function countShown(shown: Shown[]): number {
 /** How many of `cheats` are toggles, and how many of those are on; all the sheet's by default (the session's). */
 export function countToggles(
     ready: Ready,
-    values: number[] | null,
+    values: Values | null,
     cheats: Iterable<number> = ready.cheats.keys(),
 ): { toggles: number; on: number } {
     let toggles = 0;
@@ -47,7 +47,7 @@ export function countToggles(
     for (const cheat of cheats) {
         if (ready.cheats[cheat]?.control.kind !== 'toggle') continue;
         toggles += 1;
-        if (values?.[cheat]) on += 1;
+        if (values?.values[cheat]) on += 1;
     }
     return { toggles, on };
 }
