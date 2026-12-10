@@ -1,15 +1,12 @@
 import { computed, type MaybeRefOrGetter, onScopeDispose, ref, toValue, watch } from 'vue';
 
-/** Whole seconds since `since` (Unix seconds); ticks once a second, and only while `ticking`. */
-export function useElapsed(
-    since: MaybeRefOrGetter<number | null>,
-    ticking: MaybeRefOrGetter<boolean>,
-) {
+/** Whole seconds since `since` (Unix seconds); ticks once a second, and only while it is set. */
+export function useElapsed(since: MaybeRefOrGetter<number | null>) {
     const now = ref(Date.now());
     let timer: number | undefined;
     const stop = () => window.clearInterval(timer);
     watch(
-        () => toValue(ticking),
+        () => toValue(since) !== null,
         (on) => {
             stop();
             now.value = Date.now();
