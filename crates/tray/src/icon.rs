@@ -26,38 +26,42 @@ impl Drawn {
         if side <= 0 || rgba.len() != (side * side * 4) as usize {
             return Err(io::Error::other("the icon's pixels do not fill its size"));
         }
-        // SAFETY: the bitmaps are made, filled within their size and deleted here; the icon keeps its own copies.
-        unsafe {
-            let mut info: BITMAPINFO = mem::zeroed();
-            info.bmiHeader.biSize = mem::size_of::<BITMAPINFOHEADER>() as u32;
-            info.bmiHeader.biWidth = side;
-            // Negative: rows from the top, as `draw` gives them.
-            info.bmiHeader.biHeight = -side;
-            info.bmiHeader.biPlanes = 1;
-            info.bmiHeader.biBitCount = 32;
-            info.bmiHeader.biCompression = BI_RGB;
-            let mut bits = ptr::null_mut();
-            let color = CreateDIBSection(ptr::null_mut(), &info, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
-            if color.is_null() {
-                return Err(io::Error::last_os_error());
-            }
-            let pixels = slice::from_raw_parts_mut(bits.cast::<u8>(), rgba.len()).as_chunks_mut::<4>().0;
-            for (to, from) in pixels.iter_mut().zip(rgba.as_chunks::<4>().0) {
-                *to = [from[2], from[1], from[0], from[3]];
-            }
-            // The alpha draws the shape; the mask, set where a pixel is clear, is for what draws by it alone.
-            let (side_px, stride) = (side as usize, (side as usize).div_ceil(16) * 2);
-            let mut mask_bits = vec![0u8; stride * side_px];
-            for (at, _) in rgba.as_chunks::<4>().0.iter().enumerate().filter(|(_, pixel)| pixel[3] == 0) {
-                let (y, x) = (at / side_px, at % side_px);
-                mask_bits[y * stride + x / 8] |= 0x80 >> (x % 8);
-            }
-            let mask = CreateBitmap(side, side, 1, 1, mask_bits.as_ptr().cast());
-            let icon = CreateIconIndirect(&ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color });
-            DeleteObject(mask);
-            DeleteObject(color);
-            if icon.is_null() { Err(io::Error::last_os_error()) } else { Ok(Self(icon)) }
+        // SAFETY: plain data, valid all zero.
+        let mut info: BITMAPINFO = unsafe { mem::zeroed() };
+        info.bmiHeader.biSize = mem::size_of::<BITMAPINFOHEADER>() as u32;
+        info.bmiHeader.biWidth = side;
+        // Negative: rows from the top, as `draw` gives them.
+        info.bmiHeader.biHeight = -side;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        let mut bits = ptr::null_mut();
+        // SAFETY: `info` is a full header; `bits` gets the section's pixels.
+        let color = unsafe { CreateDIBSection(ptr::null_mut(), &info, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0) };
+        if color.is_null() {
+            return Err(io::Error::last_os_error());
         }
+        // SAFETY: the section holds `side` rows of `side` 4-byte pixels, `rgba.len()` bytes, until it is deleted below.
+        let pixels = unsafe { slice::from_raw_parts_mut(bits.cast::<u8>(), rgba.len()) };
+        for (to, from) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(rgba.as_chunks::<4>().0) {
+            *to = [from[2], from[1], from[0], from[3]];
+        }
+        // The alpha draws the shape; the mask, set where a pixel is clear, is for what draws by it alone.
+        let (side_px, stride) = (side as usize, (side as usize).div_ceil(16) * 2);
+        let mut mask_bits = vec![0u8; stride * side_px];
+        for (at, _) in rgba.as_chunks::<4>().0.iter().enumerate().filter(|(_, pixel)| pixel[3] == 0) {
+            let (y, x) = (at / side_px, at % side_px);
+            mask_bits[y * stride + x / 8] |= 0x80 >> (x % 8);
+        }
+        // SAFETY: `side` rows of word-aligned 1-bit pixels, copied by the call.
+        let mask = unsafe { CreateBitmap(side, side, 1, 1, mask_bits.as_ptr().cast()) };
+        // SAFETY: plain call; the icon keeps its own copies of the bitmaps.
+        let icon = unsafe { CreateIconIndirect(&ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color }) };
+        for bitmap in [mask, color] {
+            // SAFETY: made above and used no more; a null one only fails the call.
+            unsafe { DeleteObject(bitmap) };
+        }
+        if icon.is_null() { Err(io::Error::last_os_error()) } else { Ok(Self(icon)) }
     }
 }
 
@@ -79,11 +83,10 @@ impl Drop for WindowIcon {
     fn drop(&mut self) {
         // A window still showing them (Impulse quits before it is gone) is left with none, not destroyed ones.
         for (kind, icon) in [(ICON_SMALL, &self.small), (ICON_BIG, &self.big)] {
-            // SAFETY: plain calls; a stale handle only fails them.
-            unsafe {
-                if SendMessageW(self.window, WM_GETICON, kind as usize, 0) == icon.0 as isize {
-                    SendMessageW(self.window, WM_SETICON, kind as usize, 0);
-                }
+            // SAFETY: a plain call; a stale handle only fails it.
+            if unsafe { SendMessageW(self.window, WM_GETICON, kind as usize, 0) } == icon.0 as isize {
+                // SAFETY: as above.
+                unsafe { SendMessageW(self.window, WM_SETICON, kind as usize, 0) };
             }
         }
     }
@@ -97,10 +100,25 @@ pub fn window_icon(window: isize, draw: Draw) -> io::Result<WindowIcon> {
     // SAFETY: a plain call.
     let side = |metric| unsafe { GetSystemMetricsForDpi(metric, dpi) };
     let (small, big) = (Drawn::new(side(SM_CXSMICON), draw)?, Drawn::new(side(SM_CXICON), draw)?);
-    // SAFETY: the icons outlive their use: the caller keeps them until the next ones are set.
-    unsafe {
-        SendMessageW(window, WM_SETICON, ICON_SMALL as usize, small.0 as isize);
-        SendMessageW(window, WM_SETICON, ICON_BIG as usize, big.0 as isize);
+    for (kind, icon) in [(ICON_SMALL, &small), (ICON_BIG, &big)] {
+        // SAFETY: the icons outlive their use: the caller keeps them until the next ones are set.
+        unsafe { SendMessageW(window, WM_SETICON, kind as usize, icon.0 as isize) };
     }
     Ok(WindowIcon { window, small, big })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_icon_is_made_only_from_pixels_that_fill_it() {
+        let clear_corner = |side: u32| {
+            let mut rgba = vec![255; (side * side * 4) as usize];
+            rgba[3] = 0;
+            rgba
+        };
+        assert!(!Drawn::new(16, &clear_corner).unwrap().0.is_null());
+        assert!(Drawn::new(16, &|_| vec![0; 4]).is_err());
+    }
 }
