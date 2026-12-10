@@ -8,6 +8,7 @@ use std::{
 use futures::FutureExt;
 
 use super::*;
+use crate::table::for_ce;
 
 /// Where CE writes in this test's process.
 static NUMBER: AtomicI32 = AtomicI32::new(5);
@@ -15,7 +16,7 @@ static FLOAT: AtomicU32 = AtomicU32::new(0);
 
 /// Ours: this process's two values (the first with set, increase and decrease hotkeys), a hook that allocates the
 /// value under it, a hook whose code is nowhere, and two groups that switch their hooks along: one fine, one not.
-pub(crate) fn own_table(number: &AtomicI32, float: &AtomicU32) -> String {
+pub(crate) fn own_table(number: &AtomicI32, float: &AtomicU32) -> ForCe {
     let (number, float) = (number.as_ptr() as usize, float.as_ptr() as usize);
     let hotkey = |action: &str, value: u32, id: u32| {
         format!(
@@ -24,7 +25,7 @@ pub(crate) fn own_table(number: &AtomicI32, float: &AtomicU32) -> String {
         )
     };
     let hotkeys = [hotkey("Set Value", 7, 0), hotkey("Increase Value", 2, 1), hotkey("Decrease Value", 1, 2)].concat();
-    format!(
+    for_ce(&format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <CheatTable CheatEngineTableVersion="45">
   <CheatEntries>
@@ -91,7 +92,8 @@ unregistersymbol(impulsenothere2)
   </CheatEntries>
 </CheatTable>
 "#
-    )
+    ))
+    .unwrap()
 }
 
 /// As `a_table_loads_without_a_game_in_two_engines_at_once`; CE opens this test's process.
@@ -103,7 +105,7 @@ fn a_table_sets_this_process_and_ends_switched_off() {
     async_io::block_on(async {
         let engine = Engine::start(&folder).await.unwrap();
         engine.open(process::id()).await.unwrap();
-        engine.load(&own_table(&NUMBER, &FLOAT)).await.unwrap();
+        engine.load(own_table(&NUMBER, &FLOAT)).await.unwrap();
 
         assert!(engine.write(10, Write::Text("42")).await.unwrap());
         assert!(engine.write(11, Write::Number(1.5)).await.unwrap());
@@ -227,9 +229,8 @@ fn a_table_loads_without_a_game_in_two_engines_at_once() {
     async_io::block_on(async {
         let (first, second) = future::join(Engine::start(&folder), Engine::start(&folder)).await;
         let (first, second) = (first.unwrap(), second.unwrap());
-        assert!(first.load("<html/>").await.is_err());
-        let records = first.load(TABLE).await.unwrap();
-        assert_eq!(second.load(TABLE).await.unwrap().len(), records.len(), "a second CE runs beside the first");
+        let records = first.load(for_ce(TABLE).unwrap()).await.unwrap();
+        assert_eq!(second.load(for_ce(TABLE).unwrap()).await.unwrap().len(), records.len(), "a second CE runs beside the first");
 
         let names: Vec<&str> = records.iter().map(|record| record.name.as_str()).collect();
         assert_eq!(names, ["Player", "God mode", "Speed", "Compact view"], "the table's own Lua never ran");

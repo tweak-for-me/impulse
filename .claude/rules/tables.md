@@ -9,7 +9,7 @@ Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table
 
 ## Invariants
 - CE is never shipped, hosted or downloaded by us (its licence): the user's install only, run only from our copy (`ce/<version-size-mtime-folder>`) without the install's `autorun`. A folder inside our copies is never an install.
-- A table reaches CE only through `Engine::load`, which strips its root `<LuaScript>`: `loadTable` runs it without asking.
+- A table reaches CE only through `Engine::load`, which takes it only stripped of its root `<LuaScript>` (`table::for_ce`): `loadTable` runs it without asking.
 - We own the listener (127.0.0.1); CE dials it and says the token from its environment; another caller is dropped. The hello is read bounded in time and bytes: anyone on this PC may call.
 - A request given up leaves its answer owed, read before the next request goes: a STOP during a write still reaches CE. After `stop`, nothing is sent.
 - CE opens the game only while it is still the process found. A stop or a drop switches every record off, children first, before CE ends.

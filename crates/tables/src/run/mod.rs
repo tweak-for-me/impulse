@@ -25,8 +25,10 @@ use model::{Attach, Event, Failure, FailureKind, Live, Process};
 use crate::{
     cheat_engine::CheatEngine,
     engine::{Engine, Write},
+    failed,
     index::Index,
     mapping::Binding,
+    table::{self, ForCe},
     texts::{CE_CLOSED, SET_REFUSED, UNREACHED, text},
 };
 
@@ -52,7 +54,8 @@ impl model::Runner for Runner {
     fn prepare(&self) -> BoxFuture<'_, Answer<Box<dyn Attach>>> {
         let (index, ce, revision, bindings) = (self.index.clone(), self.ce.clone(), self.revision.clone(), self.bindings.clone());
         async move {
-            let (folder, table) = unblock(move || anyhow::Ok((ce.copy()?, index.text(&revision)?))).await.map_err(failed)?;
+            let prepared = unblock(move || anyhow::Ok((ce.copy()?, table::for_ce(&index.text(&revision)?)?))).await;
+            let (folder, table) = prepared.map_err(|e| failed("table run", e))?;
             Ok(Box::new(Prepared { folder, table, bindings }) as Box<dyn Attach>)
         }
         .boxed()
@@ -61,14 +64,14 @@ impl model::Runner for Runner {
 
 struct Prepared {
     folder: PathBuf,
-    table: String,
+    table: ForCe,
     bindings: Bindings,
 }
 
 impl Attach for Prepared {
     fn attach(self: Box<Self>, process: Process, _: Option<u32>) -> BoxFuture<'static, Answer<Live>> {
         async move {
-            let (session, events) = self.run(process).await.map_err(failed)?;
+            let (session, events) = self.run(process).await.map_err(|e| failed("table run", e))?;
             Ok(Live { session: Box::new(session), events })
         }
         .boxed()
@@ -84,7 +87,7 @@ impl Prepared {
         if !unblock(move || running(&found)).await {
             return Err(anyhow::anyhow!("the game exited as Cheat Engine opened it").context(Failure::new(FailureKind::GameExited)));
         }
-        engine.load(&self.table).await.context(Failure::new(FailureKind::TrainerFailed))?;
+        engine.load(self.table).await.context(Failure::new(FailureKind::TrainerFailed))?;
 
         let (ce, watched) = (engine.pid(), game.clone());
         let exit = unblock(move || agent::exit(&[watched, agent::of(ce).context("Cheat Engine is gone")?])).await?;
@@ -180,9 +183,4 @@ fn integer(value: f64, hex: bool) -> String {
         true => format!("{value:X}"),
         false => value.to_string(),
     }
-}
-
-fn failed(error: anyhow::Error) -> Failure {
-    log::warn!("table run: {error:#}");
-    error.into()
 }

@@ -18,6 +18,12 @@ fn source() -> model::SourceId {
     model::SourceId::new(SOURCE).expect("a valid source id")
 }
 
+/// Logged under `what`, then the user's failure.
+fn failed(what: &str, error: anyhow::Error) -> model::Failure {
+    log::warn!("{what}: {error:#}");
+    error.into()
+}
+
 /// 32 hex digits from the system's random source.
 fn random() -> String {
     let mut bytes = [0u8; 16];

@@ -77,13 +77,7 @@ impl model::Imports for Tables {
     fn import(&self, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>> {
         self.wanted.store(true, Ordering::Relaxed);
         let (index, ce) = (self.index.clone(), self.ce.clone());
-        async move {
-            import(index, ce, &path).await.map(|entry| imported(&entry)).map_err(|e| {
-                log::warn!("table import: {e:#}");
-                Failure::from(e)
-            })
-        }
-        .boxed()
+        async move { import(index, ce, &path).await.map(|entry| imported(&entry)).map_err(|e| crate::failed("table import", e)) }.boxed()
     }
 }
 
@@ -123,22 +117,22 @@ impl model::Folders for Tables {
 
 /// Kept only once CE read it; the same file twice is one table.
 async fn import(index: Arc<Index>, ce: Arc<CheatEngine>, path: &Path) -> Result<Entry> {
-    let (revision, xml, listed) = {
+    let (revision, xml, table, listed) = {
         let (index, file) = (index.clone(), path.to_owned());
         unblock(move || -> Result<_> {
             let bytes = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
             let revision = format!("{:x}", Sha256::digest(&bytes));
             let not_a_table = || Failure::new(FailureKind::Unsupported).saying(text(NOT_A_TABLE));
             let xml = String::from_utf8(bytes).with_context(not_a_table)?;
-            table::for_ce(&xml).with_context(not_a_table)?;
-            Ok((revision.clone(), xml, index.with_revision(&revision)))
+            let table = table::for_ce(&xml).with_context(not_a_table)?;
+            Ok((revision.clone(), xml, table, index.with_revision(&revision)))
         })
         .await?
     };
     if let Some(listed) = listed {
         return Ok(listed);
     }
-    let records = sheet::read(ce, &xml).await?;
+    let records = sheet::read(ce, table).await?;
     let name = path.file_stem().map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
     let entry = Entry { id: crate::random(), name, revision, cheats: sheet::cheats(&mapping::map(&records)) };
     unblock(move || index.add(entry, xml.as_bytes(), records)).await

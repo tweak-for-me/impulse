@@ -12,9 +12,11 @@ use model::{Failure, FailureKind, Launch, Pick, Plan, Snapshot, Target, Trainer}
 use crate::{
     cheat_engine::CheatEngine,
     engine::{Engine, Record},
+    failed,
     index::{Entry, Index},
     mapping::{Mapped, map},
     run::Runner,
+    table::{self, ForCe},
     texts::{self, READ_FAILED},
 };
 
@@ -36,12 +38,12 @@ pub fn trainer(index: Arc<Index>, ce: Arc<CheatEngine>, id: String) -> BoxStream
         .flat_map(move |found| -> BoxStream<'static, Snapshot<Trainer>> {
             let Some((mapped, entry)) = found else {
                 let gone = anyhow!("no such table").context(Failure::new(FailureKind::NotFound));
-                return stream::iter([Snapshot::Cached(None), Snapshot::Fresh(Err(failed(gone)))]).boxed();
+                return stream::iter([Snapshot::Cached(None), Snapshot::Fresh(Err(failed("table", gone)))]).boxed();
             };
             if let Some(mapped) = mapped {
                 return stream::iter([Snapshot::Cached(Some(sheet(mapped, index.clone(), ce.clone(), entry.revision)))]).boxed();
             }
-            let fresh = fresh(index.clone(), ce.clone(), entry).map(|fresh| Snapshot::Fresh(fresh.map_err(failed)));
+            let fresh = fresh(index.clone(), ce.clone(), entry).map(|fresh| Snapshot::Fresh(fresh.map_err(|e| failed("table", e))));
             stream::iter([Snapshot::Cached(None)]).chain(stream::once(fresh)).boxed()
         })
         .boxed()
@@ -49,11 +51,11 @@ pub fn trainer(index: Arc<Index>, ce: Arc<CheatEngine>, id: String) -> BoxStream
 
 /// Reads the table again and keeps what CE answered.
 async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, entry: Entry) -> Result<Trainer> {
-    let text = {
+    let table = {
         let (index, revision) = (index.clone(), entry.revision.clone());
-        blocking::unblock(move || index.text(&revision)).await?
+        blocking::unblock(move || table::for_ce(&index.text(&revision)?)).await?
     };
-    let records = read(ce.clone(), &text).await?;
+    let records = read(ce.clone(), table).await?;
     let mapped = map(&records);
     blocking::unblock(move || {
         index.set_cheats(&entry.id, cheats(&mapped));
@@ -65,12 +67,12 @@ async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, entry: Entry) -> Result<
     .await
 }
 
-/// CE's records of `text`, read by our copy of the user's CE.
-pub async fn read(ce: Arc<CheatEngine>, text: &str) -> Result<Vec<Record>> {
+/// CE's records of `table`, read by our copy of the user's CE.
+pub async fn read(ce: Arc<CheatEngine>, table: ForCe) -> Result<Vec<Record>> {
     let copy = blocking::unblock(move || ce.copy()).await?;
     let unread = || Failure::new(FailureKind::Internal).saying(texts::text(READ_FAILED));
     let engine = Engine::start(&copy).await.with_context(unread)?;
-    engine.load(text).await.with_context(unread)
+    engine.load(table).await.with_context(unread)
 }
 
 /// The cheats that set something.
@@ -91,9 +93,4 @@ fn sheet(mapped: Mapped, index: Arc<Index>, ce: Arc<CheatEngine>, revision: Stri
         version: None,
         plan: Plan { target, launch: Launch::User, launch_arguments: None, launch_within: None, rival: None, runner },
     }
-}
-
-fn failed(error: anyhow::Error) -> Failure {
-    log::warn!("table: {error:#}");
-    error.into()
 }

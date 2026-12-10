@@ -30,7 +30,7 @@ use serde::{
 };
 use serde_json::json;
 
-use crate::table;
+use crate::table::ForCe;
 
 const RPC: &str = include_str!("rpc.lua");
 /// What `rpc.lua` answers: records kept from another are read again.
@@ -156,10 +156,8 @@ impl Engine {
         self.ce.pid()
     }
 
-    /// Loads a table without its own Lua (CE runs it as it loads it): its records, then CE's own hotkeys of it
-    /// removed.
-    pub async fn load(&self, table: &str) -> Result<Vec<Record>> {
-        let table = table.to_owned();
+    /// Loads a table: its records, then CE's own hotkeys of it removed.
+    pub async fn load(&self, table: ForCe) -> Result<Vec<Record>> {
         let staged = blocking::unblock(move || stage(&table)).await?;
         let loaded: Loaded = self.call(json!({ "op": "load", "path": staged.0 })).await?;
         Ok(loaded.records)
@@ -235,12 +233,12 @@ fn read<T: DeserializeOwned>(answer: &str) -> Result<T> {
     }
 }
 
-/// The table stripped, in a closed file of its own: CE will not open one another handle may still write.
-fn stage(table: &str) -> Result<Temporary> {
+/// In a closed file of its own: CE will not open one another handle may still write.
+fn stage(table: &ForCe) -> Result<Temporary> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let name = format!("impulse-table-{}-{}.CT", process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
     let path = env::temp_dir().join(name);
-    disk::replace(&path, table::for_ce(table)?.as_bytes())?;
+    disk::replace(&path, table.as_str().as_bytes())?;
     Ok(Temporary(path))
 }
 
