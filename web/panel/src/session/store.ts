@@ -25,6 +25,11 @@ function update(patch: Partial<State>): void {
     Object.assign(state, patch);
 }
 
+/** The next socket sends every view again: until its hello, run and values come, nothing acts. */
+function unlink(link: State['link']): void {
+    update({ link, opened: null, values: null, run: null });
+}
+
 /** The newest of each view, read only. */
 export function useSession(): State {
     return shown;
@@ -71,6 +76,7 @@ export async function connect(): Promise<void> {
         const old = socket;
         socket = null;
         old?.close();
+        unlink('connecting');
         open(RETRY_FIRST);
     });
     // A phone drops sockets while asleep: try again as it wakes or comes back online.
@@ -92,6 +98,7 @@ function open(retry: number): void {
         wasOpen = true;
     };
     ws.onmessage = (event) => {
+        if (socket !== ws) return;
         try {
             receive(JSON.parse(event.data) as View);
         } catch {
@@ -101,8 +108,7 @@ function open(retry: number): void {
     ws.onclose = () => {
         if (socket !== ws) return;
         socket = null;
-        // The next socket sends every view again: until its run and values come, nothing acts.
-        update({ link: wasOpen ? 'connecting' : 'lost', opened: null, values: null, run: null });
+        unlink(wasOpen ? 'connecting' : 'lost');
         const nextRetry = wasOpen ? RETRY_FIRST : Math.min(retry * 2, RETRY_LAST);
         retryTimer = window.setTimeout(() => {
             retryTimer = null;
