@@ -10,7 +10,7 @@ mod size;
 mod texts;
 
 use std::{
-    fs,
+    env, fs,
     path::{Path, PathBuf},
 };
 
@@ -51,4 +51,22 @@ fn files() -> Vec<String> {
 /// Fails with every complaint at once.
 fn verdict(complaints: Vec<String>) {
     assert!(complaints.is_empty(), "\n{}\n", complaints.join("\n"));
+}
+
+/// Files made from `source` (`None`: the file goes): `IMPULSE_BLESS=1` writes the stale ones in order, `scripts\check.ps1`
+/// first; otherwise the test fails naming them.
+fn made_from(source: &str, test: &str, made: Vec<(String, Option<Vec<u8>>)>) {
+    let stale: Vec<_> = made.into_iter().filter(|(path, bytes)| fs::read(root().join(path)).ok() != *bytes).collect();
+    if env::var("IMPULSE_BLESS").is_ok_and(|bless| bless == "1") {
+        for (path, bytes) in stale {
+            let path = root().join(path);
+            match bytes {
+                Some(bytes) => fs::create_dir_all(path.parent().unwrap()).and_then(|()| fs::write(&path, bytes)).unwrap(),
+                None => fs::remove_file(&path).unwrap(),
+            }
+        }
+        return;
+    }
+    let paths: Vec<_> = stale.iter().map(|(path, _)| path.as_str()).collect();
+    assert!(paths.is_empty(), "{paths:?} do not follow {source}: IMPULSE_BLESS=1 cargo test -p checks {test}");
 }

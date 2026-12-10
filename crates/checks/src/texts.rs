@@ -4,12 +4,12 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    env, fs,
+    fs,
 };
 
 use i18n::{ANDROID, LANGUAGES, PANEL, TABLES, WAND, android_qualifier, android_strings, coverage, panel_projection};
 
-use crate::{files, root, verdict};
+use crate::{files, made_from, root, verdict};
 
 /// Where each domain's ids are named, and the prefix its ids carry (`None`: none of the others).
 const DOMAINS: [(&str, Option<&str>); 5] = [
@@ -105,64 +105,43 @@ fn every_translation_passes_the_validator() {
     verdict(complaints);
 }
 
-/// `IMPULSE_BLESS=1 cargo test -p checks locales` syncs them; `scripts\check.ps1` does it first.
 #[test]
 fn locales_follow_english() {
-    let lock = fs::read_to_string(root().join(LOCK)).unwrap_or_default().replace("\r\n", "\n");
+    let lock = fs::read_to_string(root().join(LOCK)).unwrap_or_default();
     let english = read("locales/en.ftl");
     let changed = i18n::changed(&english, &lock);
-    let mut made: Vec<(String, String, String)> = LANGUAGES
+    let mut made: Vec<_> = LANGUAGES
         .iter()
         .filter(|language| language.tag != "en")
         .map(|language| format!("locales/{}.ftl", language.tag))
-        .map(|path| (read(&path), path))
-        .map(|(kept, path)| (i18n::sync(&english, &kept, &changed), kept, path))
+        .map(|path| (i18n::sync(&english, &read(&path), &changed), path))
+        .map(|(synced, path)| (path, Some(synced.into_bytes())))
         .collect();
     // Last: a lock written before the files would lose what changed.
-    made.push((i18n::lock(&english), lock, LOCK.into()));
-    let stale: Vec<_> = made.into_iter().filter(|(made, kept, _)| made != kept).collect();
-    if env::var("IMPULSE_BLESS").is_ok_and(|bless| bless == "1") {
-        stale.iter().for_each(|(made, _, path)| fs::write(root().join(path), made).unwrap());
-        return;
-    }
-    let paths: Vec<_> = stale.iter().map(|(_, _, path)| path.as_str()).collect();
-    assert!(paths.is_empty(), "{paths:?} do not follow locales/en.ftl: IMPULSE_BLESS=1 cargo test -p checks locales");
+    made.push((LOCK.into(), Some(i18n::lock(&english).into_bytes())));
+    made_from("locales/en.ftl", "locales", made);
 }
 
 const LOCK: &str = "locales/en.lock";
 
 const RES: &str = "android/app/src/main/res/";
 
-/// The Android build reads the committed files, so its CI needs no Rust. `IMPULSE_BLESS=1` writes them; `scripts\check.ps1`
-/// does it first.
+/// The Android build reads the committed files, so its CI needs no Rust.
 #[test]
 fn android_strings_follow_english() {
     let english = read("locales/en.ftl");
     // A file whose language now says only what English says goes too.
-    let mut made: BTreeMap<String, Option<String>> =
+    let mut made: BTreeMap<String, Option<Vec<u8>>> =
         files().into_iter().filter(|path| path.starts_with(RES) && path.ends_with("/strings.xml")).map(|path| (path, None)).collect();
     for language in LANGUAGES.iter() {
         let english = (language.tag != "en").then_some(english.as_str());
         let folder = if english.is_none() { "values".into() } else { format!("values-{}", android_qualifier(language.tag)) };
         match android_strings(&read(&format!("locales/{}.ftl", language.tag)), english) {
-            Ok(xml) => made.insert(format!("{RES}{folder}/strings.xml"), xml),
+            Ok(xml) => made.insert(format!("{RES}{folder}/strings.xml"), xml.map(String::into_bytes)),
             Err(problems) => panic!("locales/{}.ftl: {problems:?}", language.tag),
         };
     }
-    let kept = |path: &str| fs::read_to_string(root().join(path)).ok().map(|text| text.replace("\r\n", "\n"));
-    let stale: Vec<_> = made.into_iter().filter(|(path, xml)| kept(path) != *xml).collect();
-    if env::var("IMPULSE_BLESS").is_ok_and(|bless| bless == "1") {
-        for (path, xml) in &stale {
-            let path = root().join(path);
-            match xml {
-                Some(xml) => fs::create_dir_all(path.parent().unwrap()).and_then(|()| fs::write(&path, xml)).unwrap(),
-                None => fs::remove_file(&path).unwrap(),
-            }
-        }
-        return;
-    }
-    let paths: Vec<_> = stale.iter().map(|(path, _)| path.as_str()).collect();
-    assert!(paths.is_empty(), "{paths:?} do not follow locales/: IMPULSE_BLESS=1 cargo test -p checks follow_english");
+    made_from("locales/", "follow_english", made.into_iter().collect());
 }
 
 #[test]
