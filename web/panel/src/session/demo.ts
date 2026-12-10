@@ -3,7 +3,7 @@ import { VERSION } from '@/api';
 
 import themes from './demo-theme.json';
 import type { Ready } from './state';
-import { answerLocally, opened, receive } from './store';
+import { answerLocally, receive } from './store';
 
 /** What the app names for the languages that are not Latin or Cyrillic. */
 const SCRIPTS: Record<string, PanelScript> = { 'zh-CN': 'cjk_sc', 'zh-TW': 'cjk_tc', ja: 'ja' };
@@ -210,7 +210,6 @@ export function play(): void {
     const preset = query.get('theme') === 'web' ? 'web' : 'hud';
     const theme = themes[query.get('mode') === 'light' ? (`${preset}-light` as const) : preset];
     answerLocally(answer);
-    opened();
     receive({ type: 'hello', version: VERSION });
     receive({ type: 'theme', vars: theme as [string, string][] });
     receive({ type: 'locale', tag, layers: [], script: SCRIPTS[tag] ?? 'default' });

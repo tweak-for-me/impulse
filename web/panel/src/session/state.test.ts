@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { VERSION } from '@/api';
+
 import {
     initial,
     isLive,
+    isOnline,
     isRunning,
     type Run,
     reduce,
@@ -40,6 +43,12 @@ describe('the session state', () => {
         expect(isLive({ ...shown, link: 'connecting' })).toBe(false);
         expect(isLive({ ...shown, run: { ...run, game: 1 } })).toBe(false);
         expect(isLive({ ...shown, run: { ...run, state: 'starting' } })).toBe(false);
+    });
+
+    it('is online only on a link whose app speaks this protocol', () => {
+        expect(isOnline(apply(shown, { type: 'hello', version: VERSION }))).toBe(true);
+        expect(isOnline(apply(shown, { type: 'hello', version: VERSION + 1 }))).toBe(false);
+        expect(isOnline({ ...shown, link: 'connecting' })).toBe(false);
     });
 
     it('gives each note its own id, so the same words show twice', () => {

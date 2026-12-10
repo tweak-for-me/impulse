@@ -14,7 +14,7 @@ The remote panel: a Vue page `remote` embeds from `web/panel/dist`, on tweak-ui'
 - The look is the theme view: no color, size or font of our own; every `var(--x)` is the theme's or the kit's (`app/contract.test.ts`).
 - Controls are the kit's; a missing look is a kit prop, never a dressed `div` or a raw `button`. A dialog is `TwModal`; `TwDrawer` only for the phone's library.
 - No browser storage: the page comes with the theme on its root (`remote`). Favorites, pins, collections and RESET are commands; the app owns them.
-- Commands go only over an open link to an app of this protocol; one on a trainer names the sheet of the view it acts on, and values show only for the view they name. Controls act only while `isLive`; a child's only once its values say it does not wait.
+- Commands go only over an open link to an app of this protocol: the link opens with its socket's hello, and `send` drops the rest; one on a trainer names the sheet of the view it acts on, and values show only for the view they name. Controls act only while `isLive`; a child's only once its values say it does not wait.
 - Idle is still: no endless animation, no backdrop, no timer but the session clock while a run is live.
 - pnpm only; `pnpm verify` (types, lint, build size limits, tests) passes.
 

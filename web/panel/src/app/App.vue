@@ -7,7 +7,7 @@ import { provideTexts, texts } from '@/i18n/texts';
 import GameHeader from '@/library/ui/GameHeader.vue';
 import LibraryDrawer from '@/library/ui/LibraryDrawer.vue';
 import LibrarySidebar from '@/library/ui/LibrarySidebar.vue';
-import { isLive, isOutdated, valuesOf, waitsOf } from '@/session/state';
+import { isLive, isOnline, valuesOf, waitsOf } from '@/session/state';
 import { useSession } from '@/session/store';
 import { useDialogs } from '@/shared/dialogs';
 import { keepAwake, paintBars } from '@/shared/shell';
@@ -49,8 +49,7 @@ const library = model('library');
 
 const game = computed(() => state.games.find((one) => one.game === state.trainer?.game) ?? null);
 const blocked = computed(() => why(state, game.value));
-// Commands go only to an app that speaks this page's protocol.
-const online = computed(() => state.link === 'open' && state.hello !== null && !isOutdated(state));
+const online = computed(() => isOnline(state));
 // A link the page had and lost: the mods wait for it, the page keeps what it showed.
 const lost = computed(() => state.hello !== null && state.link !== 'open');
 const wide = useWide();

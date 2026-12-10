@@ -17,7 +17,7 @@ export type Note = { id: number; text: string };
 /** The newest of each view the app sent; the panel keeps nothing else. */
 export type State = {
     link: Link;
-    /** When this socket opened (ms since the epoch): the connection's Since, gone with the socket. */
+    /** When this socket's hello came (ms since the epoch): the connection's Since, gone with the socket. */
     opened: number | null;
     /** The code this page came with was refused: used, expired, or tried too often. */
     refused: boolean;
@@ -92,6 +92,11 @@ export function isLive(state: State): boolean {
         state.run?.state === 'live' &&
         state.run.game === state.trainer?.game
     );
+}
+
+/** This socket's app said hello in our protocol: commands may go. */
+export function isOnline(state: State): boolean {
+    return state.link === 'open' && !isOutdated(state);
 }
 
 /** The app speaks another protocol: this page is older than the app. */
