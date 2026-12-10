@@ -82,9 +82,7 @@ impl IconPicker {
 
     /// Closes the popover: the card it was for is gone or shows another pin.
     pub fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(handle) = self.handle.take() {
-            handle.close(window, cx);
-        }
+        self.close_popover(window, cx);
         self.target = None;
     }
 
@@ -159,8 +157,8 @@ pub fn drop_images(images: &mut Images, window: &mut Window) {
 }
 
 impl Picker for IconPicker {
-    fn keep(&mut self, handle: PopoverHandle) {
-        self.handle = Some(handle);
+    fn handle(&mut self) -> &mut Option<PopoverHandle> {
+        &mut self.handle
     }
 
     fn opened(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -168,8 +166,6 @@ impl Picker for IconPicker {
         if open {
             self.query.update(cx, |query, cx| query.set_value("", window, cx));
             drop_images(&mut self.images, window);
-        } else {
-            self.handle = None;
         }
     }
 }

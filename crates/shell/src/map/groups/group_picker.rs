@@ -64,9 +64,7 @@ impl GroupPicker {
     }
 
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(handle) = self.handle.take() {
-            handle.close(window, cx);
-        }
+        self.close_popover(window, cx);
         self.target = None;
     }
 
@@ -111,16 +109,14 @@ impl GroupPicker {
 }
 
 impl Picker for GroupPicker {
-    fn keep(&mut self, handle: PopoverHandle) {
-        self.handle = Some(handle);
+    fn handle(&mut self) -> &mut Option<PopoverHandle> {
+        &mut self.handle
     }
 
     fn opened(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.target = open.then(|| self.board.read(cx).mark_target()).flatten();
         if open {
             self.query.update(cx, |query, cx| query.set_value("", window, cx));
-        } else {
-            self.handle = None;
         }
     }
 }

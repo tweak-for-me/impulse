@@ -43,6 +43,7 @@ use crate::{
         Look, anchor,
         assets::Icon,
         key,
+        select::Picker,
         text::{Texts, t},
     },
 };
@@ -163,7 +164,7 @@ impl Sidebar {
     }
 
     pub fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.views.update(cx, |views, cx| views.close(window, cx));
+        self.views.update(cx, |views, cx| views.close_popover(window, cx));
         self.listed = None;
         self.stale.extend(self.images.clear());
         for image in self.stale.drain(..) {

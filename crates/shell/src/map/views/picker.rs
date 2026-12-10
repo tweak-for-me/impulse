@@ -54,13 +54,6 @@ impl ViewPicker {
         select::picker(picker, t(cx, key::MAP_VIEW), select_face("map-view", shown, cx))
     }
 
-    /// Closes the list; the sidebar's hiding does too.
-    pub fn close(&mut self, window: &mut Window, cx: &mut App) {
-        if let Some(handle) = self.handle.take() {
-            handle.close(window, cx);
-        }
-    }
-
     fn pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
         self.board.update(cx, |board, cx| {
             board.views(
@@ -72,7 +65,7 @@ impl ViewPicker {
                 cx,
             )
         });
-        self.close(window, cx);
+        self.close_popover(window, cx);
     }
 
     /// SAVE VIEW, the popover giving way to the dialog.
@@ -82,7 +75,7 @@ impl ViewPicker {
 
     /// SAVE VIEW, or RENAME VIEW for the view `rename`.
     fn edit(&mut self, rename: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        self.close(window, cx);
+        self.close_popover(window, cx);
         window.focus(&self.back, cx);
         let board = self.board.clone();
         let editor = cx.new(|cx| ViewEditor::new(board, rename, window, cx));
@@ -120,16 +113,13 @@ impl ViewPicker {
 }
 
 impl Picker for ViewPicker {
-    fn keep(&mut self, handle: PopoverHandle) {
-        self.handle = Some(handle);
+    fn handle(&mut self) -> &mut Option<PopoverHandle> {
+        &mut self.handle
     }
 
-    /// Opened, its current row takes the focus; closed, the handle kept would keep the pop.
+    /// Opened, its current row takes the focus.
     fn opened(&mut self, open: bool, _: &mut Window, _: &mut Context<Self>) {
-        match open {
-            true => self.entering = true,
-            false => self.handle = None,
-        }
+        self.entering |= open;
     }
 }
 
@@ -175,7 +165,7 @@ impl Render for ViewPicker {
                 let delete =
                     self.action("map-view-delete", t(cx, key::MAP_VIEW_DELETE), cx).on_press(cx.listener(|picker, _, window, cx| {
                         picker.board.update(cx, |board, cx| board.views(|saved, _| saved.delete_view(), cx));
-                        picker.close(window, cx);
+                        picker.close_popover(window, cx);
                     }));
                 list = list.child(h_flex().px(tk.u(1.5)).gap(tk.u(1.)).child(rename).child(delete));
             }
