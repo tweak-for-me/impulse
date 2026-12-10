@@ -66,7 +66,7 @@ fn a_selection_wraps_and_an_empty_one_does_nothing() {
 fn a_toggle_flips_a_button_presses_and_an_unknown_does_nothing() {
     assert_eq!(step(&cheat("god", Kind::Toggle, Args::default()), 0., 0), Some(Step::Set(1.)));
     assert_eq!(step(&cheat("god", Kind::Toggle, Args::default()), 1., 0), Some(Step::Set(0.)));
-    assert_eq!(step(&cheat("heal", Kind::Button, Args { pressed: 7., ..Args::default() }), 0., 0), Some(Step::Press(7.)));
+    assert_eq!(step(&cheat("heal", Kind::Button, Args { pressed: 7., ..Args::default() }), 0., 0), Some(Step::Press));
     assert_eq!(step(&cheat("odd", Kind::Unknown, Args::default()), 0., 0), None);
 }
 
@@ -241,19 +241,18 @@ fn a_v1_fold_label_becomes_an_id_and_an_unknown_one_stays() {
 
 #[test]
 fn sections_put_the_pins_first_then_categories_in_order() {
-    let mut sheet = sheet(1);
     let of = |id, category: &str| Cheat { category: category.into(), ..cheat(id, Kind::Toggle, Args::default()) };
-    sheet.cheats = vec![of("a", "world"), of("b", "player"), of("c", "world")];
+    let mut sheet = sheet_with(vec![of("a", "world"), of("b", "player"), of("c", "world")], 1, &TrainerProfile::default());
     sheet.pinned = [1].into();
     assert_eq!(sheet.sections(), [(PINNED, vec![1]), ("world", vec![0, 2])]);
 }
 
 #[test]
 fn a_child_waits_for_its_parent_and_goes_to_rest_before_it() {
-    let child = |id, kind| Cheat { parent: Some("hook".into()), ..cheat(id, kind, Args::default()) };
-    let cheats = vec![cheat("hook", Kind::Toggle, Args::default()), child("gold", Kind::Number), child("orphan", Kind::Toggle)];
+    let child = |id, kind, parent: &str| Cheat { parent: Some(parent.into()), ..cheat(id, kind, Args::default()) };
+    let cheats =
+        vec![cheat("hook", Kind::Toggle, Args::default()), child("gold", Kind::Number, "hook"), child("orphan", Kind::Toggle, "gone")];
     let mut sheet = sheet_with(cheats, 1, &TrainerProfile::default());
-    sheet.cheats[2].parent = Some("gone".into());
     assert!(sheet.set(1, 5.).is_none() && sheet.values[1] == 0. && sheet.waits(1) && !sheet.waits(0));
     assert_eq!((sheet.parent(1), sheet.parent(2)), (Some(0), None));
     let on: Values = [("hook", 1.), ("gold", 5.), ("orphan", 1.)].map(|(id, value)| (id.to_owned(), value)).into();

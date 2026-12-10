@@ -67,7 +67,7 @@ impl Runs {
     pub fn step(&mut self, index: usize, slot: usize, cx: &mut Context<Self>) {
         let Some(game) = self.live() else { return };
         match self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.step(index, slot)) {
-            Some(Step::Press(_)) => self.press(index, cx),
+            Some(Step::Press) => self.press(index, cx),
             Some(Step::Set(next)) => self.set(index, next, cx),
             None => {}
         }
