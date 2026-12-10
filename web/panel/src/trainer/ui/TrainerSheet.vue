@@ -3,7 +3,7 @@ import { TwButton, TwCallout, TwChipRow, TwEmpty, TwIconTile, TwInput, TwSpinner
 import { computed, ref, watch } from 'vue';
 
 import { useT } from '@/i18n/texts';
-import type { Trainer } from '@/session/state';
+import type { Trainer, Values } from '@/session/state';
 import { send } from '@/session/store';
 import ConfirmDialog from '@/shared/ConfirmDialog.vue';
 import { useDialogs } from '@/shared/dialogs';
@@ -18,8 +18,7 @@ import CollectionsDialog from './CollectionsDialog.vue';
 /** The open game's trainer: collections, search and Reset over its sections. */
 const props = defineProps<{
     trainer: Trainer;
-    values: number[] | null;
-    waits: boolean[] | null;
+    values: Values | null;
     online: boolean;
     live: boolean;
 }>();
@@ -151,7 +150,6 @@ const collectButton = computed(() => ({
                     :ready
                     :sheet="trainer.sheet"
                     :values
-                    :waits
                     :query="query.trim()"
                     :online
                     :live />

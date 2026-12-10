@@ -4,12 +4,12 @@ import { TwBar, TwButton } from '@tweak/ui';
 import type { Game } from '@/api';
 import { useT } from '@/i18n/texts';
 import RunButton from '@/library/ui/RunButton.vue';
-import type { Run, Trainer } from '@/session/state';
+import type { Run, Trainer, Values } from '@/session/state';
 
 import SessionStatus from './SessionStatus.vue';
 
 /** Where the thumb rests: the library, the session, the run. */
-defineProps<{ game: Game; run: Run | null; trainer: Trainer | null; values: number[] | null; online: boolean }>();
+defineProps<{ game: Game; run: Run | null; trainer: Trainer | null; values: Values | null; online: boolean }>();
 defineEmits<{ library: [] }>();
 
 const t = useT();

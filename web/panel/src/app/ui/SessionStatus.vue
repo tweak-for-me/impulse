@@ -6,11 +6,11 @@ import type { Game } from '@/api';
 import { useLanguage, useT } from '@/i18n/texts';
 import { formatClock, NO_CLOCK } from '@/library/model/clock';
 import { useElapsed } from '@/library/use-elapsed';
-import { isRunning, type Run, type Trainer } from '@/session/state';
+import { isRunning, type Run, type Trainer, type Values } from '@/session/state';
 import { countToggles } from '@/trainer/model/sections';
 
 /** The session: the toggles on and the live run's clock; why the game cannot start while nothing runs. */
-const props = defineProps<{ game: Game; run: Run | null; trainer: Trainer | null; values: number[] | null }>();
+const props = defineProps<{ game: Game; run: Run | null; trainer: Trainer | null; values: Values | null }>();
 
 const t = useT();
 const tag = useLanguage();
@@ -19,7 +19,7 @@ const elapsed = useElapsed(() => (live.value ? (props.run?.since ?? null) : null
 const on = computed(() => {
     const sheet = props.trainer?.trainer;
     if (sheet?.state !== 'ready') return null;
-    const counted = countToggles(sheet, props.values);
+    const counted = countToggles(sheet, props.values?.values ?? null);
     return counted.toggles > 0 ? counted : null;
 });
 </script>
