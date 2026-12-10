@@ -151,7 +151,7 @@ impl CheatEngine {
 }
 
 /// Why CE cannot run: the user gets it, or picks its folder.
-pub fn missing() -> Failure {
+fn missing() -> Failure {
     Failure::new(FailureKind::SetupNeeded).saying(text(FOLDER_EMPTY))
 }
 

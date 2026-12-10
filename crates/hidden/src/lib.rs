@@ -15,7 +15,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, GENERIC_ALL, HANDLE, WAIT_TIMEOUT},
+        Foundation::{CloseHandle, GENERIC_ALL, HANDLE},
         System::{
             JobObjects::{
                 AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -24,7 +24,7 @@ use windows::{
             StationsAndDesktops::{CloseDesktop, CreateDesktopW, DESKTOP_CONTROL_FLAGS, HDESK},
             Threading::{
                 CREATE_NEW_CONSOLE, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, PROCESS_INFORMATION, ResumeThread,
-                STARTUPINFOW, TerminateProcess, WaitForSingleObject,
+                STARTUPINFOW, TerminateProcess,
             },
         },
     },
@@ -33,7 +33,8 @@ use windows::{
 
 pub struct Hidden {
     pid: u32,
-    process: Owned,
+    /// Held open, so Windows gives `pid` to no other process while `self` lives.
+    _process: Owned,
     /// Kill on close: dropping it ends the program and what it started, as Windows does when this process goes.
     _job: Owned,
     _desktop: Desktop,
@@ -93,16 +94,11 @@ impl Hidden {
         if unsafe { ResumeThread(thread.0) } == u32::MAX {
             bail!("resume {}", exe.display());
         }
-        Ok(Self { pid: started.dwProcessId, process, _job: job, _desktop: desktop })
+        Ok(Self { pid: started.dwProcessId, _process: process, _job: job, _desktop: desktop })
     }
 
     pub fn pid(&self) -> u32 {
         self.pid
-    }
-
-    pub fn running(&self) -> bool {
-        // SAFETY: the process handle is ours while `self` lives.
-        unsafe { WaitForSingleObject(self.process.0, 0) == WAIT_TIMEOUT }
     }
 }
 
@@ -128,7 +124,7 @@ struct Owned(HANDLE);
 
 // SAFETY: a kernel handle is valid from any thread.
 unsafe impl Send for Owned {}
-// SAFETY: as above; only `WaitForSingleObject` reads it shared.
+// SAFETY: as above; it is only closed.
 unsafe impl Sync for Owned {}
 
 impl Drop for Owned {
@@ -155,8 +151,8 @@ impl Drop for Desktop {
 #[cfg(test)]
 mod tests {
     use windows::Win32::{
-        Foundation::WAIT_OBJECT_0,
-        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE},
+        Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
+        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
     };
 
     use super::*;
@@ -165,9 +161,10 @@ mod tests {
     fn the_program_ends_with_its_value() {
         let shell = env::var("ComSpec").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into());
         let hidden = Hidden::start(Path::new(&shell), &[("IMPULSE_TEST", "1")]).unwrap();
-        assert!(hidden.running(), "a console program waits on its own console");
         // SAFETY: a plain open by pid; the handle is owned below.
         let process = Owned(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, hidden.pid()) }.unwrap());
+        // SAFETY: a live handle of ours.
+        assert_eq!(unsafe { WaitForSingleObject(process.0, 0) }, WAIT_TIMEOUT, "a console program waits on its own console");
         drop(hidden);
         // SAFETY: a live handle of ours.
         assert_eq!(unsafe { WaitForSingleObject(process.0, 5000) }, WAIT_OBJECT_0);

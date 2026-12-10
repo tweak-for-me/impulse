@@ -1,9 +1,9 @@
 //! Cheat tables, run by the user's own Cheat Engine: hidden, driven from here, never shipped with the app.
 
 mod cheat_engine;
-pub mod engine;
+mod engine;
 mod index;
-pub mod mapping;
+mod mapping;
 mod run;
 mod sheet;
 mod source;
