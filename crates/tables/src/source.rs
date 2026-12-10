@@ -25,7 +25,7 @@ use sha2::{Digest, Sha256};
 use crate::{
     cheat_engine::CheatEngine,
     index::{Entry, Index},
-    sheet, table,
+    mapping, sheet, table,
     texts::{KIND, NAME, NOT_A_TABLE, text},
 };
 
@@ -140,7 +140,7 @@ async fn import(index: Arc<Index>, ce: Arc<CheatEngine>, path: &Path) -> Result<
     }
     let records = sheet::read(ce, &xml).await?;
     let name = path.file_stem().map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-    let entry = Entry { id: crate::random(), name, revision, cheats: sheet::cheats(&sheet::map(&records)) };
+    let entry = Entry { id: crate::random(), name, revision, cheats: sheet::cheats(&mapping::map(&records)) };
     unblock(move || index.add(entry, xml.as_bytes(), records)).await
 }
 

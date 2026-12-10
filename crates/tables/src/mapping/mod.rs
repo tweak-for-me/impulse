@@ -45,8 +45,7 @@ struct Place {
     parent: Option<i64>,
 }
 
-/// `freeze` names a value's freeze from the value's name, when the table names none.
-pub fn map(records: &[Record], freeze: impl Fn(&str) -> String) -> Mapped {
+pub fn map(records: &[Record]) -> Mapped {
     // The first of a repeated id stands for it everywhere.
     let mut seen = HashSet::new();
     let unique: Vec<&Record> = records.iter().filter(|record| seen.insert(record.id)).collect();
@@ -55,60 +54,81 @@ pub fn map(records: &[Record], freeze: impl Fn(&str) -> String) -> Mapped {
     let mut mapped = Mapped { cheats: Vec::new(), bindings: HashMap::new() };
     for &record in &unique {
         let Some(place) = place(record, &by_id) else { continue };
-        let row = |id: String, name: String, kind: Kind| Cheat {
-            key: None,
-            id,
-            name,
-            category: place.category.as_ref().map_or_else(String::new, |(id, _)| id.to_string()),
-            category_name: Some(place.category.as_ref().map_or_else(|| text(UNGROUPED), |(_, name)| Text::Plain(name.clone()))),
-            kind,
-            args: Args::default(),
-            hotkeys: Vec::new(),
-            instructions: None,
-            description: None,
-            parent: place.parent.map(|id| id.to_string()),
-        };
-        let (id, name, runs_lua) = (record.id.to_string(), name(record), lua.contains(&record.id));
-        let (toggle, switched) = (action(record, "mrhToggleActivation"), switcher(record, &by_id).is_some());
-        if hook(record) && !runs_lua {
-            // One its parent switches has no toggle of its own.
-            if !switched {
-                mapped.add(Cheat { hotkeys: vec![chord(toggle)], ..row(id, name, Kind::Toggle) }, Binding::Active(record.id));
-            }
-        } else if record.group && !runs_lua {
-            // A category: its name is on its records.
-        } else if let Some((kind, args, binding, float)) = (!runs_lua).then(|| value(record)).flatten() {
-            mapped.add(Cheat { args, ..row(id.clone(), name.clone(), kind) }, binding);
-            if !switched {
-                let named = toggle.map(|hotkey| clean(&hotkey.name)).filter(|named| !named.is_empty());
-                let frozen = row(format!("{id}/freeze"), named.unwrap_or_else(|| freeze(&name)), Kind::Toggle);
-                mapped.add(Cheat { hotkeys: vec![chord(toggle)], ..frozen }, Binding::Active(record.id));
-            }
-            // CE runs the first hotkey of an id, and sets its value as it would a typed one.
-            let mut ids = HashSet::new();
-            let first = record.hotkeys.iter().filter(|hotkey| ids.insert(hotkey.id));
-            let plain = first.filter(|hotkey| literal(&hotkey.value, float, record.hex).is_some());
-            for (hotkey, sign) in plain.filter_map(|hotkey| Some((hotkey, writes(&hotkey.action)?))) {
-                let named = Some(clean(&hotkey.name)).filter(|named| !named.is_empty());
-                let named = named.unwrap_or_else(|| format!("{name} {sign} {}", hotkey.value));
-                let button = row(format!("{id}/hotkey/{}", hotkey.id), named, Kind::Button);
-                let args = Args { pressed: 1., ..Args::default() };
-                let binding = Binding::Hotkey { record: record.id, hotkey: hotkey.id };
-                mapped.add(Cheat { args, hotkeys: vec![chord(Some(hotkey))], ..button }, binding);
-            }
-        } else {
+        let runs_lua = lua.contains(&record.id);
+        // A category: its name is on its records.
+        if record.group && !hook(record) && !runs_lua {
+            continue;
+        }
+        if runs_lua || !mapped.sets(record, &place, &by_id) {
             // Listed so the user sees what the table holds, never set.
-            mapped.cheats.push(row(id, name, Kind::Unknown));
+            mapped.cheats.push(place.cheat(record.id.to_string(), name(record), Kind::Unknown));
         }
     }
     mapped
 }
 
 impl Mapped {
+    /// Adds what `record` sets: a hook's toggle, or a value with its freeze and hotkey buttons; `false` for neither.
+    fn sets(&mut self, record: &Record, place: &Place, by_id: &HashMap<i64, &Record>) -> bool {
+        let (id, name) = (record.id.to_string(), name(record));
+        let (toggle, switched) = (action(record, "mrhToggleActivation"), switcher(record, by_id).is_some());
+        if hook(record) {
+            // One its parent switches has no toggle of its own.
+            if !switched {
+                self.add(Cheat { hotkeys: vec![chord(toggle)], ..place.cheat(id, name, Kind::Toggle) }, Binding::Active(record.id));
+            }
+            return true;
+        }
+        let Some((kind, args, binding, float)) = value(record) else { return false };
+        self.add(Cheat { args, ..place.cheat(id.clone(), name.clone(), kind) }, binding);
+        if !switched {
+            // Plain text, as the table's own names: most tables are in English.
+            let named = toggle.map(|hotkey| clean(&hotkey.name)).filter(|named| !named.is_empty());
+            let frozen = place.cheat(format!("{id}/freeze"), named.unwrap_or_else(|| format!("Freeze {name}")), Kind::Toggle);
+            self.add(Cheat { hotkeys: vec![chord(toggle)], ..frozen }, Binding::Active(record.id));
+        }
+        self.buttons(record, place, &name, float);
+        true
+    }
+
+    /// A button per hotkey that writes the value. CE runs the first hotkey of an id, and sets its value as it would a
+    /// typed one.
+    fn buttons(&mut self, record: &Record, place: &Place, name: &str, float: bool) {
+        let mut ids = HashSet::new();
+        let first = record.hotkeys.iter().filter(|hotkey| ids.insert(hotkey.id));
+        let plain = first.filter(|hotkey| literal(&hotkey.value, float, record.hex).is_some());
+        for (hotkey, sign) in plain.filter_map(|hotkey| Some((hotkey, writes(&hotkey.action)?))) {
+            let named = Some(clean(&hotkey.name)).filter(|named| !named.is_empty());
+            let named = named.unwrap_or_else(|| format!("{name} {sign} {}", hotkey.value));
+            let button = place.cheat(format!("{}/hotkey/{}", record.id, hotkey.id), named, Kind::Button);
+            let args = Args { pressed: 1., ..Args::default() };
+            let binding = Binding::Hotkey { record: record.id, hotkey: hotkey.id };
+            self.add(Cheat { args, hotkeys: vec![chord(Some(hotkey))], ..button }, binding);
+        }
+    }
+
     /// A row that sets something, keyed by its id.
     fn add(&mut self, cheat: Cheat, binding: Binding) {
         self.bindings.insert(cheat.id.clone(), binding);
         self.cheats.push(Cheat { key: Some(cheat.id.clone()), ..cheat });
+    }
+}
+
+impl Place {
+    fn cheat(&self, id: String, name: String, kind: Kind) -> Cheat {
+        Cheat {
+            key: None,
+            id,
+            name,
+            category: self.category.as_ref().map_or_else(String::new, |(id, _)| id.to_string()),
+            category_name: Some(self.category.as_ref().map_or_else(|| text(UNGROUPED), |(_, name)| Text::Plain(name.clone()))),
+            kind,
+            args: Args::default(),
+            hotkeys: Vec::new(),
+            instructions: None,
+            description: None,
+            parent: self.parent.map(|id| id.to_string()),
+        }
     }
 }
 

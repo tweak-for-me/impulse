@@ -14,7 +14,7 @@ fn records(list: Value) -> Vec<Record> {
 }
 
 fn mapped(list: Value) -> Mapped {
-    map(&records(list), |name| format!("Freeze {name}"))
+    map(&records(list))
 }
 
 fn cheat<'a>(mapped: &'a Mapped, id: &str) -> &'a Cheat {

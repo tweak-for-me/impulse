@@ -13,7 +13,7 @@ use crate::{
     cheat_engine::CheatEngine,
     engine::{Engine, Record},
     index::{Entry, Index},
-    mapping::{self, Mapped},
+    mapping::{Mapped, map},
     run::Runner,
     texts::{self, READ_FAILED},
 };
@@ -71,11 +71,6 @@ pub async fn read(ce: Arc<CheatEngine>, text: &str) -> Result<Vec<Record>> {
     let unread = || Failure::new(FailureKind::Internal).saying(texts::text(READ_FAILED));
     let engine = Engine::start(&copy).await.with_context(unread)?;
     engine.load(text).await.with_context(unread)
-}
-
-pub fn map(records: &[Record]) -> Mapped {
-    // Plain text, as the table's own names: most tables are in English.
-    mapping::map(records, |name| format!("Freeze {name}"))
 }
 
 /// The cheats that set something.
