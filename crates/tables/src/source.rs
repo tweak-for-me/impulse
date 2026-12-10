@@ -85,11 +85,6 @@ impl model::Imports for Tables {
         }
         .boxed()
     }
-
-    fn remove(&self, offer: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
-        let (index, id) = (self.index.clone(), offer.id().to_owned());
-        unblock(move || index.remove(&id).map_err(Failure::from)).boxed()
-    }
 }
 
 /// One part, Cheat Engine, listed once it is found or a table needs it (kept or tried): a user without tables is never

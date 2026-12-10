@@ -79,7 +79,6 @@ pub trait Imports: Source {
     fn imported(&self) -> BoxStream<'static, Vec<Imported>>;
     /// Read through the source before it is kept: a file it cannot run is refused.
     fn import(&self, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>>;
-    fn remove(&self, offer: &Ref) -> BoxFuture<'static, Result<(), Failure>>;
 }
 
 pub struct ImportKind {

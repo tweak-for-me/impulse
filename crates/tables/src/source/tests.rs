@@ -38,8 +38,6 @@ fn a_table_imports_once_through_cheat_engine_and_its_sheet_is_kept() {
         let html = root.join("page.CT");
         fs::write(&html, "<html/>").unwrap();
         assert!(tables.import(html).await.is_err());
-        tables.remove(&table.offer.id).await.ok().unwrap();
-        assert!(imported.next().await.unwrap().is_empty());
     });
     drop(tables);
     let _ = fs::remove_dir_all(root);

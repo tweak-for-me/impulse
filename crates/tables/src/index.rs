@@ -110,11 +110,6 @@ impl Index {
         Ok(entry)
     }
 
-    /// Its files stay until the next start: a sheet may be reading them.
-    pub fn remove(&self, id: &str) -> Result<()> {
-        self.state().change(|tables| tables.retain(|entry| entry.id != id))
-    }
-
     /// A count mapped anew; a failed save holds until the app closes.
     pub fn set_cheats(&self, id: &str, cheats: u32) {
         let mut state = self.state();
@@ -188,19 +183,20 @@ mod tests {
         index.add(entry("a", "r1"), b"one", Vec::new()).unwrap();
         index.add(entry("b", "r2"), b"two", Vec::new()).unwrap();
         assert_eq!(index.add(entry("c", "r2"), b"two", Vec::new()).unwrap().id, "b", "one revision is one table");
-        index.remove("a").unwrap();
-        let lists: Vec<Vec<String>> = told.by_ref().take(4).collect();
-        assert_eq!(lists, [vec![], vec!["a".to_owned()], vec!["a".into(), "b".into()], vec!["b".into()]]);
-        assert!(index.records("r1").is_some() && index.text("r1").is_ok(), "kept until the next start");
+        let lists: Vec<Vec<String>> = told.by_ref().take(3).collect();
+        assert_eq!(lists, [vec![], vec!["a".to_owned()], vec!["a".into(), "b".into()]]);
 
+        fs::write(index.file("r9"), b"").unwrap();
+        index.keep_records("r9", Vec::new()).unwrap();
         fs::write(root.join(FILES).join(format!("{}x", disk::TEMP)), b"").unwrap();
         let again = Index::load(&root);
-        let left: Vec<String> =
-            fs::read_dir(root.join(FILES)).unwrap().map(|file| file.unwrap().file_name().into_string().unwrap()).collect();
-        assert_eq!(left, ["r2.CT"]);
+        let left = |dir: &str| -> Vec<String> {
+            fs::read_dir(root.join(dir)).unwrap().map(|file| file.unwrap().file_name().into_string().unwrap()).collect()
+        };
+        assert_eq!((left(FILES), left(RECORDS)), (vec!["r1.CT".to_owned(), "r2.CT".into()], vec!["r1.json".to_owned(), "r2.json".into()]));
         assert_eq!(
             (again.text("r2").unwrap().as_str(), ids(block_on_stream(again.watch()).next().unwrap())),
-            ("two", vec!["b".to_owned()])
+            ("two", vec!["a".to_owned(), "b".into()])
         );
 
         disk::write_json(&index.records_file("r2"), &Kept { answers: ANSWERS + 1, records: Vec::new() }).unwrap();

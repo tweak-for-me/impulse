@@ -357,11 +357,6 @@ impl Registry {
         routed.map_or_else(|| future::ready(Err(unserved(source.as_str()))).boxed(), |(source, _)| source.import(path))
     }
 
-    pub fn remove_import(&self, offer: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
-        let routed = self.route(offer.source(), |c| c.imports.as_ref());
-        routed.map_or_else(|| future::ready(Err(unserved(offer))).boxed(), |(source, _)| source.remove(offer))
-    }
-
     fn entries(&self) -> std::sync::RwLockReadGuard<'_, Vec<Entry>> {
         self.entries.read().unwrap_or_else(PoisonError::into_inner)
     }

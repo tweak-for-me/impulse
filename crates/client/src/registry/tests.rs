@@ -97,11 +97,6 @@ impl Imports for Fake {
     fn import(&self, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>> {
         future::ready(Ok(self.trainer(&path.to_string_lossy()))).boxed()
     }
-
-    fn remove(&self, offer: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
-        self.log.lock().unwrap().push(format!("remove {offer}"));
-        future::ready(Ok(())).boxed()
-    }
 }
 
 impl Fake {
@@ -182,7 +177,7 @@ fn a_game_whose_source_has_no_overlay_is_unsupported() {
 
 #[test]
 fn imports_list_every_source_and_go_to_the_one_named() {
-    let (registry, a, _) = registry();
+    let (registry, ..) = registry();
     let first: Vec<Imported> = block_on(registry.imported().next()).unwrap();
     let mut names: Vec<&str> = first.iter().map(|imported| imported.name.as_str()).collect();
     names.sort_unstable();
@@ -197,8 +192,6 @@ fn imports_list_every_source_and_go_to_the_one_named() {
         block_on(registry.import(&SourceId::new("c").unwrap(), PathBuf::new())).err().map(|e| e.kind),
         Some(FailureKind::Unsupported)
     );
-    block_on(registry.remove_import(&Ref::parse("a:t").unwrap())).unwrap();
-    assert_eq!(a.logged(), ["remove a:t"]);
 }
 
 #[test]
