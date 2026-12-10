@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity(), Panel.Events {
     private var panel: Panel? = null
     private var pageBars = 0
 
-    // What waits for the local network prompt; a scan asks first, so no code ever waits.
+    // What waits for the local network prompt: a scan or a load, never a code.
     private var granted: () -> Unit = {}
 
     private val scanner = registerForActivityResult(ScanContract(), ::scanned)
@@ -123,8 +123,11 @@ class MainActivity : ComponentActivity(), Panel.Events {
         recreate()
     }
 
-    private fun open(code: String? = null) = withNetwork {
-        val origin = host ?: return@withNetwork show(Screen.Welcome)
+    private fun open() = withNetwork { load(null) }
+
+    /** A code comes from a scan, which asked for the network before it. */
+    private fun load(code: String?) {
+        val origin = host ?: return show(Screen.Welcome)
         val panel = panel ?: Panel(WebView(this).also(page::addView), this).also { panel = it }
         panel.open(origin, code)
         if (!page.isVisible) show(Screen.Connecting)
@@ -192,7 +195,7 @@ class MainActivity : ComponentActivity(), Panel.Events {
         when {
             pairing != null -> {
                 host = pairing.origin
-                open(pairing.code)
+                load(pairing.code)
             }
             text != null -> Toast.makeText(this, R.string.android_scan_wrong, Toast.LENGTH_LONG).show()
             result.originalIntent?.hasExtra(Intents.Scan.MISSING_CAMERA_PERMISSION) == true -> show(Screen.CameraOff)

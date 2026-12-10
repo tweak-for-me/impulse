@@ -28,11 +28,12 @@ class Panel(private val web: WebView, private val events: Events) {
         fun gone()
     }
 
+    private enum class Load { Pending, Shown, Failed }
+
     private var origin: String? = null
 
-    // The origin's page is up. A failed load still commits Chromium's error page: `failed` keeps it from counting.
-    private var loaded = false
-    private var failed = false
+    // The origin's page. A failed load still commits Chromium's error page: `Failed` keeps it from counting.
+    private var load = Load.Pending
 
     init {
         web.settings.apply {
@@ -48,7 +49,7 @@ class Panel(private val web: WebView, private val events: Events) {
     /** Loads the origin's page; a new code for its loaded page changes only the fragment, so the page pairs in place. */
     fun open(origin: String, code: String?) {
         val url = code?.let { "$origin/#$it" } ?: "$origin/"
-        if (origin == this.origin && loaded && code != null) {
+        if (origin == this.origin && load == Load.Shown && code != null) {
             web.loadUrl(url)
             return events.shown()
         }
@@ -59,8 +60,7 @@ class Panel(private val web: WebView, private val events: Events) {
             }
             this.origin = origin
         }
-        loaded = false
-        failed = false
+        load = Load.Pending
         web.loadUrl(url)
     }
 
@@ -85,8 +85,8 @@ class Panel(private val web: WebView, private val events: Events) {
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
-            if (failed) return
-            loaded = true
+            if (load == Load.Failed) return
+            load = Load.Shown
             events.shown()
         }
 
@@ -97,8 +97,7 @@ class Panel(private val web: WebView, private val events: Events) {
 
         private fun fail(request: WebResourceRequest) {
             if (!request.isForMainFrame) return
-            loaded = false
-            failed = true
+            load = Load.Failed
             events.unreachable()
         }
 
