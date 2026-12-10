@@ -89,8 +89,9 @@ fn a_paired_socket_gets_the_views_sends_commands_and_ends_on_revoke() {
         };
         assert!(socket(&"f".repeat(64)).await.is_err());
         let mut socket = socket(TOKEN).await.unwrap();
-        let first = socket.next().await.unwrap().unwrap();
-        assert!(first.to_text().unwrap().contains(r#""type":"run""#));
+        for kind in [r#""type":"hello""#, r#""type":"run""#] {
+            assert!(socket.next().await.unwrap().unwrap().to_text().unwrap().contains(kind));
+        }
         socket.send(Message::text(r#"{ "type": "stop", "game": 3 }"#)).await.unwrap();
         assert!(socket.next().await.unwrap().unwrap().to_text().unwrap().contains("library"));
         assert_eq!(commands.borrow().as_slice(), [Command::Stop { game: 3 }]);

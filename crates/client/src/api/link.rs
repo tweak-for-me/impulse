@@ -11,7 +11,7 @@ use futures::{
     channel::{mpsc, oneshot},
 };
 
-use super::{Command, PanelScript, View};
+use super::{Command, PanelScript, VERSION, View};
 
 /// Asks waiting for the app; a full queue holds the asking socket back.
 const ASKS: usize = 64;
@@ -60,11 +60,13 @@ impl ServerSide {
     }
 }
 
-/// The server's side, and the app's: the views it publishes and the asks it answers.
+/// The server's side, and the app's: the views it publishes, the hello already among them, and the asks it answers.
 pub fn link() -> (ServerSide, Views, impl Stream<Item = Ask> + Unpin) {
     let (sender, receiver) = mpsc::channel(ASKS);
     let board = Arc::new(Mutex::new(Board::default()));
-    (ServerSide { asks: sender, feed: Feed(board.clone()) }, Views(board), receiver)
+    let views = Views(board.clone());
+    views.publish(&View::Hello { version: VERSION });
+    (ServerSide { asks: sender, feed: Feed(board) }, views, receiver)
 }
 
 /// The app's hand on the board.
@@ -251,8 +253,9 @@ mod tests {
         views.note(7, "refused");
         views.note(8, "other");
         let sent = server.feed().since(7, &mut seen).unwrap();
-        assert_eq!(sent.len(), 3);
-        assert!(sent[0].contains(r#""type":"trainer""#) && sent[1].contains(r#""game":2"#) && sent[2].contains("refused"));
+        assert_eq!(sent.len(), 4);
+        assert!(sent[0].contains(r#""type":"hello""#) && sent[1].contains(r#""type":"trainer""#));
+        assert!(sent[2].contains(r#""game":2"#) && sent[3].contains("refused"));
         assert!(server.feed().since(7, &mut seen).unwrap().is_empty());
         views.close(7);
         assert!(server.feed().since(7, &mut seen).is_none());
@@ -293,7 +296,6 @@ mod tests {
         views.publish(&View::Library { games: Vec::new() });
         views.publish(&View::Locale { tag: "ja".into(), layers: Vec::new(), script: PanelScript::Ja });
         views.publish(&View::Theme { vars: vec![("--unit".into(), "4px".into())] });
-        views.publish(&View::Hello { version: 3 });
         let sent = server.feed().since(1, &mut seen).unwrap();
         let kinds: Vec<_> = sent.iter().map(|json| serde_json::from_str::<serde_json::Value>(json).unwrap()["type"].clone()).collect();
         assert_eq!(kinds, ["hello", "theme", "locale", "library"]);
@@ -316,9 +318,9 @@ mod tests {
         let huge = format!("panel-big = {}", "x".repeat(LOCALE_LIMIT));
         views.publish(&View::Locale { tag: "fr".into(), layers: vec![huge, small.clone()], script: PanelScript::Default });
         let sent = server.feed().since(1, &mut seen).unwrap();
-        assert_eq!(sent.len(), 1);
-        assert!(sent[0].len() < LOCALE_LIMIT);
-        let parsed: serde_json::Value = serde_json::from_str(&sent[0]).unwrap();
+        let [_hello, locale] = &sent[..] else { panic!("{} views", sent.len()) };
+        assert!(locale.len() < LOCALE_LIMIT);
+        let parsed: serde_json::Value = serde_json::from_str(locale).unwrap();
         assert_eq!(parsed["layers"], serde_json::json!([small]));
     }
 }

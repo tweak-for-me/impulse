@@ -33,14 +33,13 @@ use crate::{
 pub struct Dirty(u8);
 
 impl Dirty {
-    pub const HELLO: Self = Self(1);
-    pub const LIBRARY: Self = Self(2);
-    pub const TRAINER: Self = Self(4);
-    pub const RUN: Self = Self(8);
-    pub const VALUES: Self = Self(16);
-    pub const LOCALE: Self = Self(32);
-    pub const THEME: Self = Self(64);
-    pub const ALL: Self = Self(127);
+    pub const LIBRARY: Self = Self(1);
+    pub const TRAINER: Self = Self(2);
+    pub const RUN: Self = Self(4);
+    pub const VALUES: Self = Self(8);
+    pub const LOCALE: Self = Self(16);
+    pub const THEME: Self = Self(32);
+    pub const ALL: Self = Self(63);
 
     fn has(self, other: Self) -> bool {
         self.0 & other.0 != 0
@@ -58,7 +57,6 @@ impl BitOr for Dirty {
 /// The last of each view sent.
 #[derive(Default)]
 pub struct Shown {
-    hello: Option<View>,
     theme: Option<View>,
     locale: Option<View>,
     library: Option<View>,
@@ -92,9 +90,6 @@ impl Remote {
                 *kept = Some(view);
             }
         };
-        if dirty.has(Dirty::HELLO) {
-            send(&mut shown.hello, View::Hello { version: api::VERSION });
-        }
         if dirty.has(Dirty::THEME) {
             send(&mut shown.theme, theme(cx));
         }
