@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { TwButton, TwNumberField } from '@tweak/ui';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import type { Control } from '@/api';
 import { useLanguage, useT } from '@/i18n/texts';
@@ -26,6 +26,8 @@ watch(
     () => waiting.value !== null,
     (staged) => emit('staged', staged),
 );
+// The draft goes with the control, as when the row moves it at the layout's breakpoint.
+onBeforeUnmount(() => emit('staged', false));
 
 const current = computed({
     get: () => waiting.value ?? shown.value ?? 0,
