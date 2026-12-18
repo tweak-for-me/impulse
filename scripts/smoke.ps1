@@ -5,11 +5,13 @@ Screenshots of the main states into target\smoke\<label>\, to compare before and
 
   scripts\smoke.ps1 before
   scripts\smoke.ps1 before-fr -Language fr
+  scripts\smoke.ps1 mem -Exe target\release\Impulse.exe -Steps 'wait:6000;mem:'
 #>
 param(
     [Parameter(Mandatory)][string]$Label,
     [string]$Steps,
-    [string]$Language
+    [string]$Language,
+    [string]$Exe
 )
 $out = Join-Path $PSScriptRoot "..\target\smoke\$Label"
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -59,7 +61,9 @@ try {
         $text = $text -replace '("bounds"\s*:\s*\[\s*[^,]+,\s*[^,]+,)[^\]]*\]', '$1 1280.0, 800.0]'
         [IO.File]::WriteAllText($window, $text)
     }
-    & (Join-Path $PSScriptRoot 'ui.ps1') -Steps $Steps
+    $run = @{ Steps = $Steps }
+    if ($Exe) { $run.Exe = $Exe }
+    & (Join-Path $PSScriptRoot 'ui.ps1') @run
 } finally {
     Restore-Kept
 }

@@ -70,8 +70,12 @@ public static class W {
 }
 '@
 [W]::SetProcessDPIAware() | Out-Null
-# The same exe twice would share its data directory; an installed Impulse beside it is allowed.
-if (Get-Process impulse -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Resolve-Path $Exe).Path }) { throw 'Impulse is already running: close it first' }
+# The same exe twice would share its data directory; an installed Impulse beside a debug build is allowed. A release
+# build would only show the running one and exit.
+$path = (Resolve-Path $Exe).Path
+$running = Get-Process impulse -ErrorAction SilentlyContinue
+if ($running | Where-Object { $_.Path -eq $path }) { throw 'Impulse is already running: close it first' }
+if ($running -and $path -notlike '*\debug\*') { throw 'another Impulse is running: a release build cannot start beside it' }
 
 $p = if ($Arguments) { Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru } else { Start-Process -FilePath $Exe -PassThru }
 try {
