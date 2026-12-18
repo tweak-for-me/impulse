@@ -23,6 +23,8 @@ use log::{LevelFilter, Log, Metadata};
 pub const CAPACITY: usize = 5000;
 const FILE_LIMIT: u64 = 2 << 20;
 const APP: &str = "impulse";
+/// A family gpui-component resolves once per start to learn the fallback's face: a probe, not a missing font.
+const FONT_PROBE: &str = "gpui-kit-font-that-is-not-installed";
 /// The workspace's crates: their records are kept from Debug up, the others' from Warn.
 const OURS: [&str; 28] = [
     APP,
@@ -188,6 +190,9 @@ impl Log for Journal {
         };
         // Formatted before the lock: a `Display` impl may log too.
         let message = scrub(&record.args().to_string());
+        if probe(target, &message) {
+            return;
+        }
         let time = Local::now();
         let mut state = self.lock();
         let record = Arc::new(Record { seq: state.next_seq, time, level: record.level(), source: source.to_owned(), message });
@@ -214,6 +219,10 @@ impl Log for Journal {
     }
 
     fn flush(&self) {}
+}
+
+fn probe(target: &str, message: &str) -> bool {
+    target == "gpui::text_system" && message.contains(FONT_PROBE)
 }
 
 fn crate_of(target: &str) -> &str {
@@ -265,5 +274,13 @@ mod tests {
             assert!(OURS.contains(&name.replace('-', "_").as_str()), "{name} is missing from OURS");
         }
         assert_eq!(crate_of("wand::catalog"), "wand");
+    }
+
+    #[test]
+    fn only_the_font_probe_is_dropped() {
+        let failed = |family: &str| format!("failed to load font Font {{ family: \"{family}\", features: FontFeatures }}");
+        assert!(probe("gpui::text_system", &failed(FONT_PROBE)));
+        assert!(!probe("gpui::text_system", &failed("Exo 2")));
+        assert!(!probe("shell", &failed(FONT_PROBE)));
     }
 }
