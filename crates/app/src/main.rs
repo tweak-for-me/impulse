@@ -95,11 +95,11 @@ fn main() {
         });
         #[cfg(not(feature = "remote"))]
         let serve = None;
-        gpui_kit::open_window(options, cx, |window, cx| {
+        let opened = gpui_kit::open_window(options, cx, move |window, cx| {
             cx.new(|cx| Root::new(registry, plugins, data_dir, Provided { serve, elevation, cloud, engines, prefs }, window, cx))
-        })
-        .expect("failed to open window");
-        // gpui-pre-windows keeps running after the last window closes.
+        });
+        cx.spawn(async move |_| opened.await.expect("failed to open window")).detach();
+        // GPUI's Windows platform keeps running after the last window closes.
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 journal::closing();

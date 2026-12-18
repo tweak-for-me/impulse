@@ -31,7 +31,7 @@ chrono = { workspace = true, features = ["clock"] }
 blocking.workspace = true
 futures.workspace = true
 gpui-kit.workspace = true
-gpui-pre-windows.workspace = true
+gpui_platform_windows.workspace = true
 image = { workspace = true, features = ["webp", "png", "jpeg", "bmp"] }
 log.workspace = true
 qrcodegen.workspace = true

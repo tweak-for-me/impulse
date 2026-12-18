@@ -149,7 +149,7 @@ pub(super) async fn type_keys(
         // A key queued before the HUD was ready or after it began to leave goes nowhere.
         let Some(game) = layer.read_with(cx, |layer, _| layer.typing_into())? else { continue };
         let modifiers = Modifiers { control: held.control, alt: held.alt, shift: held.shift, ..Modifiers::default() };
-        let keystroke = gpui_windows::keystroke_in(vk.into(), scan, modifiers, topmost::key_state(held), topmost::layout(game));
+        let keystroke = gpui_platform_windows::keystroke_in(vk.into(), scan, modifiers, topmost::key_state(held), topmost::layout(game));
         let Some(keystroke) = keystroke else { continue };
         cx.update(|window, cx| window.dispatch_keystroke(keystroke, cx))?;
     }
@@ -174,7 +174,9 @@ mod tests {
 
     #[test]
     fn a_key_typed_in_the_game_is_named_as_gpui_names_it_and_a_modifier_is_no_key() {
-        let key = |vk: u16| gpui_windows::keystroke_in(vk, 0, Modifiers::default(), [0; 256], topmost::layout(0)).map(|stroke| stroke.key);
+        let key = |vk: u16| {
+            gpui_platform_windows::keystroke_in(vk, 0, Modifiers::default(), [0; 256], topmost::layout(0)).map(|stroke| stroke.key)
+        };
         assert_eq!((key(0x0D).as_deref(), key(0x7B).as_deref()), (Some("enter"), Some("f12")));
         // Sided too: the hook reports them so.
         for vk in [0x10, 0xA0, 0xA1, 0x11, 0xA2, 0xA3, 0x12, 0xA4, 0xA5, 0x5B, 0x5C, 0x14, 0xE7] {

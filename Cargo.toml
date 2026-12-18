@@ -56,9 +56,9 @@ fluent-syntax = "0.12"
 form_urlencoded = "1"
 futures = "0.3"
 getrandom = "0.4"
-gpui-kit = "=0.11.0"
+gpui-kit = "=1.0.0"
 # Only for `keystroke_in`: the rest comes through `gpui-kit`.
-gpui-pre-windows = { version = "=0.3.14", default-features = false }
+gpui_platform_windows = { version = "=0.3.0", default-features = false }
 h2 = "0.4"
 httparse = "1"
 http = "1"
@@ -117,9 +117,23 @@ allow_attributes_without_reason = "warn"
 
 # The GPUI fork is tweak-ui's, the sibling repository checked out beside this one.
 [patch.crates-io]
-gpui-pre = { path = "../tweak-ui/vendor/gpui-pre" }
-gpui-pre-apple = { path = "../tweak-ui/vendor/gpui-pre-apple" }
-gpui-pre-windows = { path = "../tweak-ui/vendor/gpui-pre-windows" }
+gpui = { path = "../tweak-ui/vendor/gpui/crates/gpui" }
+gpui-macros = { path = "../tweak-ui/vendor/gpui/crates/gpui_macros" }
+gpui_http_client = { path = "../tweak-ui/vendor/gpui/crates/http_client" }
+gpui_platform = { path = "../tweak-ui/vendor/gpui/crates/gpui_platform" }
+gpui_platform_apple = { path = "../tweak-ui/vendor/gpui/crates/gpui_platform_apple" }
+gpui_platform_ios = { path = "../tweak-ui/vendor/gpui/crates/gpui_platform_ios" }
+gpui_platform_linux = { path = "../tweak-ui/vendor/gpui/crates/gpui_platform_linux" }
+gpui_platform_macos = { path = "../tweak-ui/vendor/gpui/crates/gpui_platform_macos" }
+gpui_platform_web = { path = "../tweak-ui/vendor/gpui/crates/gpui_platform_web" }
+gpui_platform_windows = { path = "../tweak-ui/vendor/gpui/crates/gpui_platform_windows" }
+gpui_refineable = { path = "../tweak-ui/vendor/gpui/crates/refineable" }
+gpui_renderer_d3d11 = { path = "../tweak-ui/vendor/gpui/crates/gpui_renderer_d3d11" }
+gpui_renderer_wgpu = { path = "../tweak-ui/vendor/gpui/crates/gpui_renderer_wgpu" }
+gpui_scheduler = { path = "../tweak-ui/vendor/gpui/crates/gpui_scheduler" }
+gpui_shared_string = { path = "../tweak-ui/vendor/gpui/crates/gpui_shared_string" }
+gpui_sum_tree = { path = "../tweak-ui/vendor/gpui/crates/sum_tree" }
+gpui_util = { path = "../tweak-ui/vendor/gpui/crates/gpui_util" }
 
 # Full debug info made linking most of a rebuild; line tables keep backtraces.
 [profile.dev]

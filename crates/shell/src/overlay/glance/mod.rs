@@ -13,7 +13,7 @@ use std::mem;
 
 use anyhow::Result;
 use futures::{StreamExt, channel::mpsc};
-use gpui_kit::{App, AsyncApp, Context, Entity, Task, WeakEntity, px, size};
+use gpui_kit::{App, AsyncApp, Context, Entity, WeakEntity, px, size};
 use model::CanvasEvent;
 use popup::{Popup, fit, open};
 use topmost::Area;
@@ -129,7 +129,6 @@ pub(super) struct Glance {
     panes: [Pane; 4],
     in_game: Entity<InGame>,
     wake: mpsc::UnboundedSender<()>,
-    _calls: Task<()>,
 }
 
 impl Glance {
@@ -200,9 +199,11 @@ impl Glance {
         .detach();
         // The app quits once its last window closes.
         cx.on_release(|glance, cx| glance.close(cx)).detach();
-        let calls = cx.spawn(async move |glance, cx| {
+        // Detached: a window still opening when the glance goes is removed, and the loop ends with `wake`.
+        cx.spawn(async move |glance, cx| {
             let _ = calls(glance, woken, cx).await;
-        });
+        })
+        .detach();
         Self {
             docks,
             maps,
@@ -217,7 +218,6 @@ impl Glance {
             panes: [Pane::new(Kind::Minimap), Pane::new(Kind::Nearby), Pane::new(Kind::Tracking), Pane::new(Kind::Toasts)],
             in_game,
             wake,
-            _calls: calls,
         }
     }
 
@@ -384,15 +384,24 @@ async fn calls(glance: WeakEntity<Glance>, mut woken: mpsc::UnboundedReceiver<()
         while let Some(call) = glance.update(cx, |glance, cx| glance.next(cx))? {
             match call {
                 Call::Open(at) => {
-                    let (kind, maps, layer, rail, hidden) = glance.read_with(cx, |glance, cx| {
+                    let (kind, maps, layer, rail) = glance.read_with(cx, |glance, cx| {
                         let rail = glance.notes.read(cx).rail().clone();
-                        (glance.panes[at].kind, glance.maps.clone(), glance.layer.clone(), rail, glance.hidden)
+                        (glance.panes[at].kind, glance.maps.clone(), glance.layer.clone(), rail)
                     })?;
-                    let popup = open(kind, maps, layer, rail, cx)?;
+                    let popup = open(kind, maps, layer, rail, cx).await?;
+                    let (hwnd, window) = (popup.hwnd, popup.window);
                     // Before the first show, so it never takes the input.
-                    topmost::pass_through(popup.hwnd);
-                    topmost::exclude_from_capture(popup.hwnd, hidden);
-                    glance.update(cx, |glance, _| glance.panes[at].popup = Some(popup))?;
+                    topmost::pass_through(hwnd);
+                    // The window opens a tick later: capture is read now, and the next pass closes it if no longer due.
+                    let hidden = glance.read_with(cx, |glance, _| glance.hidden);
+                    let kept = hidden.and_then(|hidden| {
+                        topmost::exclude_from_capture(hwnd, hidden);
+                        glance.update(cx, |glance, _| glance.panes[at].popup = Some(popup))
+                    });
+                    if kept.is_err() {
+                        window.update(cx, |_, window, _| window.remove_window()).ok();
+                    }
+                    kept?;
                 }
                 Call::Mirror { pane, game, rect } => {
                     // The game is gone: the window stays topmost until the next change of what plays.

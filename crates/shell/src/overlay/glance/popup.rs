@@ -26,7 +26,13 @@ pub(super) struct Popup {
     pub mirrored: Option<Area>,
 }
 
-pub(super) fn open(kind: Kind, maps: Entity<Maps>, layer: Entity<Layer>, rail: Entity<EdgeToasts>, cx: &mut AsyncApp) -> Result<Popup> {
+pub(super) async fn open(
+    kind: Kind,
+    maps: Entity<Maps>,
+    layer: Entity<Layer>,
+    rail: Entity<EdgeToasts>,
+    cx: &mut AsyncApp,
+) -> Result<Popup> {
     let options = WindowOptions {
         titlebar: None,
         focus: false,
@@ -42,8 +48,8 @@ pub(super) fn open(kind: Kind, maps: Entity<Maps>, layer: Entity<Layer>, rail: E
         },
         ..Default::default()
     };
-    let window = cx.update(|cx| {
-        cx.open_window(options, |_, cx| {
+    let window = cx
+        .open_window(options, move |_, cx| {
             let card = match kind {
                 Kind::Minimap => Card::Minimap(cx.new(|cx| Minimap::new(maps.read(cx).live_map().clone(), cx))),
                 Kind::Nearby => Card::Nearby(cx.new(|cx| NearbyToast::new(maps, layer, false, cx))),
@@ -52,7 +58,7 @@ pub(super) fn open(kind: Kind, maps: Entity<Maps>, layer: Entity<Layer>, rail: E
             };
             cx.new(|_| card)
         })
-    })?;
+        .await?;
     let hwnd = window.update(cx, |_, window, _| crate::hwnd(window))?.ok_or_else(|| anyhow::anyhow!("the HUD has no window handle"))?;
     Ok(Popup { window, hwnd, placed: None, delivered: Rc::default(), mirrored: None })
 }
