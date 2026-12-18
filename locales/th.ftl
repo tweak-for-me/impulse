@@ -1459,6 +1459,7 @@ panel-placeholder-connecting = กำลังเชื่อมต่อกั�
 panel-placeholder-pick = เลือกเกม
 panel-placeholder-pick-body = ไม่มีเกมที่เปิดอยู่ เปิดคลังเกมแล้วเลือกหนึ่งเกม
 panel-placeholder-browse = เปิดคลังเกม
+# panel-map-title = Map
 panel-library-title = คลังเกม
 panel-library-count = { $count ->
     [one] { $count } เกม

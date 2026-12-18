@@ -1445,6 +1445,7 @@ panel-placeholder-connecting = Impulseに接続中
 panel-placeholder-pick = ゲームを選択
 panel-placeholder-pick-body = ゲームが開かれていません。ライブラリを開いてゲームを選択してください。
 panel-placeholder-browse = ライブラリを開く
+# panel-map-title = Map
 panel-library-title = ライブラリ
 panel-library-count = { $count ->
     *[other] { $count } 件のゲーム

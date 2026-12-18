@@ -1456,6 +1456,7 @@ panel-placeholder-connecting = Impulse에 연결 중
 panel-placeholder-pick = 게임 선택
 panel-placeholder-pick-body = 열려 있는 게임이 없습니다. 라이브러리를 열어 게임을 선택하세요.
 panel-placeholder-browse = 라이브러리 열기
+# panel-map-title = Map
 panel-library-title = 라이브러리
 panel-library-count = 게임 { $count }개
 panel-library-search = 게임 검색

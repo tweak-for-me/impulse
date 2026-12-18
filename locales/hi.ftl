@@ -1502,6 +1502,7 @@ panel-placeholder-connecting = Impulse से जुड़ रहा है
 panel-placeholder-pick = कोई गेम चुनें
 panel-placeholder-pick-body = कोई गेम खुला नहीं है। लाइब्रेरी खोलें और कोई चुनें।
 panel-placeholder-browse = लाइब्रेरी खोलें
+# panel-map-title = Map
 panel-library-title = लाइब्रेरी
 panel-library-count = { $count ->
     [one] { $count } गेम

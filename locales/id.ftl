@@ -1456,6 +1456,7 @@ panel-placeholder-connecting = Menyambungkan ke Impulse
 panel-placeholder-pick = Pilih game
 panel-placeholder-pick-body = Belum ada game yang terbuka. Buka pustaka lalu pilih satu.
 panel-placeholder-browse = Buka pustaka
+# panel-map-title = Map
 panel-library-title = Pustaka
 panel-library-count = { $count } game
 panel-library-search = Cari game

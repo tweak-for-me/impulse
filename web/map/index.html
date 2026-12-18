@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Map · 10k</title>
+  <link rel="icon" href="data:,">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; background: #11282e; color: #e6efeb; font: 600 14px system-ui; }
+    a, output { position: fixed; z-index: 1; background: #091a20ed; border: 1px solid #98c2be52; border-radius: 8px; }
+    a { top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); padding: 13px 18px; color: inherit; text-decoration: none; }
+    output { bottom: calc(12px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; padding: 10px 14px; text-align: center; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <a href="/" draggable="false">‹ Panel</a>
+  <output>Loading map…</output>
+  <script type="module">
+    window.impulseBack = () => { location.replace('/'); return true; };
+    const message = document.querySelector('output');
+    let lost = false;
+    document.addEventListener('webglcontextlost', event => {
+      event.preventDefault();
+      lost = true;
+      message.textContent = 'Restoring map…';
+      message.hidden = false;
+    }, true);
+    document.addEventListener('webglcontextrestored', () => location.reload(), true);
+    try {
+      const { default: init, stats } = await import('/map/map.js');
+      const { memory } = await init();
+      window.mapStats = () => ({ ...JSON.parse(stats()), wasmBytes: memory.buffer.byteLength });
+      const deadline = performance.now() + 15000;
+      function ready() {
+        if (lost) return;
+        const state = window.mapStats();
+        if (state.frames && !state.pending && !state.loading && !state.failed) {
+          performance.mark('map-ready');
+          message.hidden = true;
+        } else if (state.failed || performance.now() > deadline) {
+          message.textContent = state.failed ? 'Could not load map tiles. Reload to retry.' : 'Map did not start. Reload to retry.';
+        } else requestAnimationFrame(ready);
+      }
+      requestAnimationFrame(ready);
+    } catch (error) {
+      message.textContent = 'Map unavailable';
+      console.error(error);
+    }
+  </script>
+</body>
+</html>

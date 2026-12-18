@@ -1498,6 +1498,7 @@ panel-placeholder-connecting = Impulse'a bağlanıyor
 panel-placeholder-pick = Bir oyun seç
 panel-placeholder-pick-body = Açık oyun yok. Kütüphaneyi açıp birini seç.
 panel-placeholder-browse = Kütüphaneyi aç
+# panel-map-title = Map
 panel-library-title = Kütüphane
 panel-library-count = { $count ->
     [one] { $count } oyun

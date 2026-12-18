@@ -1552,6 +1552,7 @@ panel-placeholder-connecting = Conectando con Impulse
 panel-placeholder-pick = Elige un juego
 panel-placeholder-pick-body = No hay ningún juego abierto. Abre la biblioteca y elige uno.
 panel-placeholder-browse = Abrir la biblioteca
+# panel-map-title = Map
 panel-library-title = Biblioteca
 panel-library-count = { $count ->
     [one] { $count } juego

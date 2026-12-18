@@ -19,9 +19,10 @@ fn root() -> PathBuf {
 }
 
 /// Not ours: history, builds and the panel's and the Android app's tools.
-const SKIPPED: [&str; 8] = [
+const SKIPPED: [&str; 9] = [
     ".git",
     "target",
+    "web/map/target",
     "web/panel/node_modules",
     "web/panel/dist",
     "android/.gradle",

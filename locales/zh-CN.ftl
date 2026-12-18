@@ -1445,6 +1445,7 @@ panel-placeholder-connecting = 正在连接 Impulse
 panel-placeholder-pick = 选择一个游戏
 panel-placeholder-pick-body = 没有打开的游戏。打开游戏库并选择一个。
 panel-placeholder-browse = 打开游戏库
+# panel-map-title = Map
 panel-library-title = 游戏库
 panel-library-count = { $count ->
     *[other] { $count } 个游戏

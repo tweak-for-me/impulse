@@ -1571,6 +1571,7 @@ panel-placeholder-connecting = Подключение к Impulse
 panel-placeholder-pick = Выберите игру
 panel-placeholder-pick-body = Откройте библиотеку и выберите игру.
 panel-placeholder-browse = Открыть библиотеку
+# panel-map-title = Map
 panel-library-title = Библиотека
 panel-library-count = { $count ->
     [one] { $count } игра

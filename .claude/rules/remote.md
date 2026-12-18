@@ -14,6 +14,7 @@ The remote panel's server: the built panel, `POST /pair`, covers and the WebSock
 
 ## Traps
 - The panel is embedded (`rust-embed`, `debug-embed`): a build without `web/panel/dist` answers 503; a new panel build shows at the next cargo build.
+- The opt-in `/map` probe is public static test data only. A normal Vite build clears it from `dist`.
 - The WebSocket handshake is `async-tungstenite`'s, over the bytes the head read already took (`Replay`).
 - A socket sends the newest of each view kind, in order, and its device's notes; a revoked device's sockets close at their next look.
 - A token is the app's to check: the server passes the cookie on, whatever its shape.

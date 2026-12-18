@@ -1445,6 +1445,7 @@ panel-placeholder-connecting = 正在連線至 Impulse
 panel-placeholder-pick = 選擇遊戲
 panel-placeholder-pick-body = 目前沒有開啟任何遊戲，請開啟收藏庫並選擇一款遊戲。
 panel-placeholder-browse = 開啟收藏庫
+# panel-map-title = Map
 panel-library-title = 收藏庫
 panel-library-count = { $count ->
     *[other] { $count } 款遊戲

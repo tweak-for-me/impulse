@@ -97,11 +97,16 @@ async fn ask<T>(side: &ServerSide, make: impl FnOnce(oneshot::Sender<T>) -> Ask)
 const CACHE_NONE: &str = "no-store";
 const CACHE_ASSET: &str = "public, max-age=31536000, immutable";
 
-async fn file(stream: &mut TcpStream, path: &str, request: &Request, side: &ServerSide) {
-    let name = match path.split('?').next().unwrap_or_default().trim_start_matches('/') {
+fn asset_name(path: &str) -> &str {
+    match path.split('?').next().unwrap_or_default().trim_start_matches('/') {
         "" => "index.html",
+        "map" | "map/" => "map/index.html",
         name => name,
-    };
+    }
+}
+
+async fn file(stream: &mut TcpStream, path: &str, request: &Request, side: &ServerSide) {
+    let name = asset_name(path);
     match Panel::get(name) {
         Some(file) => {
             let themed = match name == "index.html" {
@@ -143,6 +148,8 @@ fn kind(name: &str) -> &'static str {
         "svg" => "image/svg+xml",
         "ico" => "image/x-icon",
         "png" => "image/png",
+        "jpg" => "image/jpeg",
+        "wasm" => "application/wasm",
         "woff2" => "font/woff2",
         "json" | "webmanifest" => "application/json",
         _ => "application/octet-stream",
@@ -251,6 +258,17 @@ mod tests {
     fn the_style_goes_on_the_root() {
         let page = styled(b"<!doctype html><html lang=\"en\"><head>", "--unit:4px;").unwrap();
         assert_eq!(page, b"<!doctype html><html style=\"--unit:4px;\" lang=\"en\"><head>");
+    }
+
+    #[test]
+    fn map_has_its_own_page_and_streamable_module() {
+        assert_eq!(asset_name("/?demo"), "index.html");
+        assert_eq!(asset_name("/map"), "map/index.html");
+        assert_eq!(asset_name("/map/?whole"), "map/index.html");
+        let module = asset_name("/map/map_bg.wasm");
+        assert_eq!(kind(module), "application/wasm");
+        assert_eq!(cache_of(module), CACHE_NONE);
+        assert_eq!(kind(asset_name("/map/tiles/0-0-0.jpg")), "image/jpeg");
     }
 
     #[test]
