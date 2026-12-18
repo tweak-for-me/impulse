@@ -1,0 +1,16 @@
+[package]
+name = "map-scene"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+model.workspace = true
+
+rustc-hash.workspace = true

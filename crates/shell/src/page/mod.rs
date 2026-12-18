@@ -248,7 +248,7 @@ impl Page {
         };
         let remote_view = serve.map(|serve| {
             let owners = (library.clone(), trainers.clone(), runs.clone());
-            let remote = cx.new(|cx| Remote::new(serve, settings.clone(), owners, &paths, cx));
+            let remote = cx.new(|cx| Remote::new(serve, settings.clone(), owners, maps.clone(), &paths, cx));
             cx.new(|cx| RemoteView::new(remote, settings.clone(), window, cx))
         });
         // A dialog over Settings would leave it mounted beneath.

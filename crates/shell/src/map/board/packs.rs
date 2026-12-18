@@ -1,7 +1,7 @@
 //! Packs on the board: My map written as one, a file read as one and taken in, off the UI thread, one at a time; and
 //! COMPARE ON MAP.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{borrow::Cow, path::PathBuf, rc::Rc};
 
 use anyhow::anyhow;
 use blocking::unblock;
@@ -17,6 +17,19 @@ use super::{Board, BoardEvent, Target};
 use crate::Load;
 
 impl Board {
+    /// Remote viewers and shared routes use enabled packs even during a desktop preview.
+    pub(in crate::map) fn effective(&self) -> Cow<'_, Saved> {
+        let mut saved = Cow::Borrowed(self.saved.as_ref());
+        if saved.original() {
+            saved.to_mut().set_original(false);
+        }
+        saved
+    }
+
+    pub(in crate::map) fn effective_layers(&self, map: &Map, saved: &Saved) -> Rc<Layers> {
+        if self.saved.original() { Rc::new(Layers::new(map, saved)) } else { self.layers.clone() }
+    }
+
     /// My map as a pack of `about`'s words, of the map named `title`; `None` while no map is up.
     pub fn pack(&self, title: &str, about: PackInfo, share: PackShare) -> Option<Export> {
         let (_, id) = self.shown()?;
@@ -104,6 +117,7 @@ impl Board {
         }
         self.recount();
         self.want_icons(cx);
+        cx.emit(crate::map::PanelChange::Content);
         self.filtered(cx);
     }
 

@@ -54,6 +54,8 @@ impl Server {
 
     /// Serves until dropped; dropping it closes every connection.
     pub async fn serve(self, side: ServerSide) {
+        // Declared first: the connections borrow it and drop before it.
+        let busy = http::Busy::default();
         let mut connections = FuturesUnordered::new();
         loop {
             // Full: the rest wait in the backlog.
@@ -62,7 +64,7 @@ impl Server {
             select! {
                 accepted = accept.fuse() => match accepted {
                     Ok((stream, peer)) if address::private(peer.ip()) => {
-                        connections.push(http::connection(stream, self.address, &side));
+                        connections.push(http::connection(stream, self.address, &side, &busy));
                     }
                     Ok(_) => {}
                     Err(e) => {

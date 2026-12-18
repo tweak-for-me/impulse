@@ -12,6 +12,15 @@ export function countMods(ready: Ready): number {
 
 export type Run = Of<'run'>;
 
+/** The open game's map offer: the game it is for, or none. */
+export type Maps = Of<'maps'>;
+
+/** A watched map: its scene (0 while pending or unavailable), the progress revision and why it failed. */
+export type MapState = Of<'map'>;
+
+/** A watcher's live view of the player on the scene, and what the run lets it do. */
+export type Player = Of<'player'>;
+
 export type Trainer = Of<'trainer'>;
 
 /** `lost`: never opened, or the server is gone; retried either way. */
@@ -34,6 +43,11 @@ export type State = {
     trainer: Trainer | null;
     values: Values | null;
     run: Run | null;
+    /** The game the app offers a map for; it outlives a lost link, as the library does. */
+    maps: Maps | null;
+    /** Only while this socket watches a map: gone with the socket. */
+    map: MapState | null;
+    player: Player | null;
     /** The newest note: the page shows each once, as it comes, the same words again too. */
     note: Of<'note'> | null;
 };
@@ -49,6 +63,9 @@ export const initial: State = {
     trainer: null,
     values: null,
     run: null,
+    maps: null,
+    map: null,
+    player: null,
     note: null,
 };
 
@@ -69,6 +86,12 @@ export function reduce(view: View): Partial<State> {
             return { values: view };
         case 'run':
             return { run: view };
+        case 'maps':
+            return { maps: view };
+        case 'map':
+            return { map: view };
+        case 'player':
+            return { player: view };
         case 'note':
             return { note: view };
     }
@@ -91,6 +114,11 @@ export function isLive(state: State): boolean {
 /** This socket's app said hello in our protocol: commands may go. */
 export function isOnline(state: State): boolean {
     return state.link === 'open' && !isOutdated(state);
+}
+
+/** The game `state` offers a map for, if it is `game`. */
+export function hasMap(state: State, game: number | null): boolean {
+    return game !== null && state.maps?.game === game;
 }
 
 /** The app speaks another protocol: this page is older than the app. */

@@ -11,6 +11,10 @@ use rust_embed::Embed;
 
 use crate::{socket, within};
 
+mod map;
+
+pub use map::Busy;
+
 const HEAD: usize = 8 * 1024;
 const BODY: usize = 256;
 const COOKIE: &str = "impulse";
@@ -31,7 +35,7 @@ struct Request {
     length: Option<usize>,
 }
 
-pub async fn connection(mut stream: TcpStream, address: SocketAddr, side: &ServerSide) {
+pub async fn connection(mut stream: TcpStream, address: SocketAddr, side: &ServerSide, busy: &Busy) {
     let Some(Some((mut read, at, request))) = within(head(&mut stream)).await else { return };
     let (host, origin) = (address.to_string(), format!("http://{address}"));
     if request.host.as_deref() != Some(host.as_str()) {
@@ -60,6 +64,7 @@ pub async fn connection(mut stream: TcpStream, address: SocketAddr, side: &Serve
                 None => refuse(&mut stream, StatusCode::NOT_FOUND).await,
             }
         }
+        ("GET", path) if path.starts_with("/map/") => map::get(&mut stream, path, &request, side, busy).await,
         ("GET", path) => file(&mut stream, path, &request, side).await,
         _ => refuse(&mut stream, StatusCode::NOT_FOUND).await,
     }
@@ -144,17 +149,23 @@ fn kind(name: &str) -> &'static str {
         "ico" => "image/x-icon",
         "png" => "image/png",
         "woff2" => "font/woff2",
+        "wasm" => "application/wasm",
         "json" | "webmanifest" => "application/json",
         _ => "application/octet-stream",
     }
 }
 
 fn image(bytes: &[u8]) -> &'static str {
+    raster(bytes).unwrap_or("application/octet-stream")
+}
+
+/// The type of a PNG, JPEG or WebP, by its first bytes; `None`: anything else.
+fn raster(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
-        [0x89, b'P', b'N', b'G', ..] => "image/png",
-        [0xff, 0xd8, ..] => "image/jpeg",
-        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
-        _ => "application/octet-stream",
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xff, 0xd8, ..] => Some("image/jpeg"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
     }
 }
 
@@ -251,6 +262,32 @@ mod tests {
     fn the_style_goes_on_the_root() {
         let page = styled(b"<!doctype html><html lang=\"en\"><head>", "--unit:4px;").unwrap();
         assert_eq!(page, b"<!doctype html><html style=\"--unit:4px;\" lang=\"en\"><head>");
+    }
+
+    #[test]
+    fn wasm_is_served_as_wasm() {
+        assert_eq!(kind("assets/map-abc123.wasm"), "application/wasm");
+        assert_eq!(kind("assets/map-abc123.js"), "text/javascript");
+    }
+
+    #[test]
+    fn a_built_panel_embeds_the_hashed_map_module() {
+        if Panel::get("index.html").is_none() {
+            return;
+        }
+        let name = Panel::iter().find(|name| name.ends_with(".wasm")).expect("run scripts/panel.ps1");
+        assert!(name.starts_with("assets/map_scene-"));
+        assert!(Panel::get(&name).unwrap().data.starts_with(b"\0asm"));
+    }
+
+    #[test]
+    fn only_png_jpeg_and_webp_are_images() {
+        assert_eq!(raster(b"\x89PNG\r\n"), Some("image/png"));
+        assert_eq!(raster(b"\xff\xd8\xff"), Some("image/jpeg"));
+        assert_eq!(raster(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(raster(b"<svg xmlns="), None);
+        assert_eq!(raster(b"GIF89a"), None);
+        assert_eq!(raster(b""), None);
     }
 
     #[test]

@@ -5,15 +5,13 @@ use gpui_kit::{
     App, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, Stateful, Task, Window, prelude::*,
     px,
 };
-use model::{Map, Point};
-
-use super::{
-    Stage,
+use map_scene::{
     camera::{Camera, Pixel},
-    marks::drawn_at,
-    overlays::Menu,
     pins,
 };
+use model::{Map, Point};
+
+use super::{Stage, marks::drawn_at, overlays::Menu};
 use crate::{
     Load,
     map::keys::{

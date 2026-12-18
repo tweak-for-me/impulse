@@ -91,6 +91,17 @@ impl Tracker {
         Lease { _every: every }
     }
 
+    /// The plane the heading is worked out on: the last leaseholder's.
+    pub fn frame(&self) -> Option<&Frame> {
+        self.frame.as_ref()
+    }
+
+    /// As `lease`, but none while a live lease holds another map's frame: taking it over would start that heading over.
+    pub fn lease_beside(&mut self, every: Duration, frame: &Frame, cx: &mut Context<Self>) -> Option<Lease> {
+        let held = self.leases.iter().any(|lease| lease.strong_count() > 0);
+        beside(self.frame.as_ref(), held, frame).then(|| self.lease(every, frame, cx))
+    }
+
     /// The next fix on `frame`'s map, asked for now; none when it is off that map or the player counts as lost.
     pub fn next_fix(&mut self, frame: &Frame, cx: &mut Context<Self>) -> oneshot::Receiver<Fix> {
         let (sender, fix) = oneshot::channel();
@@ -170,6 +181,11 @@ impl Tracker {
     }
 }
 
+/// Whether a lease on `wanted` leaves the heading of whoever holds `frame` as it is.
+fn beside(frame: Option<&Frame>, held: bool, wanted: &Frame) -> bool {
+    !held || frame == Some(wanted)
+}
+
 /// The plane's two axes must be numbers; a height the trainer does not tell is 0 (many trainers send none). With
 /// whether it was told.
 fn placed(frame: Option<&Frame>, mut position: [f64; 3]) -> Option<([f64; 3], bool)> {
@@ -191,7 +207,7 @@ fn placed(frame: Option<&Frame>, mut position: [f64; 3]) -> Option<([f64; 3], bo
 mod tests {
     use model::{Frame, Point};
 
-    use super::placed;
+    use super::{beside, placed};
 
     #[test]
     fn a_missing_height_is_zero_and_a_missing_plane_axis_no_fix() {
@@ -199,5 +215,15 @@ mod tests {
         assert_eq!(placed(Some(&frame), [1., f64::NAN, 2.]), Some(([1., 0., 2.], false)));
         assert_eq!(placed(Some(&frame), [1., 5., 2.]), Some(([1., 5., 2.], true)));
         assert_eq!(placed(Some(&frame), [1., 3., f64::NAN]), None);
+    }
+
+    #[test]
+    fn a_lease_beside_another_frame_waits_for_its_holder_to_let_go() {
+        let frame = Frame { axes: [0, 2, 1], origin: Point { x: 0.5, y: 0.5 }, scale: (1e-4, -1e-4) };
+        let other = Frame { scale: (2e-4, -2e-4), ..frame.clone() };
+        assert!(beside(None, false, &frame));
+        assert!(beside(Some(&other), false, &frame));
+        assert!(beside(Some(&frame), true, &frame));
+        assert!(!beside(Some(&other), true, &frame));
     }
 }

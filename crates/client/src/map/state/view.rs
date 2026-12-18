@@ -99,7 +99,7 @@ impl Filters {
 
 impl View {
     /// A map seen for the first time hides what its source hides by default.
-    pub(super) fn first(map: &Map) -> Self {
+    pub fn first(map: &Map) -> Self {
         let hidden = map.categories.iter().filter(|category| !category.shown);
         let hidden_groups = hidden.flat_map(|category| category.groups.iter().map(|group| group.id.clone())).collect();
         Self { filters: Filters { hidden_groups, ..Filters::default() }, ..Self::default() }

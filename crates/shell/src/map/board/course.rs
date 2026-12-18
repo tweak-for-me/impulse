@@ -56,7 +56,10 @@ impl Board {
 
     /// `located`'s group by id, which outlives a copy of the layers.
     pub fn group_id(&self, located: &Located) -> Option<Link> {
-        located.group.map(|at| self.layers.group(at).id.clone())
+        match &located.place {
+            Place::Mine(id) => self.saved.active_pin(id)?.group.clone(),
+            Place::Map(_) => located.group.map(|at| self.layers.group(at).id.clone()),
+        }
     }
 
     /// The tracked pin, while this board shows its map.
@@ -66,7 +69,12 @@ impl Board {
 
     pub fn routed(&self) -> Option<Located<'_>> {
         let route = self.routed_by()?;
-        self.locate_at(&route.spot.pin, route.index)
+        self.locate_at(&route.spot.pin, route.index, false)
+    }
+
+    pub(in crate::map) fn panel_routed(&self) -> Option<Located<'_>> {
+        let route = self.routed_by()?;
+        self.locate_at(&route.spot.pin, route.index, true)
     }
 
     fn routed_by(&self) -> Option<&Route> {
@@ -75,10 +83,10 @@ impl Board {
 
     /// `pin` on this board's map; `None` while another map shows or the pin is gone.
     pub fn locate(&self, pin: &Pinned) -> Option<Located<'_>> {
-        self.locate_at(pin, None)
+        self.locate_at(pin, None, true)
     }
 
-    fn locate_at(&self, pin: &Pinned, index: Option<usize>) -> Option<Located<'_>> {
+    fn locate_at(&self, pin: &Pinned, index: Option<usize>, shared: bool) -> Option<Located<'_>> {
         let Load::Ready(map) = &self.map else { return None };
         match pin {
             Pinned::Map(id) => {
@@ -89,7 +97,7 @@ impl Board {
                 Some(Located { name: &pin.name, at: pin.at, position: pin.position, found, group, place: Place::Map(index) })
             }
             Pinned::Mine(id) => {
-                let pin = self.saved.pin(id)?;
+                let pin = if shared { self.saved.active_pin(id) } else { self.saved.pin(id) }?;
                 let (at, found, group) = (plane(pin.at), self.saved.found_mine(pin), self.layers.group_of(pin));
                 Some(Located { name: &pin.name, at, position: pin.position, found, group, place: Place::Mine(pin.id.clone()) })
             }
@@ -123,25 +131,19 @@ impl Board {
     /// filter hides, or all on show when none (or it is gone).
     pub fn next_unfound(&self, player: [f64; 3], group: Option<&Link>, current: Option<&Pinned>) -> Option<Pinned> {
         let Load::Ready(map) = &self.map else { return None };
-        let group = group.and_then(|link| self.layers.at(link));
         let frame = map.frame.as_ref()?;
+        let saved = self.effective();
+        let layers = self.effective_layers(map, &saved);
+        let group = group.and_then(|link| layers.at(link));
         let marks = self.marks(map);
         let away = |at: Point| route::course(frame, player, false, at, None).distance;
         let pins = map.pins.iter().enumerate().filter(|(index, pin)| {
-            !self.saved.found(&pin.id)
-                && match group {
-                    Some(group) => pin.group == group && !self.layers.hides(*index),
-                    None => self.shows(map, *index),
-                }
+            !saved.found(&pin.id) && !layers.hides(*index) && group.map_or_else(|| self.shows(map, *index), |group| pin.group == group)
         });
         let pins = pins.map(|(index, pin)| (away(pin.at), Place::Map(index)));
-        let mine = self.saved.pins().filter(|pin| {
-            !self.saved.found_mine(pin)
-                && match group {
-                    Some(group) => self.layers.group_of(pin) == Some(group),
-                    None => marks.shows(pin),
-                }
-        });
+        let mine = saved
+            .pins()
+            .filter(|pin| !saved.found_mine(pin) && group.map_or_else(|| marks.shows(pin), |group| layers.group_of(pin) == Some(group)));
         let mine = mine.map(|pin| (away(plane(pin.at)), Place::Mine(pin.id.clone())));
         let current = current.and_then(|pin| pin.place(map));
         Some(route::next(pins.chain(mine).collect(), current.as_ref())?.pinned(map))
@@ -189,5 +191,64 @@ impl Board {
             true => self.untrack(cx),
             false => self.track(pin, cx),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use client::{
+        map::{
+            pack,
+            state::{PackInfo, PackShare, Saved},
+        },
+        storage::Paths,
+    };
+    use model::{Frame, Map};
+
+    use super::*;
+
+    #[test]
+    fn a_shared_route_advances_within_the_pack_group_while_comparing_original() {
+        let origin = Point { x: 0., y: 0. };
+        let map = Map {
+            tile_sets: vec![],
+            background: 0,
+            categories: vec![],
+            pins: vec![],
+            regions: vec![],
+            labels: vec![],
+            frame: Some(Frame { axes: [0, 1, 2], origin, scale: (1., 1.) }),
+            teleport: false,
+            unfinished: false,
+        };
+        let mut author = Saved::default();
+        let category = author.add_category("Food".into(), 1);
+        let group = author.add_group("Fruit".into(), Link::Own(category.to_string()), None, None);
+        for x in [0.1, 0.2] {
+            author.add_pin(Point { x, y: 0. }, None, "Apple".into(), Some(Link::Own(group.to_string())));
+        }
+        let about = PackInfo { name: "Market".into(), ..PackInfo::default() };
+        let export = author.export(&Ref::parse("s:m").unwrap(), "Market", about, PackShare::default());
+        let dir = std::env::temp_dir();
+        let file = dir.join(format!("impulse-route-{category}.zip"));
+        pack::write(&file, &export, &dir).unwrap();
+        let pack = pack::read(&file).unwrap();
+        std::fs::remove_file(file).unwrap();
+        let mut board = Board::new(Paths::new(Default::default()), Default::default());
+        let saved = board.saved_mut();
+        saved.add_pack(&map, &pack, false).unwrap();
+        let pins: Vec<_> = saved.pins().map(|p| p.id.clone()).collect();
+        saved.add_pin(origin, None, "Closer but outside the group".into(), None);
+        saved.set_original(true);
+        saved.set_found_mine(&pins[0], true);
+        board.map = Load::Ready(map.into());
+        board.recount();
+        let current = Pinned::Mine(pins[0].clone());
+        let here = board.locate(&current).unwrap();
+        assert!(here.found);
+        let group = board.group_id(&here);
+        let next = board.next_unfound([0.; 3], group.as_ref(), Some(&current));
+        assert_eq!(next, Some(Pinned::Mine(pins[1].clone())));
+        assert!(board.saved.original());
     }
 }

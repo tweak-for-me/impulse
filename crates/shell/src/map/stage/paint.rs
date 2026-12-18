@@ -11,21 +11,23 @@ use gpui_kit::{
     App, BorderStyle, Bounds, ContentMask, Context, DispatchPhase, Hitbox, Hsla, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels,
     TransformationMatrix, Window, point, px, quad, radians, rgb, size,
 };
+use map_scene::{
+    camera::{Camera, Pixel, extent},
+    pins::{self, GROUP_RADIUS, off_stage},
+};
 use model::{Map, Point, Tiles};
 
 use super::{
     PaintLook, Stage, Walk,
-    camera::{Camera, Pixel, extent},
     label::{LabelStyle, text},
     marks::drawn_at,
-    pins::{self, GROUP_RADIUS},
     route::Routing,
 };
 use crate::{
     Load,
     map::{
         board::{Changed, Marks, Pinned, Place},
-        markers::{FOUND_OPACITY, Look, Marker, SIZE, ink},
+        markers::{FOUND_OPACITY, Look, Marker, ink},
     },
     ui::assets::Icon,
 };
@@ -289,19 +291,19 @@ impl Stage {
     }
 
     pub(super) fn markers(&mut self, map: &Map, camera: &Camera, cx: &App) -> Rc<Vec<pins::Marker>> {
-        // Half-level steps: pins do not regroup on every wheel tick.
-        let step = (camera.span.log2() * 2.).round() as i32;
+        let step = pins::step_of(camera.span);
         if let Some((_, markers)) = self.shown.markers.as_ref().filter(|(held, _)| *held == step) {
             return markers.clone();
         }
         let board = self.board.read(cx);
-        let span = 2f64.powf(step as f64 / 2.);
+        let span = pins::step_span(step);
         let deepest = board.saved.view().tile_set_of(map).1.tiles.max_zoom;
         let close = span >= self.tile * 2f64.powi(deepest.into()) * 0.9;
         let view = board.saved.view();
         let clusters = view.look.clusters && (self.live.is_none() || view.look.mini_clusters);
         let found = |index: usize| board.saved.found(&map.pins[index].id);
-        let markers = Rc::new(pins::markers(&map.pins, |index| board.shows(map, index), found, span, close || !clusters));
+        let markers =
+            Rc::new(pins::markers(map.pins.iter().map(|pin| pin.at), |index| board.shows(map, index), found, span, close || !clusters));
         self.shown.markers = Some((step, markers.clone()));
         markers
     }
@@ -347,11 +349,6 @@ impl Stage {
             }
         }
     }
-}
-
-/// A selected marker reaches above its tip, and a cluster straddles it.
-pub(super) fn off_stage((x, y): Pixel, area: Pixel) -> bool {
-    x < -SIZE.0 || y < -GROUP_RADIUS || x > area.0 + SIZE.0 || y > area.1 + SIZE.1 * Look::Selected.scale()
 }
 
 /// What the tiles cover, else the pins, whole with room around them; the middle of the plane for a map without either.

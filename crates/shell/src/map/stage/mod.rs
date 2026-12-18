@@ -1,7 +1,6 @@
 //! The map itself: tiles, regions, labels, pins and the player, moved and zoomed, with what floats over it.
 //! A view of its own, so what moves each frame (a glide, the player, a drag) repaints the map alone.
 
-mod camera;
 mod compare;
 mod ground;
 mod input;
@@ -11,7 +10,6 @@ mod marks;
 mod motion;
 mod overlays;
 mod paint;
-mod pins;
 mod player;
 mod rise;
 mod route;
@@ -45,11 +43,13 @@ use super::{
     player::PlayerMarker,
 };
 use crate::{Load, ui::Look};
-use camera::{Camera, Glide, Pixel, extent};
 use input::Drag;
+use map_scene::{
+    camera::{Camera, Glide, Pixel, extent},
+    pins::Marker,
+};
 use motion::Walk;
 use overlays::Menu;
-use pins::Marker;
 use tiles::Tiles;
 
 /// What was worked out from the shown map's pins or points at them: forgotten with the map.
@@ -322,14 +322,8 @@ impl Stage {
         ((position.x - self.bounds.origin.x).into(), (position.y - self.bounds.origin.y).into())
     }
 
-    /// From half the smallest level, or as far out as the bounds need to fit the view (smallest level's tiles drawn
-    /// at an eighth at least, so a deep set still draws few), to twice the largest.
     fn spans(&self, tiles: &model::Tiles) -> RangeInclusive<f64> {
-        let level = |zoom: u8| self.tile * 2f64.powi(zoom.into());
-        let (width, height) = self.size();
-        let whole = tiles.bounds.map_or(f64::MAX, |[low, high]| (width / (high.x - low.x)).min(height / (high.y - low.y)) * 0.9);
-        let lowest = level(tiles.min_zoom);
-        (lowest / 2.).min(whole.max(lowest / 8.))..=level(tiles.max_zoom) * 2.
+        Camera::spans(self.tile, tiles.min_zoom..=tiles.max_zoom, tiles.bounds, self.size())
     }
 }
 

@@ -30,7 +30,7 @@ use crate::{
 
 /// Which views may have changed.
 #[derive(Clone, Copy, Default, PartialEq)]
-pub struct Dirty(u8);
+pub struct Dirty(u16);
 
 impl Dirty {
     pub const LIBRARY: Self = Self(1);
@@ -39,7 +39,10 @@ impl Dirty {
     pub const VALUES: Self = Self(8);
     pub const LOCALE: Self = Self(16);
     pub const THEME: Self = Self(32);
-    pub const ALL: Self = Self(63);
+    pub const MAP: Self = Self(64);
+    pub const PLAYER: Self = Self(128);
+    pub const PROGRESS: Self = Self(256);
+    pub const ALL: Self = Self(u16::MAX);
 
     fn has(self, other: Self) -> bool {
         self.0 & other.0 != 0
@@ -132,6 +135,9 @@ impl Remote {
         if dirty.has(Dirty::RUN) {
             let view = run(handles, runs, &mut shown.since, cx);
             send(&mut shown.run, view);
+        }
+        if dirty.has(Dirty::MAP | Dirty::PROGRESS | Dirty::PLAYER | Dirty::LIBRARY | Dirty::RUN) {
+            self.publish_map(dirty.has(Dirty::MAP), dirty.has(Dirty::PROGRESS), cx);
         }
     }
 }

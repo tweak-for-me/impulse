@@ -17,6 +17,7 @@ i18n.workspace = true
 journal.workspace = true
 keyhook.workspace = true
 logo.workspace = true
+map-scene.workspace = true
 model.workspace = true
 sound.workspace = true
 topmost.workspace = true

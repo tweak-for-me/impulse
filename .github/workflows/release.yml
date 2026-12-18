@@ -41,7 +41,9 @@ jobs:
 
       - name: Build the remote panel
         shell: pwsh
-        run: ./scripts/panel.ps1
+        run: |
+          rustup target add wasm32-unknown-unknown
+          ./scripts/panel.ps1
 
       - name: Test
         run: cargo test --quiet -p checks -p updater

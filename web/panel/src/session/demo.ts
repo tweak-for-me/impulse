@@ -1,6 +1,7 @@
 import type { CheatRow, Command, Game, Line, PanelScript, RunState, Section } from '@/api';
 import { VERSION } from '@/api';
 
+import { actDemo, mapRun, watchDemo } from './demo-map';
 import themes from './demo-theme.json';
 import type { Ready } from './state';
 import { answerLocally, receive } from './store';
@@ -272,6 +273,7 @@ function sendTrainer(): void {
     const game = games.find((one) => one.open)?.game ?? null;
     const trainer = game === 0 ? sectioned() : ({ state: 'none' } as const);
     receive({ type: 'trainer', sheet, game, trainer });
+    receive({ type: 'maps', game: game === 0 ? game : null });
     sendValues();
 }
 
@@ -286,6 +288,7 @@ function sendRun(state: RunState, game: number | null): void {
     for (const one of games) one.live = state === 'live' && one.game === game;
     library();
     receive({ type: 'run', state, game, since, why: null });
+    mapRun(state === 'live' && game === 0);
 }
 
 const isOnce = (cheat: number) => {
@@ -297,6 +300,12 @@ const isOnce = (cheat: number) => {
 function answer(command: Command): void {
     const note = (text: string) => receive({ type: 'note', text });
     switch (command.type) {
+        case 'watch_map':
+            watchDemo(command.game);
+            break;
+        case 'map':
+            actDemo(command.action);
+            break;
         case 'open':
             open(command.game);
             break;

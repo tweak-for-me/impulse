@@ -40,6 +40,7 @@ pub const REMOTE_TIPS: Key = Key("remote-tips");
 pub const REMOTE_TIP_NETWORK: Key = Key("remote-tip-network");
 pub const REMOTE_TIP_FIREWALL: Key = Key("remote-tip-firewall");
 pub const REMOTE_TIP_ISOLATION: Key = Key("remote-tip-isolation");
+pub const REMOTE_NOTE_MAP: Key = Key("remote-note-map");
 pub const REMOTE_NOTE_CHANGED: Key = Key("remote-note-changed");
 pub const REMOTE_NOTE_NOT_LIVE: Key = Key("remote-note-not-live");
 pub const REMOTE_NOTE_BUSY: Key = Key("remote-note-busy");

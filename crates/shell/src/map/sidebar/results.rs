@@ -40,8 +40,7 @@ impl Results {
     pub fn new(map: &Map, board: &Board) -> Self {
         let scoped = board.scope().is_some();
         let mut groups: Vec<_> = board.layers.categories.iter().map(|c| vec![Tally::default(); c.groups.len()]).collect();
-        let mut progress = Tally::default();
-        let mut seen = FxHashSet::default();
+        let mut progress = client::map::state::ProgressTally::default();
         let mut places = Vec::new();
         let mut hidden = Vec::new();
         for (i, pin) in map.pins.iter().enumerate() {
@@ -58,9 +57,7 @@ impl Results {
             }
             let found = board.saved.found(&pin.id);
             groups[pin.group.0][pin.group.1].add(found);
-            if seen.insert(pin.id.as_str()) {
-                progress.add(found);
-            }
+            progress.add(Some(&pin.id), found);
             places.push(Place::Map(i));
         }
         let marks = board.marks(map);
@@ -68,9 +65,7 @@ impl Results {
         let mut packs = FxHashMap::<&str, (Tally, Vec<Rc<str>>)>::default();
         for pin in board.saved.pins().filter(|pin| marks.listed(pin)) {
             let found = board.saved.found_mine(pin);
-            if pin.stands_for().is_none_or(|original| seen.insert(original)) {
-                progress.add(found);
-            }
+            progress.add(pin.stands_for(), found);
             let group = board.layers.group_of(pin);
             if let Some((category, slot)) = group {
                 groups[category][slot].add(found);
@@ -109,7 +104,7 @@ impl Results {
         Self {
             view: board.saved.current(map, &board.layers, board.teleports(map)),
             places: places.into(),
-            progress,
+            progress: progress.tally,
             groups,
             categories,
             filtered,

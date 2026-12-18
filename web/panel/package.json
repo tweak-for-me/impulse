@@ -8,13 +8,13 @@
     },
     "type": "module",
     "scripts": {
-        "dev": "vite",
-        "build": "vue-tsc --noEmit && vite build",
+        "dev": "node scripts/wasm.ts && vite",
+        "build": "node scripts/wasm.ts && vue-tsc --noEmit && vite build",
         "lint": "biome check .",
         "check": "biome check --write .",
-        "test": "vitest run",
+        "test": "node scripts/wasm.ts && vitest run",
         "demo-theme": "node scripts/demo-theme.ts",
-        "verify": "vue-tsc --noEmit && biome check . && vite build && vitest run"
+        "verify": "pnpm build && biome check . && vitest run"
     },
     "dependencies": {
         "@fluent/bundle": "^0.19.1",

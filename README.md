@@ -34,7 +34,7 @@
 > [!TIP]
 > **Overlay:** press **Ctrl+Shift+O** while your game is in front.
 >
-> **Phone:** click the phone icon in the title bar, turn on **Phone access**, and scan the QR code. Use the same trusted network for your phone and PC.
+> **Phone:** click the phone icon in the title bar, turn on **Phone access**, and scan the QR code. Use the same trusted network for your phone and PC. The panel uses unencrypted HTTP. Anyone monitoring that traffic can see personal pin text and your in-game position.
 
 ### Linux (Proton, experimental)
 
@@ -71,6 +71,7 @@ The overlay works inside the game's own picture only. In some Vulkan games, such
 
 - **Keep your usual controls.** Import your hotkeys, set your own, or limit them to the active game. Pin favorite mods and save sets of values as collections.
 - **Stay in the game.** Put your mods, map, minimap, and session in movable overlay panels, or control the trainer from your phone. On supported maps you can see your live position and heading, mark places, and teleport.
+- **Use your phone as a second map.** Choose a map on the PC and open Map in the paired browser or Android app. Pan, search and filter independently. Found marks and the tracked destination are shared. With live tracking, Pin Here can also save a screenshot on the PC. Teleporting to a supported pin requires confirmation. Editing, packs, files and hotkeys stay on the PC.
 - **Bring your own cheat tables.** Import a Cheat Engine table (`.CT`) as a game's trainer and use it like any other: hotkeys, overlay, phone. It runs through your own Cheat Engine install, hidden in the background. Tables are for single-player games only.
 - **Keep the footprint small.** The native app is built for low memory use. Previously opened content is cached locally, trainer files download on first use, and closing the window can send it to the tray.
 
@@ -88,14 +89,15 @@ The overlay works inside the game's own picture only. In some Vulkan games, such
 
 ## Build from source
 
-Install current stable Rust, the Windows SDK (`rc.exe` and `fxc.exe` for release builds), Node.js (22.22.2+ on 22.x or 24.15.0+ on 24.x), and pnpm. Clone [tweak-ui](https://github.com/tweak-for-me/tweak-ui) beside this repository (`..\tweak-ui`): Cargo takes its GPUI fork by path. From the repository root:
+Install current stable Rust, the Windows SDK (`rc.exe` and `fxc.exe` for release builds), Node.js 24.15.0 or newer, and pnpm. Clone [tweak-ui](https://github.com/tweak-for-me/tweak-ui) beside this repository (`..\tweak-ui`): Cargo takes its GPUI fork by path. From the repository root:
 
 ```powershell
+rustup target add wasm32-unknown-unknown
 .\scripts\panel.ps1
 cargo build --release --locked
 ```
 
-The executable is `target\release\Impulse.exe`. To run the checks, install the WASM target with `rustup target add wasm32-unknown-unknown`, then run `.\scripts\check.ps1`.
+The executable is `target\release\Impulse.exe`. Run `.\scripts\check.ps1` for the checks.
 
 ## License
 

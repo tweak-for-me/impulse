@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { applyTheme, TwBar, TwButton, TwCallout, TwToaster, useToast } from '@tweak/ui';
-import { computed, watch, watchEffect } from 'vue';
+import { computed, defineAsyncComponent, ref, watch, watchEffect } from 'vue';
 
 import { scripted } from '@/i18n/fonts';
 import { provideTexts, texts } from '@/i18n/texts';
 import GameHeader from '@/library/ui/GameHeader.vue';
 import LibraryDrawer from '@/library/ui/LibraryDrawer.vue';
 import LibrarySidebar from '@/library/ui/LibrarySidebar.vue';
-import { isLive, isOnline, valuesOf } from '@/session/state';
+import { hasMap, isLive, isOnline, valuesOf } from '@/session/state';
 import { useSession } from '@/session/store';
 import { useDialogs } from '@/shared/dialogs';
 import { keepAwake, paintBars } from '@/shared/shell';
@@ -49,6 +49,10 @@ const library = model('library');
 
 const game = computed(() => state.games.find((one) => one.game === state.trainer?.game) ?? null);
 const blocked = computed(() => why(state, game.value));
+const MapScreen = defineAsyncComponent(() => import('@/map/MapScreen.vue'));
+const available = computed(() => hasMap(state, game.value?.game ?? null) ? game.value?.game : undefined);
+const mapping = ref(false);
+watch(available, () => { mapping.value = false; });
 const values = computed(() => valuesOf(state));
 const online = computed(() => isOnline(state));
 // A link the page had and lost: the mods wait for it, the page keeps what it showed.
@@ -66,28 +70,36 @@ const reload = () => location.reload();
         <div class="flex min-h-0 flex-1">
             <LibrarySidebar v-if="sidebar" :games="state.games" :run="state.run" :online />
             <!-- The top padding clears the pulse's dip, in this scroll and the sidebar's. -->
-            <main class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pt-u-2">
+            <main class="min-h-0 min-w-0 flex-1 overscroll-contain pt-u-2" :class="mapping ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'">
                 <div v-if="lost" :class="wide ? 'px-u-6 pt-u-4' : 'px-u-4 pt-u-3'">
                     <TwCallout tone="danger" icon="icon-[lucide--wifi-off]" :description="t('panel-link-lost-body')" />
                 </div>
                 <Placeholder v-if="blocked" :why="blocked" />
                 <template v-else-if="game && state.trainer">
-                    <GameHeader :game :run="state.run" :trainer="state.trainer" :online @library="dialog = 'library'">
-                        <template #session>
-                            <SessionStatus
-                                :game
-                                :run="state.run"
-                                :trainer="state.trainer"
-                                :values
-                                class="max-w-72 items-center self-stretch border-r border-stroke-1 pr-u-6 text-center" />
-                        </template>
-                    </GameHeader>
-                    <TrainerSheet
-                        :key="game.game"
-                        :trainer="state.trainer"
-                        :values
-                        :online
-                        :live="isLive(state)" />
+                    <nav v-if="available !== undefined" class="flex shrink-0 items-center gap-u-2 px-u-4 py-u-2">
+                        <TwButton icon="icon-[lucide--sliders-horizontal]" :pressed="!mapping" :label="t('panel-map-mods')" @click="mapping = false" />
+                        <TwButton icon="icon-[lucide--map]" :pressed="mapping" :label="t('panel-map-title')" @click="mapping = true" />
+                        <span v-if="mapping" class="type-name truncate text-fg-2">{{ game.name }}</span>
+                    </nav>
+                    <MapScreen v-if="mapping" :key="game.game" :game="game.game" />
+                    <template v-else>
+                        <GameHeader :game :run="state.run" :trainer="state.trainer" :online @library="dialog = 'library'">
+                            <template #session>
+                                <SessionStatus
+                                    :game
+                                    :run="state.run"
+                                    :trainer="state.trainer"
+                                    :values
+                                    class="max-w-72 items-center self-stretch border-r border-stroke-1 pr-u-6 text-center" />
+                            </template>
+                        </GameHeader>
+                        <TrainerSheet
+                            :key="game.game"
+                            :trainer="state.trainer"
+                            :values
+                            :online
+                            :live="isLive(state)" />
+                    </template>
                 </template>
             </main>
         </div>

@@ -4,12 +4,10 @@ use std::{ops::RangeInclusive, time::Instant};
 
 use client::map::heading::{Bearing, JUMP, arc};
 use gpui_kit::{Context, Window};
+use map_scene::camera::{Camera, Glide, Pixel};
 use model::Point;
 
-use super::{
-    Stage,
-    camera::{Camera, Glide, Pixel},
-};
+use super::Stage;
 use crate::map::{CARD_WIDTH, CONTROLS, MARGIN, markers::Look};
 
 // The view's right the card takes.

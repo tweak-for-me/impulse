@@ -1,4 +1,4 @@
-import projected from 'virtual:panel-locales';
+import projected, { ids } from 'virtual:panel-locales';
 import { FluentBundle, FluentResource, type FluentVariable } from '@fluent/bundle';
 import { setWords } from '@tweak/ui';
 import { type ComputedRef, computed, type InjectionKey, inject, provide, watchEffect } from 'vue';
@@ -6,7 +6,11 @@ import { type ComputedRef, computed, type InjectionKey, inject, provide, watchEf
 /** The panel's messages of `locales/<tag>.ftl`, by tag. */
 const SOURCES = new Map(Object.entries(projected));
 
-function bundle(tag: string, source = SOURCES.get(tag) ?? ''): FluentBundle {
+export function shippedSource(tag: string): string {
+    return SOURCES.get(tag)?.replace(/^(\d+)=/gm, (_, i) => `${ids[i]} =`) ?? '';
+}
+
+function bundle(tag: string, source = shippedSource(tag)): FluentBundle {
     const made = new FluentBundle(tag, { useIsolating: false });
     made.addResource(new FluentResource(source));
     return made;

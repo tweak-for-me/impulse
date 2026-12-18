@@ -7,11 +7,13 @@ use serde::{Deserialize, Serialize};
 use crate::trainer::Span;
 
 mod link;
+mod map;
 
 pub use link::{Ask, Feed, Seen, ServerSide, Views, coalesce, link};
+pub use map::{MAP_BODY, MAP_SCENE, MapAction, MapCard, MapGroup, MapLabel, MapPin, MapProgress, MapRegion, MapResource, MapScene, MapSet};
 
 /// Bumped with any change of a view's or a command's shape.
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 
 /// Closed script hint for the panel's CSS font stack (only scripts for languages Impulse ships).
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -70,6 +72,33 @@ pub enum View {
         game: Option<u32>,
         since: Option<u64>,
         why: Option<String>,
+    },
+    /// The open game when it offers a map, without loading it.
+    Maps {
+        game: Option<u32>,
+    },
+    /// A zero scene is pending or failed. Only an unchanged base can reuse a camera and filters.
+    Map {
+        game: u32,
+        base: u32,
+        scene: u32,
+        progress: u32,
+        error: Option<String>,
+    },
+    Player {
+        game: u32,
+        scene: u32,
+        run: Option<u32>,
+        at: Option<(f64, f64)>,
+        heading: Option<f64>,
+        fresh: bool,
+        target: Option<u32>,
+        distance: Option<f64>,
+        teleport: bool,
+        tracking: bool,
+        height: bool,
+        shot: bool,
+        busy: bool,
     },
     /// A failure or a refusal, worded; to the device that asked.
     Note {
@@ -242,6 +271,13 @@ pub enum RunState {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
+    WatchMap {
+        game: Option<u32>,
+    },
+    Map {
+        scene: u32,
+        action: MapAction,
+    },
     Open {
         game: u32,
     },

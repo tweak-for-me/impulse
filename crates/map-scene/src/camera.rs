@@ -62,7 +62,7 @@ impl Camera {
     }
 
     /// Half the width and height of the plane's box around the turned view.
-    fn reach(self, size: Pixel) -> Pixel {
+    pub(crate) fn reach(self, size: Pixel) -> Pixel {
         let (sin, cos) = (self.turn.0.abs(), self.turn.1.abs());
         ((size.0 * cos + size.1 * sin) / 2. / self.span, (size.0 * sin + size.1 * cos) / 2. / self.span)
     }
@@ -94,17 +94,25 @@ impl Camera {
         self.pan((pixel.0 - moved.0, pixel.1 - moved.1));
     }
 
+    /// Show the bounds at the smallest level, but never shrink its tiles past an eighth.
+    pub fn spans(tile: f64, levels: RangeInclusive<u8>, bounds: Option<[Point; 2]>, (width, height): Pixel) -> RangeInclusive<f64> {
+        let level = |zoom: u8| tile * 2f64.powi(zoom.into());
+        let whole = bounds.map_or(f64::MAX, |[low, high]| (width / (high.x - low.x)).min(height / (high.y - low.y)) * 0.9);
+        let lowest = level(*levels.start());
+        (lowest / 2.).min(whole.max(lowest / 8.))..=level(*levels.end()) * 2.
+    }
+
     /// The closest view that shows the box between `low` and `high` whole.
     pub fn fit(low: Point, high: Point, size: Pixel, spans: &RangeInclusive<f64>) -> Self {
         let (width, height) = ((high.x - low.x).max(1e-9), (high.y - low.y).max(1e-9));
-        let span = (size.0 / width).min(size.1 / height).clamp(*spans.start(), *spans.end());
+        let span = (size.0 / width).min(size.1 / height).max(*spans.start()).min(*spans.end());
         Self::new(Point { x: (low.x + high.x) / 2., y: (low.y + high.y) / 2. }, span, 0.)
     }
 
     /// The tile level whose tiles are drawn closest to their own size; `tile` is a tile's side in view pixels.
     pub fn level(&self, tile: f64, levels: &RangeInclusive<u8>) -> u8 {
         let level = (self.span / tile).log2().round();
-        level.clamp(*levels.start() as f64, *levels.end() as f64) as u8
+        (level as u8).clamp(*levels.start(), *levels.end())
     }
 
     /// The tiles of the plane's box around the view; a turned view leaves some out of it (`sees`).

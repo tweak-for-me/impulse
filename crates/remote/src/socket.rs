@@ -25,13 +25,29 @@ const WRITTEN: usize = 1 << 20;
 /// A socket silent for two pings is a phone gone without closing it.
 const PING: Duration = Duration::from_secs(30);
 
-/// Serves `device`'s socket until it closes, stalls or the device is revoked.
+/// Serves `device`'s socket until it closes, stalls or the device is revoked. However it ends, a map it watched is
+/// released.
 pub async fn serve(stream: TcpStream, read: Vec<u8>, device: u32, side: &ServerSide) {
+    let mut watching = None;
+    run(stream, read, device, side, &mut watching).await;
+    if let Some(socket) = watching {
+        // Bounded like every ask; the app also drops the watches of a device it revokes and of a stopped server.
+        let release = Ask::MapWatch { device, socket, game: None };
+        if within(side.ask(release)).await != Some(true) {
+            log::warn!("remote: a map watch could not be released");
+        }
+    }
+}
+
+/// `watching` holds the socket's number from the first map watch it sends, before the app has answered, until the
+/// app took its release.
+async fn run(stream: TcpStream, read: Vec<u8>, device: u32, side: &ServerSide, watching: &mut Option<u32>) {
     let config = WebSocketConfig::default().max_message_size(Some(MESSAGE)).max_frame_size(Some(FRAME)).max_write_buffer_size(WRITTEN);
     let Some(Ok(mut socket)) = within(accept_async_with_config(Replay { read, at: 0, stream }, Some(config))).await else {
         return;
     };
     let (mut wake, mut seen) = side.feed().watch();
+    let id = seen.socket();
     let (mut ping, mut heard) = (Timer::interval(PING), Instant::now());
     // The first look sends every view.
     let mut look = true;
@@ -52,8 +68,16 @@ pub async fn serve(stream: TcpStream, read: Vec<u8>, device: u32, side: &ServerS
                     Some(Ok(Message::Text(text))) => match serde_json::from_str::<Command>(text.as_str()) {
                         // One command at a time: a stalled app ends the socket.
                         Ok(command) => {
-                            if within(side.ask(Ask::Command { device, command })).await != Some(true) {
+                            let watch = matches!(command, Command::WatchMap { .. });
+                            let unwatch = matches!(command, Command::WatchMap { game: None });
+                            if watch {
+                                *watching = Some(id);
+                            }
+                            if within(side.ask(Ask::from_socket(device, id, command))).await != Some(true) {
                                 break;
+                            }
+                            if unwatch {
+                                *watching = None;
                             }
                         }
                         // The error quotes the message.

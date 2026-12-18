@@ -88,6 +88,7 @@ impl Maps {
 
     /// The boards draw what is tracked.
     fn project(&self, cx: &mut Context<Self>) {
+        cx.emit(crate::map::PanelChange::Live);
         let spot = self.tracking().cloned();
         let map = spot.as_ref().map(|spot| spot.map.clone());
         self.live_map.update(cx, |live, cx| {
@@ -108,7 +109,7 @@ impl Maps {
     /// is not), else the other's last.
     fn player(&self, cx: &gpui_kit::App) -> Option<[f64; 3]> {
         let (big, live) = (self.board.read(cx), self.live_map.read(cx).board.read(cx));
-        let boards = if big.is_open() && !live.is_open() { [big, live] } else { [live, big] };
+        let boards = if big.panel_tracking() || big.is_open() && !live.is_open() { [big, live] } else { [live, big] };
         boards.into_iter().find_map(Board::fix)
     }
 }

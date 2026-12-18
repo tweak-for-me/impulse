@@ -27,6 +27,7 @@ impl Board {
             self.recount();
             self.want_icons(cx);
             self.settle_mark(shown, cx);
+            cx.emit(crate::map::PanelChange::Content);
             cx.emit(BoardEvent::Filtered);
             cx.notify();
         }

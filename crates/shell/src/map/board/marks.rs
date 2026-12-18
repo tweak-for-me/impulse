@@ -37,14 +37,13 @@ impl Board {
         self.add_mark(at, Some(player), true, cx);
     }
 
-    /// PIN HERE: one of the user's pins at the player's game `position`, placed on `frame`, while the board holds `map`
-    /// in that frame; its height only when `told`, with `picture`.
+    /// A second screen places a loose pin without changing this board's view.
     pub fn pin_player(
         &mut self,
         map: &Ref,
         frame: &Frame,
-        position: [f64; 3],
-        told: bool,
+        fix: crate::run::Fix,
+        quiet: bool,
         picture: Option<Vec<u8>>,
         cx: &mut Context<Self>,
     ) -> Option<Target> {
@@ -52,7 +51,7 @@ impl Board {
         if self.id.as_ref() != Some(map) || shown.frame.as_ref() != Some(frame) {
             return None;
         }
-        let id = self.add_mark(frame.to_map(position), told.then_some(position), true, cx);
+        let id = self.insert_mark(frame.to_map(fix.position), fix.height.then_some(fix.position), (!quiet).then_some(true), cx);
         let target = self.target(id)?;
         if let Some(picture) = picture {
             self.attach(target.clone(), vec![Attach::Bytes(picture)], cx);
@@ -69,17 +68,27 @@ impl Board {
     /// MY PIN N, after the user's pins there are, in the group a new pin goes to, which shows; its card opens only on
     /// screen.
     pub fn add_mark(&mut self, at: Point, position: Option<[f64; 3]>, bring: bool, cx: &mut Context<Self>) -> Rc<str> {
+        self.insert_mark(at, position, Some(bring), cx)
+    }
+
+    fn insert_mark(&mut self, at: Point, position: Option<[f64; 3]>, show: Option<bool>, cx: &mut Context<Self>) -> Rc<str> {
         let name = tf(cx, key::MAP_PIN_NAME_NEW, &[("number", Arg::Num((self.saved.my_pins().count() + 1) as f64))]);
-        let group = self.new_pin_group();
-        let saved = self.saved_mut();
-        if let Some(group) = &group {
-            saved.view_mut().hide(group, false);
-        }
-        let id = saved.add_pin(at, position, name.into(), group);
+        let id = if show.is_some() {
+            let group = self.new_pin_group();
+            let saved = self.saved_mut();
+            if let Some(group) = &group {
+                saved.view_mut().hide(group, false);
+            }
+            saved.add_pin(at, position, name.into(), group)
+        } else {
+            self.saved_mut().pin_quietly(at, position, name.into())
+        };
         self.recount();
         self.save(cx);
         cx.emit(BoardEvent::Filtered);
-        if self.open {
+        if self.open
+            && let Some(bring) = show
+        {
             self.show_new(id.clone(), bring, cx);
         }
         cx.notify();
@@ -193,8 +202,7 @@ impl Board {
     /// A copy's FOUND marks the map's pin it stands in for.
     pub fn toggle_mark_found(&mut self, id: &str, cx: &mut Context<Self>) {
         self.saved_mut().toggle_found_mine(id);
-        self.recount();
-        self.filtered(cx);
+        self.progressed(cx);
     }
 
     /// M: the open card's FOUND, a map pin's or a copy's.

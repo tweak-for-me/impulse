@@ -17,6 +17,7 @@ The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The 
 - A dialog acts only on the map it opened on (`Board::map_target`); media attach only while the board holds that map and the pin lives.
 - The user's pins are addressed by id, never by index; icons go by `Face`, never a group's index. A pack's records are read-only: a change reaches My map's only.
 - A hidden map pin never shows, not even to a search.
+- A panel watches the main board without opening it. Its projection ignores desktop filters and Compare Original. Pin Here on a phone must not open a desktop card, reveal a group or move the camera.
 - What needs the trainer (place the player, teleport) shows only where the open game's copy can and works only while the game runs, saying why. Distances are game units, never metres.
 - Paint allocates nothing per pin or label; frames are asked only while something moves; a tile is asked only when `Tiles::covers` it, and `Retry` waits without a timer.
 - Anything laid over the stage calls `occlude()`. Clips paint with `paint_surface` on the window's D3D11 device, never through the atlas. Pin links open only `http(s)`.

@@ -87,8 +87,6 @@ pub struct Hud {
     track: Entity<TrackStrip>,
     // The HUD window over the game while Impulse is behind it.
     _glance: Entity<Glance>,
-    // PIN HERE's shots hide its layers.
-    in_game: Entity<InGame>,
     warning: Entity<Warning>,
     gear: Gear,
     // The docks' settings, by dock id.
@@ -121,6 +119,8 @@ impl Hud {
         cx: &mut Context<Self>,
     ) -> Self {
         let docks = cx.new(|_| Docks::load(paths, &DOCKS));
+        let capture = in_game.clone();
+        maps.update(cx, |maps, _| maps.set_capture(move |pid, cx| super::shot::shot(pid, &capture, cx)));
         let live_map = maps.read(cx).live_map().clone();
         let notes = cx.new(|cx| Notes::new(&layer, &docks, &TOASTS_DOCK, &maps, settings, cx));
         let glance = cx.new(|cx| Glance::new(&layer, in_game.clone(), docks.clone(), maps.clone(), notes, settings, cx));
@@ -230,7 +230,6 @@ impl Hud {
             nearby,
             track,
             _glance: glance,
-            in_game,
             warning,
             gear,
             tweaks,

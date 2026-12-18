@@ -17,6 +17,8 @@ impl Maps {
         let id = game.as_ref().map(|game| game.id.clone());
         let moved = self.game != id;
         if moved {
+            self.set_panel(false, cx);
+            cx.emit(crate::map::PanelChange::Content);
             let lift = id.as_ref().and_then(|id| self.trainers.read(cx).game_profile(id).teleport_lift).unwrap_or(0.);
             self.board.update(cx, |board, cx| board.set_lift(lift, cx));
             self.follow_trainer(id.as_ref(), cx);
@@ -88,9 +90,10 @@ impl Maps {
         let (at, stale) = kept.unwrap_or((0, shown.is_some()));
         self.chosen = at;
         // With no offer left, whoever shows the map closes it.
-        if same && stale && self.is_open(cx) {
+        if same && stale && (self.is_open(cx) || self.panel) {
             self.choose(at, cx);
         }
+        cx.emit(crate::map::PanelChange::Content);
         cx.notify();
     }
 
@@ -112,11 +115,11 @@ impl Maps {
         {
             self.asked = None;
         }
-        let open = self.is_open(cx);
+        let open = self.is_open(cx) || self.panel;
         let held = self.held.take_if(|(map, _)| of(map));
         let reload = open && held.as_ref().is_some_and(|(map, _)| self.registry.has(map.source()));
         if held.is_some() && !reload {
-            if open {
+            if self.is_open(cx) {
                 self.keep_view(cx);
             }
             self._load = Task::ready(());

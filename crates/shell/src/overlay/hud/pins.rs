@@ -1,22 +1,15 @@
 //! PIN HERE, with a shot or not: from a key the game stays in front, and a note says the pin is saved. SHOW ON MAP: the
 //! overlay comes over the game with the MAP dock on the Nearby pin's card.
 
-use futures::future;
 use gpui_kit::{Context, Window};
 
 use super::Hud;
 use crate::overlay::layout::MAP_DOCK;
-use crate::overlay::shot;
 
 impl Hud {
     /// The shot is the overlay's, given to the map, which never names the overlay.
     pub(super) fn pin_here(&mut self, with_shot: bool, cx: &mut Context<Self>) {
-        let (pid, in_game) = (self.runs.read(cx).pid(), self.in_game.clone());
-        self.maps.update(cx, |maps, cx| match (with_shot, pid) {
-            (false, _) => maps.pin_here(|_| future::ready(None), cx),
-            (true, Some(pid)) => maps.pin_here(move |cx| shot::shot(pid, &in_game, cx), cx),
-            (true, None) => {}
-        })
+        self.maps.update(cx, |maps, cx| maps.pin_here(with_shot, cx));
     }
 
     /// SHOW ON MAP: the toast's pin, taken now, as the toast may go before the map opens.

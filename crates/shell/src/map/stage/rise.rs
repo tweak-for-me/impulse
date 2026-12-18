@@ -1,11 +1,11 @@
 //! How far above or below the player a pin near them is: an arrow and the game's units under its tip.
 
 use gpui_kit::{App, SharedString, Window, point, px, rgb};
+use map_scene::camera::Camera;
 use model::{Frame, Map, Point};
 
 use super::{
     PaintLook, Stage,
-    camera::Camera,
     label::{LabelStyle, text},
 };
 

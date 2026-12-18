@@ -91,7 +91,7 @@ impl Board {
 
     /// A pin of the player's position goes back there exactly, another to its point at the player's height.
     pub fn teleport_to_mark(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(&UserPin { at, position, .. }) = self.saved.pin(id) else { return };
+        let Some(&UserPin { at, position, .. }) = self.saved.active_pin(id) else { return };
         match position {
             Some(position) => self.teleport_exact(position, cx),
             None => self.teleport_to_plane(plane(at), cx),
@@ -103,7 +103,7 @@ impl Board {
         let Load::Ready(map) = &self.map else { return false };
         match pin {
             Pinned::Map(_) => self.map_pin_teleport(map, pin).is_some(),
-            Pinned::Mine(id) => self.saved.pin(id).is_some_and(|mark| self.can_teleport_to_mark(map, mark)),
+            Pinned::Mine(id) => self.saved.active_pin(id).is_some_and(|mark| self.can_teleport_to_mark(map, mark)),
         }
     }
 
@@ -150,6 +150,11 @@ impl Board {
     /// Moves the player to where a player stood: no lift.
     fn teleport_exact(&mut self, to: [f64; 3], cx: &mut Context<Self>) {
         let Some(run) = &self.run else { return };
+        if self.teleporting {
+            return;
+        }
+        self.teleporting = true;
+        cx.emit(crate::map::PanelChange::Live);
         let session = run.session.clone();
         // The tracker's, fresher than this board's while another board asks for fixes.
         let from = run.tracker.as_ref().and_then(|tracker| tracker.read(cx).last()).filter(|fix| fix.height).map(|fix| fix.position);
@@ -161,8 +166,15 @@ impl Board {
             }
             board
                 .update(cx, |board, cx| {
+                    if !board.run.as_ref().is_some_and(|run| std::sync::Arc::ptr_eq(&run.session, &session)) {
+                        return;
+                    }
+                    board.teleporting = false;
                     if moved.is_ok() {
                         cx.emit(BoardEvent::Teleported { to, from });
+                        cx.emit(crate::map::PanelChange::Live);
+                    } else {
+                        cx.emit(crate::map::PanelChange::Failed);
                     }
                     board.note = moved.err();
                     cx.notify();

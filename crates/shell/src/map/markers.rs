@@ -11,13 +11,7 @@ use model::{Glyph, Level};
 use rustc_hash::FxHashMap as HashMap;
 use tweak_ui::tokens;
 
-/// A marker's box in view pixels.
-pub const SIZE: (f64, f64) = (26., 38.);
-/// The pin's point: the marker's tip, from the box's top left.
-pub const TIP: (f64, f64) = (13., 36.5);
-/// The round head, from the tip.
-pub const HEAD_ABOVE: f64 = 19.5;
-pub const HEAD_RADIUS: f64 = 11.;
+pub use map_scene::pins::{HEAD_ABOVE, HEAD_RADIUS, SIZE, TIP};
 /// A picture icon over the head: its left and top in the box, and its side.
 pub const PICTURE: (f64, f64, f64) = (5.5, 9.5, 15.);
 /// A found pin, and a group of found pins only, drawn through.
@@ -39,7 +33,7 @@ impl Look {
         match self {
             Self::Plain => 1.,
             Self::Hovered => 1.2,
-            Self::Selected => 1.35,
+            Self::Selected => map_scene::pins::SELECTED_SCALE,
         }
     }
 }

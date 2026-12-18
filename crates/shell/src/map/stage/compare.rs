@@ -3,11 +3,11 @@
 
 use client::map::state::pack_of;
 use gpui_kit::{App, BorderStyle, Bounds, Hsla, PathBuilder, TransformationMatrix, Window, point, px, quad, size, transparent_black};
+use map_scene::camera::{Camera, Pixel};
 use model::Map;
 
 use super::{
     PaintLook, Stage,
-    camera::{Camera, Pixel},
     marks::{Held, drawn_at},
 };
 use crate::{

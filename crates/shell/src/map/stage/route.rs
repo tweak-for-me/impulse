@@ -2,6 +2,7 @@
 //! the rest.
 
 use gpui_kit::{App, BorderStyle, Bounds, Context, Div, Hsla, Window, component::h_flex, div, point, prelude::*, px, quad, size};
+use map_scene::camera::Camera;
 use model::Point;
 use tweak_ui::{
     Text, tokens,
@@ -10,7 +11,6 @@ use tweak_ui::{
 
 use super::{
     PaintLook, Stage, Walk,
-    camera::Camera,
     label::{LabelStyle, text},
 };
 use crate::{

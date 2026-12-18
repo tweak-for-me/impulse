@@ -5,8 +5,9 @@ use std::sync::Arc;
 use client::map::state::Face;
 use gpui_kit::{App, Bounds, Corners, RenderImage, Window, point, px, size};
 
-use super::{Stage, camera::Pixel};
+use super::Stage;
 use crate::map::markers::{GroupIcon, Look, Marker, MarkerPalette, PICTURE, TIP};
+use map_scene::camera::Pixel;
 
 impl Stage {
     /// A marker in `face`: a glyph on it, or a picture over its head; with none, the default mark. Its tip on `tip`.

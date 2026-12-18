@@ -42,6 +42,7 @@ jobs:
       - name: Verify the remote panel
         working-directory: impulse/web/panel
         run: |
+          rustup target add wasm32-unknown-unknown
           pnpm install --frozen-lockfile
           pnpm verify
 

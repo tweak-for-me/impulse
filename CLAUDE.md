@@ -25,6 +25,7 @@ Native Rust + GPUI client for the user's own Wand (WeMod) account and install. W
 - `app` - the composition root: one instance, the journal, the migration, the registry, the window, the remote panel's server (feature `remote`, on by default), the game a launcher's wrapper hands it (`--game <exe> [args]`: started by Impulse once the first start's notices are done, and Impulse ends with it).
 - `shell` - the GPUI UI.
 - `client` - the app's logic without GPUI: library, trainer sheet, runs (prepare, find or start the game, attach), hotkey choices, map state and the files that keep them.
+- `map-scene` - the map's camera, pin grouping, picking and a frame's visible markers and tiles, shared by `shell` and the panel's WASM.
 - `wand` - everything WeMod/Wand; its one public item is the `Wand` source.
 - `model` - the contract the UI, a run and the sources share: ids, data, the capability traits.
 - `agent` - every operation on a game's process.

@@ -180,6 +180,21 @@ impl Tally {
     }
 }
 
+/// A map pin and all the copies standing in for it share a single progress mark.
+#[derive(Default)]
+pub struct ProgressTally<'a> {
+    seen: rustc_hash::FxHashSet<&'a str>,
+    pub tally: Tally,
+}
+
+impl<'a> ProgressTally<'a> {
+    pub fn add(&mut self, original: Option<&'a str>, found: bool) {
+        if original.is_none_or(|id| self.seen.insert(id)) {
+            self.tally.add(found);
+        }
+    }
+}
+
 impl<'a> std::iter::Sum<&'a Tally> for Tally {
     fn sum<I: Iterator<Item = &'a Tally>>(tallies: I) -> Self {
         tallies.fold(Self::default(), |sum, tally| Self { found: sum.found + tally.found, total: sum.total + tally.total })
@@ -350,18 +365,26 @@ impl Saved {
         self.push(UserPin { name, description, group, origin, ..UserPin::new(pin.at, pin.position, category.color) })
     }
 
+    /// A pin placed from another screen leaves this screen's visibility alone.
+    pub fn pin_quietly(&mut self, at: Point, position: Option<[f64; 3]>, name: String) -> Rc<str> {
+        let color = palette(self.my_pins().count());
+        self.insert_pin(UserPin { name, ..UserPin::new(at, position, color) })
+    }
+
     fn push(&mut self, pin: UserPin) -> Rc<str> {
+        if pin.group.is_none() && !self.view.pins_shown() {
+            self.view.get_mut().toggle_pins();
+        }
+        self.insert_pin(pin)
+    }
+
+    fn insert_pin(&mut self, pin: UserPin) -> Rc<str> {
         let id = pin.id.clone();
-        let loose = pin.group.is_none();
         let mine = self.mine.get_mut();
         if let Some(slots) = mine.slots.get_mut() {
             Rc::make_mut(slots).insert(id.clone(), mine.pins.len());
         }
         mine.pins.push(pin);
-        // MY PINS shows the new one; a pin in a group shows with it.
-        if loose && !self.view.pins_shown() {
-            self.view.get_mut().toggle_pins();
-        }
         id
     }
 

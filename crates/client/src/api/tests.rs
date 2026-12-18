@@ -19,6 +19,15 @@ fn typescript() -> String {
         Control::decl(&cfg),
         Collection::decl(&cfg),
         RunState::decl(&cfg),
+        MapAction::decl(&cfg),
+        MapScene::decl(&cfg),
+        MapSet::decl(&cfg),
+        MapGroup::decl(&cfg),
+        MapPin::decl(&cfg),
+        MapLabel::decl(&cfg),
+        MapRegion::decl(&cfg),
+        MapProgress::decl(&cfg),
+        MapCard::decl(&cfg),
         Command::decl(&cfg),
     ];
     let mut out = format!(
@@ -45,7 +54,7 @@ fn the_panel_types_are_generated_from_these() {
 #[test]
 fn views_and_commands_are_tagged_by_type() {
     let hello = serde_json::to_value(View::Hello { version: VERSION }).unwrap();
-    assert_eq!(hello, serde_json::json!({ "type": "hello", "version": 6 }));
+    assert_eq!(hello, serde_json::json!({ "type": "hello", "version": 7 }));
     let theme = serde_json::to_value(View::Theme { vars: vec![("--unit".into(), "4px".into())] }).unwrap();
     assert_eq!(theme, serde_json::json!({ "type": "theme", "vars": [["--unit", "4px"]] }));
     let locale =
@@ -62,6 +71,25 @@ fn views_and_commands_are_tagged_by_type() {
     let set: Command = serde_json::from_str(r#"{ "type": "set", "sheet": 2, "cheat": 5, "value": 1.5 }"#).unwrap();
     assert_eq!(set, Command::Set { sheet: 2, cheat: 5, value: 1.5 });
     assert!(serde_json::from_str::<Command>(r#"{ "type": "format_disk" }"#).is_err());
+}
+
+#[test]
+fn map_commands_name_handles_not_files_or_destinations() {
+    for shot in [false, true] {
+        let command = serde_json::json!({"type":"map","scene":3,"action":{"type":"pin_here","shot":shot,"run":4}});
+        assert_eq!(
+            serde_json::from_value::<Command>(command).unwrap(),
+            Command::Map { scene: 3, action: MapAction::PinHere { run: 4, shot } }
+        );
+    }
+    for action in [
+        serde_json::json!({"type":"pin_here","shot":true,"run":4,"file":"image"}),
+        serde_json::json!({"type":"teleport","run":4,"pin":1,"at":[1,2,3]}),
+        serde_json::json!({"type":"track","pin":1}),
+        serde_json::json!({"type":"found","pin":-1,"on":true}),
+    ] {
+        assert!(serde_json::from_value::<MapAction>(action).is_err());
+    }
 }
 
 #[test]

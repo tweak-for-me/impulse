@@ -22,6 +22,7 @@ journal = { path = "crates/journal" }
 keyhook = { path = "crates/keyhook" }
 launchers = { path = "crates/launchers" }
 logo = { path = "crates/logo" }
+map-scene = { path = "crates/map-scene" }
 model = { path = "crates/model" }
 pe = { path = "crates/pe" }
 plugins = { path = "crates/plugins" }

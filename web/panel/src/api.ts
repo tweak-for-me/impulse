@@ -1,8 +1,8 @@
 // Generated from crates/client/src/api.rs by its tests; `IMPULSE_BLESS=1 cargo test -p client api` rewrites it.
 
-export const VERSION = 6;
+export const VERSION = 7;
 
-export type View = { "type": "hello", version: number, } | { "type": "theme", vars: Array<[string, string]>, } | { "type": "locale", tag: string, layers: Array<string>, script: PanelScript, } | { "type": "library", games: Array<Game>, } | { "type": "trainer", sheet: number, game: number | null, trainer: Sheet, } | { "type": "values", sheet: number, values: Array<number>, reported: Array<[number, number]>, can_reset: boolean, can_collect: boolean, waits: Array<boolean>, sent: Array<[number, number]>, refused: Array<[number, string]>, } | { "type": "run", state: RunState, game: number | null, since: number | null, why: string | null, } | { "type": "note", text: string, };
+export type View = { "type": "hello", version: number, } | { "type": "theme", vars: Array<[string, string]>, } | { "type": "locale", tag: string, layers: Array<string>, script: PanelScript, } | { "type": "library", games: Array<Game>, } | { "type": "trainer", sheet: number, game: number | null, trainer: Sheet, } | { "type": "values", sheet: number, values: Array<number>, reported: Array<[number, number]>, can_reset: boolean, can_collect: boolean, waits: Array<boolean>, sent: Array<[number, number]>, refused: Array<[number, string]>, } | { "type": "run", state: RunState, game: number | null, since: number | null, why: string | null, } | { "type": "maps", game: number | null, } | { "type": "map", game: number, base: number, scene: number, progress: number, error: string | null, } | { "type": "player", game: number, scene: number, run: number | null, at: [number, number] | null, heading: number | null, fresh: boolean, target: number | null, distance: number | null, teleport: boolean, tracking: boolean, height: boolean, shot: boolean, busy: boolean, } | { "type": "note", text: string, };
 
 export type PanelScript = "default" | "cjk_sc" | "cjk_tc" | "ja";
 
@@ -54,4 +54,22 @@ export type Collection = { name: string, icon: string, };
 
 export type RunState = "idle" | "starting" | "live" | "stopping" | "failed";
 
-export type Command = { "type": "open", game: number, } | { "type": "favorite", game: number, } | { "type": "start", game: number, } | { "type": "stop", game: number, } | { "type": "set", sheet: number, cheat: number, value: number, } | { "type": "press", sheet: number, cheat: number, } | { "type": "pin", sheet: number, cheat: number, } | { "type": "reset", sheet: number, } | { "type": "collect", sheet: number, name: string, } | { "type": "apply", sheet: number, collection: number, } | { "type": "forget", sheet: number, collection: number, };
+export type MapAction = { "type": "found", pin: number, on: boolean, } | { "type": "track", run: number, pin: number, } | { "type": "stop", run: number, pin: number, } | { "type": "teleport", run: number, pin: number, } | { "type": "pin_here", run: number, shot: boolean, };
+
+export type MapScene = { name: string, background: number, sets: Array<MapSet>, groups: Array<MapGroup>, pins: Array<MapPin>, labels: Array<MapLabel>, regions: Array<MapRegion>, };
+
+export type MapSet = { name: string, size: number, min: number, max: number, bounds: [[number, number], [number, number]] | null, };
+
+export type MapGroup = { category: string, name: string, color: number, shown: boolean, };
+
+export type MapPin = { id: number, at: [number, number], name: string, group: number | null, color: number, icon: number | null, teleport: boolean, };
+
+export type MapLabel = { text: string, at: [number, number], color: number, size: number, zoom: [number, number], };
+
+export type MapRegion = { name: string, color: number, thickness: number, zoom: [number, number], outlines: Array<Array<[number, number]>>, };
+
+export type MapProgress = { found: Array<number>, done: number, total: number, };
+
+export type MapCard = { description: string, position: [number, number, number] | null, };
+
+export type Command = { "type": "watch_map", game: number | null, } | { "type": "map", scene: number, action: MapAction, } | { "type": "open", game: number, } | { "type": "favorite", game: number, } | { "type": "start", game: number, } | { "type": "stop", game: number, } | { "type": "set", sheet: number, cheat: number, value: number, } | { "type": "press", sheet: number, cheat: number, } | { "type": "pin", sheet: number, cheat: number, } | { "type": "reset", sheet: number, } | { "type": "collect", sheet: number, name: string, } | { "type": "apply", sheet: number, collection: number, } | { "type": "forget", sheet: number, collection: number, };

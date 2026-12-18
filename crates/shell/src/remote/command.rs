@@ -36,6 +36,7 @@ impl Remote {
 
     fn apply(&mut self, command: Command, cx: &mut Context<Self>) -> Result<(), Key> {
         match command {
+            Command::WatchMap { .. } | Command::Map { .. } => return Err(CHANGED),
             Command::Open { game } => {
                 let game = self.game(game, cx)?;
                 self.library.update(cx, |library, cx| library.open(game, cx));

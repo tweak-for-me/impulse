@@ -132,6 +132,9 @@ pub struct Board {
     abilities: Abilities,
     // The player's position is asked for only while the map is on screen, this often.
     open: bool,
+    // A second screen watches the map: the player is asked for closed too, at the minimap's pace.
+    panel: bool,
+    pub(super) teleporting: bool,
     every: Duration,
     // Off for the minimap's board: the user's state of a map is written by the board they change it on.
     saves: bool,
@@ -186,6 +189,8 @@ impl Board {
             lift: 0.,
             abilities: Abilities::default(),
             open: false,
+            panel: false,
+            teleporting: false,
             every,
             saves,
             packing: false,
@@ -224,11 +229,18 @@ impl Board {
 
     /// Keeps what changed of the user's state of the map on screen; blocking, so saves land in order (small, on a click).
     pub fn save(&mut self, cx: &mut Context<Self>) {
+        self.persist(super::PanelChange::Content, cx);
+    }
+
+    fn persist(&mut self, change: super::PanelChange, cx: &mut Context<Self>) {
         if !self.saves || !matches!(self.map, Load::Ready(_)) {
             return;
         }
         if self.saved_mut().flush() {
             cx.emit(BoardEvent::Edited);
+            if self.panel {
+                cx.emit(change);
+            }
         }
     }
 
@@ -281,8 +293,14 @@ impl Board {
         let Load::Ready(map) = &self.map else { return };
         let id = map.pins[pin].id.clone();
         self.saved_mut().toggle_found(&id);
+        self.progressed(cx);
+    }
+
+    fn progressed(&mut self, cx: &mut Context<Self>) {
         self.recount();
-        self.filtered(cx);
+        self.persist(super::PanelChange::Progress, cx);
+        cx.emit(BoardEvent::Filtered);
+        cx.notify();
     }
 
     /// After any change of the state: its groups and counts, and the open group, whose place may change.
@@ -307,8 +325,7 @@ impl Board {
                 Place::Mine(id) => saved.set_found_mine(id, on),
             };
         }
-        self.recount();
-        self.filtered(cx);
+        self.progressed(cx);
     }
 
     /// Opens a pin's card; `bring` also shows the pin up close.

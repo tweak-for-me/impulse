@@ -79,6 +79,9 @@ pub struct Maps {
     held: Option<(Ref, Option<String>)>,
     // The minimap or the nearby toast is wanted.
     wanted: bool,
+    panel: bool,
+    pinning: bool,
+    capture: Option<pin_here::Capture>,
     // The Nearby pin's name, from TELEPORT until the live board says it moved the player.
     teleporting: Option<SharedString>,
     back: Option<Back>,
@@ -160,6 +163,9 @@ impl Maps {
             chosen: 0,
             held: None,
             wanted: false,
+            panel: false,
+            pinning: false,
+            capture: None,
             teleporting: None,
             back: None,
             tracked: None,
@@ -215,13 +221,44 @@ impl Maps {
         self.camera = Some(Box::new(camera));
     }
 
-    /// Opens on the open game's maps; the map the board still holds, in the same revision, keeps the view of it.
-    pub(super) fn open(&mut self, cx: &mut Context<Self>) {
+    pub fn set_panel(&mut self, watched: bool, cx: &mut Context<Self>) {
+        if self.panel == watched {
+            if watched && self.board.read(cx).unloaded() {
+                self.ensure_loaded(cx);
+            }
+            return;
+        }
+        self.panel = watched;
+        self.board.update(cx, |board, _| board.set_panel(watched));
+        if watched {
+            self.ensure_loaded(cx);
+        }
+        self.follow(cx);
+        self.forget_later(cx);
+        cx.emit(super::PanelChange::Content);
+    }
+
+    pub(super) fn panel_ready(&self, cx: &App) -> bool {
+        let board = self.board.read(cx);
+        self.panel
+            && self.game.as_ref() == self.library.read(cx).open_id()
+            && self.offers.get(self.chosen).is_some_and(|offer| board.ready_for(&offer.id))
+    }
+
+    pub(super) fn panel_busy(&self, cx: &App) -> bool {
+        self.pinning || self.board.read(cx).teleporting
+    }
+
+    fn ensure_loaded(&mut self, cx: &mut Context<Self>) {
         self._forget = Task::ready(());
         let chosen = self.offers.get(self.chosen).map(|offer| (offer.id.clone(), offer.revision.clone()));
         if self.held != chosen || self.board.read(cx).unloaded() {
             self.choose(self.chosen, cx);
         }
+    }
+
+    pub(super) fn open(&mut self, cx: &mut Context<Self>) {
+        self.ensure_loaded(cx);
         self.board.update(cx, |board, cx| board.set_open(true, cx));
         self.follow(cx);
         cx.notify();
@@ -240,7 +277,10 @@ impl Maps {
 
     /// The board saves the map it lets go of.
     pub(super) fn choose(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.keep_view(cx);
+        if self.is_open(cx) {
+            self.keep_view(cx);
+        }
+        cx.emit(super::PanelChange::Content);
         self.chosen = index;
         cx.notify();
         let Some(offer) = self.offers.get(index).cloned() else { return };
@@ -252,7 +292,7 @@ impl Maps {
         let shared = self.live_map.read(cx).board.read(cx).loaded(&offer.id, &locale);
         self.board.update(cx, |board, cx| board.pending(offer.id.clone(), &offer.name, locale, cx));
         // The minimap's copy, when it shows this map; a load of its own unless the minimap's is done.
-        if self.board.update(cx, |board, cx| board.take(shared, cx)) {
+        if self.board.update(cx, |board, cx| board.take(shared, cx)) && !self.panel {
             self._load = Task::ready(());
             return;
         }
@@ -300,7 +340,7 @@ impl Maps {
             return;
         }
         self.locale = locale;
-        if self.is_open(cx) {
+        if self.is_open(cx) || self.panel {
             self.choose(self.chosen, cx);
         } else {
             self._load = Task::ready(());
@@ -325,7 +365,7 @@ impl Maps {
 
     /// The open map follows the live run of its game; the minimap the live run, wherever.
     fn follow(&mut self, cx: &mut Context<Self>) {
-        let open = self.is_open(cx);
+        let open = self.is_open(cx) || self.panel;
         let runs = self.runs.read(cx);
         let run = runs.live_run().filter(|(game, _)| open && self.game.as_ref() == Some(*game)).map(|(_, run)| run.clone());
         let live = runs.live().cloned();
@@ -338,10 +378,13 @@ impl Maps {
         self.reconcile(cx);
     }
 
+    fn kept(&self, cx: &App) -> bool {
+        self.panel || self.is_open(cx) || self.live.is_some() && self.live == self.game
+    }
+
     /// A closed map whose game has no live trainer lets go of its pins after a while.
     fn forget_later(&mut self, cx: &mut Context<Self>) {
-        let kept = self.is_open(cx) || self.live.is_some() && self.live == self.game;
-        if kept || self.board.read(cx).unloaded() {
+        if self.kept(cx) || self.board.read(cx).unloaded() {
             self._forget = Task::ready(());
             return;
         }
@@ -349,7 +392,7 @@ impl Maps {
             cx.background_executor().timer(KEPT_CLOSED).await;
             maps.update(cx, |maps, cx| {
                 // Opened or gone live meanwhile (PIN HERE may have chosen the map): kept.
-                if maps.is_open(cx) || maps.live.is_some() && maps.live == maps.game {
+                if maps.kept(cx) {
                     return;
                 }
                 // A load on its way would install into the map let go of.

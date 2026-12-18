@@ -7,11 +7,11 @@ use blocking::unblock;
 use client::media::{self, Fetched};
 use gpui_kit::{Bounds, Context, Corners, RenderImage, Window, point, px};
 use image::{DynamicImage, Frame, RgbaImage};
+use map_scene::camera::Camera;
 use model::Tiles;
 
 use super::{
     Stage,
-    camera::Camera,
     paint::turned_about,
     tiles::{BACKDROP, Key, STAND_INS},
 };

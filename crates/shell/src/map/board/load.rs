@@ -93,6 +93,7 @@ impl Board {
     pub fn fail(&mut self, why: Failure, cx: &mut Context<Self>) {
         if matches!(self.map, Load::Pending) {
             self.map = Load::Failed(why);
+            cx.emit(crate::map::PanelChange::Content);
             cx.notify();
         }
     }

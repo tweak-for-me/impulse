@@ -13,6 +13,9 @@ const shown = shallowReadonly(state) as State;
 let socket: WebSocket | null = null;
 let retryTimer: number | null = null;
 let local: ((command: Command) => void) | null = null;
+/** The game the Map screen wants to watch, and what this socket was last told. */
+let wanted: number | null = null;
+let told: number | null = null;
 
 function clearRetry(): void {
     if (retryTimer !== null) {
@@ -27,8 +30,31 @@ function update(patch: Partial<State>): void {
 
 /** The next socket sends every view again: until its hello, run and values come, nothing acts. */
 function unlink(link: State['link']): void {
-    update({ link, opened: null, values: null, run: null });
+    told = null;
+    update({ link, opened: null, values: null, run: null, map: null, player: null });
 }
+
+/** Tells the app what this page watches: the wanted game while the page is shown, nothing otherwise or off the link. */
+function syncWatch(): void {
+    if (!isOnline(state)) {
+        told = null;
+        return;
+    }
+    const game = document.visibilityState === 'visible' ? wanted : null;
+    if (game === told) return;
+    told = game;
+    update({ map: null, player: null });
+    send({ type: 'watch_map', game });
+}
+
+/** The Map screen's demand for `game`'s map; `null` releases it. Sent after the hello, again on a new socket and as the
+ * page comes back, released while it is hidden. */
+export function watchMap(game: number | null): void {
+    wanted = game;
+    syncWatch();
+}
+
+document.addEventListener('visibilitychange', syncWatch);
 
 /** The newest of each view, read only. */
 export function useSession(): State {
@@ -37,8 +63,14 @@ export function useSession(): State {
 
 /** A view from the app; the demo feeds them too. The link is up once the app said hello on it. */
 export function receive(view: View): void {
+    if ((view.type === 'map' || view.type === 'player') && view.game !== told) return;
+    if (view.type === 'player' && view.scene !== state.map?.scene) return;
+    if (view.type === 'map' && view.scene !== state.map?.scene) state.player = null;
     update(reduce(view));
-    if (view.type === 'hello') update({ link: 'open', opened: Date.now(), refused: false });
+    if (view.type === 'hello') {
+        update({ link: 'open', opened: Date.now(), refused: false });
+        syncWatch();
+    }
 }
 
 /** A game's cover, served once the window has shown it. */

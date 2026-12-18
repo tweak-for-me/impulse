@@ -133,7 +133,7 @@ impl Saved {
 
     /// Marks the user's pin `id` found or not; one already so keeps its stamp. Whether it changed.
     pub fn set_found_mine(&mut self, id: &str, on: bool) -> bool {
-        let Some(pin) = self.pin(id) else { return false };
+        let Some(pin) = self.active_pin(id) else { return false };
         if self.found_mine(pin) == on {
             return false;
         }

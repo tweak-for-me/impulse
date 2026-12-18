@@ -149,9 +149,18 @@ impl Saved {
     }
 
     pub fn pin(&self, id: &str) -> Option<&UserPin> {
+        self.lookup_pin(id, !self.original)
+    }
+
+    /// Shared actions follow enabled packs, not this screen's temporary comparison.
+    pub fn active_pin(&self, id: &str) -> Option<&UserPin> {
+        self.lookup_pin(id, true)
+    }
+
+    fn lookup_pin(&self, id: &str, packs: bool) -> Option<&UserPin> {
         match pack_of(id) {
             None => self.mine.pin(id),
-            Some(pack) if !self.original && self.pack_on(pack) => self.pack(pack)?.layer.pin(id),
+            Some(pack) if packs && self.pack_on(pack) => self.pack(pack)?.layer.pin(id),
             Some(_) => None,
         }
     }
@@ -222,5 +231,52 @@ impl Saved {
         let fresh = UserPin::new(at, pin.position, layers.color_of(&pin));
         let (name, description, media, origin) = (pin.name, pin.description, pin.media, pin.origin);
         Some(self.push(UserPin { name, description, group, icon, media, origin, ..fresh }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::map::state::{
+        Layers, PackFile, PackInfo, PackShare, Saved, Tally,
+        tests::{id, map, pin},
+    };
+    use model::Map;
+
+    #[test]
+    fn a_second_screen_can_pin_without_revealing_my_pins() {
+        let mut saved = Saved::default();
+        if saved.view().pins_shown() {
+            saved.view_mut().toggle_pins();
+        }
+        let at = model::Point { x: 0.1, y: 0.8 };
+        let id = saved.pin_quietly(at, Some([1., 2., 3.]), "Here".into());
+        assert!(!saved.view().pins_shown());
+        assert_eq!(saved.pin(&id).unwrap().position, Some([1., 2., 3.]));
+        saved.add_pin(at, None, "Desktop".into(), None);
+        assert!(saved.view().pins_shown());
+    }
+
+    #[test]
+    fn marking_an_enabled_replacement_during_compare_survives_disabling_its_pack() {
+        let map = Map { pins: vec![pin("chest")], ..map() };
+        let mut author = Saved::default();
+        author.clone_pin(&map, &map.pins[0]);
+        let about = PackInfo { name: "Loot".into(), ..PackInfo::default() };
+        let export = author.export(&id("m"), "Rivers", about, PackShare::default());
+        let pack = PackFile::new(Default::default(), export.json, None, |_| None).unwrap();
+        let mut saved = Saved::default();
+        saved.add_pack(&map, &pack, false).unwrap();
+        let copy = saved.pins().next().unwrap().id.clone();
+        saved.set_original(true);
+        assert!(saved.pin(&copy).is_none());
+        assert!(saved.active_pin(&copy).is_some());
+        assert!(saved.set_found_mine(&copy, true));
+        assert!(!saved.set_found_mine(&copy, true));
+        saved.set_original(false);
+        saved.toggle_pack(&pack.about.id);
+        assert!(saved.active_pin(&copy).is_none());
+        assert!(!saved.set_found_mine(&copy, false));
+        assert!(saved.found("chest"));
+        assert_eq!(Layers::new(&map, &saved).total(), Tally { found: 1, total: 1 });
     }
 }

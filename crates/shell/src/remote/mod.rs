@@ -3,6 +3,7 @@
 
 mod access;
 mod command;
+mod map;
 mod view;
 mod views;
 
@@ -28,6 +29,7 @@ use qrcodegen::{QrCode, QrCodeEcc};
 
 use crate::{
     library::Library,
+    map::{Maps, PanelChange},
     run::{RunEvent, Runs},
     settings::{Prefs, Settings},
     trainer::{TrainerEvent, Trainers},
@@ -61,6 +63,10 @@ pub struct Remote {
     library: Entity<Library>,
     trainers: Entity<Trainers>,
     runs: Entity<Runs>,
+    maps: Entity<Maps>,
+    // A completed map read may outlive a network rebind.
+    map_generation: u32,
+    map_reads: usize,
     pictures: PathBuf,
     devices: Stored<Devices>,
     handles: Handles,
@@ -84,6 +90,7 @@ struct On {
     address: SocketAddr,
     access: Access,
     views: Views,
+    map: map::MapFeed,
     pairing: Pairing,
     /// The pairing URL, renewed with its code, and its QR code.
     invite: SharedString,
@@ -100,6 +107,7 @@ impl Remote {
         serve: Serve,
         settings: Entity<Settings>,
         (library, trainers, runs): (Entity<Library>, Entity<Trainers>, Entity<Runs>),
+        maps: Entity<Maps>,
         paths: &Paths,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -117,6 +125,18 @@ impl Remote {
         // A language, an override or a source's catalogs: the views' words and the panel's captions follow.
         cx.observe_global::<Texts>(|remote, cx| remote.touch(Dirty::ALL, cx)).detach();
         cx.observe(&library, |remote, _, cx| remote.touch(Dirty::LIBRARY | Dirty::TRAINER, cx)).detach();
+        cx.subscribe(&maps, |remote, _, change: &PanelChange, cx| {
+            if matches!(change, PanelChange::Failed) {
+                remote.map_failed(cx);
+            }
+            let dirty = match change {
+                PanelChange::Content => Dirty::MAP,
+                PanelChange::Progress => Dirty::PROGRESS,
+                PanelChange::Live | PanelChange::Failed => Dirty::PLAYER,
+            };
+            remote.touch(dirty, cx);
+        })
+        .detach();
         cx.subscribe(&trainers, |remote, _, event: &TrainerEvent, cx| {
             let open = |game| remote.library.read(cx).open_id() == Some(game);
             let dirty = match event {
@@ -157,6 +177,9 @@ impl Remote {
             library,
             trainers,
             runs,
+            maps,
+            map_generation: 0,
+            map_reads: 0,
             pictures: Media::Pictures.dir(paths),
             devices: Stored::load(paths.remote_devices()),
             handles: Handles::default(),
@@ -236,6 +259,7 @@ impl Remote {
         self.devices.edit(|devices| devices.revoke(id));
         if let State::On(on) = &self.state {
             on.views.close(id);
+            self.unwatch_device(id, cx);
         }
         cx.notify();
     }
@@ -270,6 +294,7 @@ impl Remote {
                     address,
                     access: Access::default(),
                     views,
+                    map: map::MapFeed::default(),
                     pairing: Pairing::default(),
                     invite: SharedString::default(),
                     qr: None,
@@ -294,6 +319,7 @@ impl Remote {
     /// Dropping the server closes every connection.
     fn stop(&mut self, cx: &mut Context<Self>) {
         self.state = State::Off;
+        self.maps.update(cx, |maps, cx| maps.set_panel(false, cx));
         cx.notify();
     }
 
@@ -323,6 +349,9 @@ impl Remote {
             }
             Ask::Device { token, reply } => drop(reply.send(self.devices.find(&token))),
             Ask::Command { device, command } => self.command(device, command, cx),
+            Ask::MapWatch { device, socket, game } => self.map_watch(device, socket, game, cx),
+            Ask::MapAction { device, socket, scene, action } => self.map_action(device, socket, scene, action, cx),
+            Ask::MapGet { device, scene, resource, reply } => self.map_get(device, scene, resource, reply, cx),
             Ask::Art { game, reply } => {
                 let (pictures, url) = (self.pictures.clone(), self.art(game, cx));
                 // From the cache only: the panel shows no art rather than download it.

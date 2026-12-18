@@ -27,14 +27,19 @@ export function panelLocales(): Plugin {
             if (source !== `\0${ID}`) return;
             const dir = fileURLToPath(new URL('../../locales', import.meta.url));
             const files = readdirSync(dir).filter((file) => file.endsWith('.ftl'));
+            // Ship each Fluent id once, not once per language.
+            const ids = new Map<string, number>();
             const tags = files.map((file) => {
                 this.addWatchFile(join(dir, file));
-                return [
-                    file.slice(0, -'.ftl'.length),
-                    project(readFileSync(join(dir, file), 'utf8')),
-                ];
+                const source = project(readFileSync(join(dir, file), 'utf8'));
+                const packed = source.replace(/^(-?panel-[\w-]+) =/gm, (_, id: string) => {
+                    if (!ids.has(id)) ids.set(id, ids.size);
+                    return `${ids.get(id)}=`;
+                });
+                return [file.slice(0, -'.ftl'.length), packed];
             });
-            return `export default ${JSON.stringify(Object.fromEntries(tags))};`;
+            return `export const ids = ${JSON.stringify([...ids.keys()])};
+                export default ${JSON.stringify(Object.fromEntries(tags))};`;
         },
     };
 }
