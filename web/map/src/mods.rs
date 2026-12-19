@@ -215,7 +215,8 @@ impl Render for Mods {
                             let mut session = Session::new(view.items.len());
                             session.edition = view.session.edition + 1;
                             session.online = view.session.online;
-                            *view = Self::new(session, window, cx);
+                            // Count sends across replacement so resetting the sheet cannot hide a stale write.
+                            *view = Self { writes: view.writes, ..Self::new(session, window, cx) };
                             cx.notify();
                         },
                     ))),

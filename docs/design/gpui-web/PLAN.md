@@ -1,6 +1,6 @@
 # Shared GPUI views for the desktop, HUD and remote panel
 
-Status 2026-12-19: A ported and measured. B1/B2 and K1/K2 exercised in desktop Chrome. Next: kit input, then B3 (real phone). No production extraction until the owner accepts the phone results, size and startup.
+Status 2026-12-19: A ported and measured. B1/B2 and K1 through K3a exercised in desktop Chrome. Next: text input (K3b), accessibility and touch targets (K3c), then B3 (real phone). No production extraction until the owner accepts the phone results, size and startup.
 
 ## Goal
 
@@ -105,6 +105,22 @@ Fallback: keep the shipped Vue panel. If only the map passes, it can stay a sepa
 - Desktop Chrome, insecure HTTP: the slider responds to a mouse but a 150 px horizontal touch swipe sent nothing. A vertical swipe starting on it scrolled the list with zero writes. Review direction arbitration and cancellation in the shared widget and recognizer before changing them. Include stepped sliders, tap, fling interruption and capture loss.
 - The browser mirror reports `inputMode=text` for a number field. The accessibility tree exposes the canvas and mirror, not the controls. Verify touch target sizes, keyboard focus reveal and screen reader actions on real hardware. Synthetic IME is not an Android keyboard test.
 - A synthetic Ctrl+X on selected `32` cleared the field with no clipboard API. `gpui-base` removes the selection immediately after a fire-and-forget write. Fix or disable destructive Cut when copying cannot succeed, at the reusable input boundary. No clipboard content was read or written in this test.
+
+### K3: kit input, before B3
+
+- **K3a: slider touch.** GPUI owns direction, slop, cancellation, taps and flings. Register a track by its hitbox, axis and stable per-mount identity. Only a drag along the track may take the gesture. A cross-axis swipe remains a normal pan from the original contact, including on stepped tracks. Route events to the current frame's owner, not a callback retained from the initial frame. No gesture transfers to a new control at the same location. Preserve immediate map drags.
+- The kit keeps its controlled value, look geometry, range knobs, keyboard and mouse behavior. Draw a local preview on touch moves. Apply once at the release position, never on interruption, a second contact, disable, replacement or unmount. A tap still picks a value. The stock `gpui-base` 1.0 track claims touch and writes on down, then treats cancellation as release; it cannot provide this behavior. No app-specific gesture code.
+- Check both axes, steps, range knobs, scrolling, interrupted flings, terminal coordinates, gesture loss and same-ID replacement. Use native headless tests plus the combined release probe in Chrome. A synthetic adjustment is not a live write.
+- **K3b: text input.** Review keyboard hints, IME ownership and clipboard safety at the editor and platform boundaries. Never remove text on an unavailable or denied copy. Preserve composition, selection and focus across mirror updates. Include replacing a selected digit with itself before typing another: one Chrome run produced `4` instead of `14` over a selected `1` after switching views. Check the mirror's unchanged-text path as well as selection timing.
+- **K3c: accessibility and touch targets.** Review a browser adapter for the GPUI accessibility tree, including role, value, focus, action dispatch and lifecycle under recycling. Verify touch sizes and assistive technology on device. Do not ship an inaccessible replacement for the panel.
+
+### K3a results, 2026-12-19
+
+- `Window::on_axis_drag` reserves one axis for the enabled mount. The initial contact records the knob, without focusing or previewing. Motion and release use the same slop test. Losing to the scroll, a second finger or capture loss cancels the reservation. A touch that catches a fling is never offered to the track.
+- On a stepped track, touch scroll and momentum must not take the wheel path. The kit keeps the preview separate from committed steps. A redraw can update the other knob, but cannot redirect a drag to it. A change of bounds, step count, orientation or number of knobs invalidates the contact. A tap that began while disabled cannot write after reconnect.
+- The original release stayed at 50 on a horizontal drag. Native regression tests also caught the reconnect tap and a value update that switched the grabbed knob. The Chrome test compares the rendered rail during preview and after each interruption, including a late release after capture loss. Replacing the sheet mid-drag reuses item IDs but must not accept the release.
+
+- tweak-ui `35bf9238` and `bd48abfb`. Both gates passed, GPUI 579 passed (2 ignored), kit 39 slider tests, probe 19 native tests. Chrome passed both suites on the final build. At 4x CPU, two 2,000-item traces peaked at 17 rows with zero extra outline passes or writes. Worst interval 18.5 ms without builds running; a preliminary run during compilation reached 36.6 ms. Release WASM: 24,925,355 bytes raw, 7,461,290 gzip. Still no phone result.
 
 ## Stage C: production views (detail and review after B3)
 
