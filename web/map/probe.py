@@ -2,6 +2,7 @@
 
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from sys import argv
 from threading import Thread
 
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
@@ -33,6 +34,36 @@ TRACE = """async mode => {
     target.dispatchEvent(event);
   }
   const tick = () => new Promise(resolve => requestAnimationFrame(() => resolve(performance.now())));
+  function timings(intervals) {
+    intervals.sort((a,b) => a-b);
+    const q = p => +intervals[Math.floor((intervals.length - 1) * p)].toFixed(1);
+    return {samples: intervals.length, median: q(.5), p90: q(.9), max: q(1), over33: intervals.filter(x => x > 33).length};
+  }
+  if (mode === 'list') {
+    const start = modsStats(), intervals = [];
+    let last = await tick(), offset = start.offset, builds = start.builds;
+    for (let stroke = 0; stroke < 5; stroke++) {
+      send('pointerdown', 1, 45, 750);
+      for (let y = 718; y >= 174; y -= 32) {
+        send('pointermove', 1, 45, y);
+        const now = await tick(), state = modsStats();
+        if (state.offset !== offset && state.builds > builds) {
+          intervals.push(now-last);
+          builds = state.builds;
+          offset = state.offset;
+          last = now;
+        }
+      }
+      send('pointercancel', 1, 45, 174);
+    }
+    await tick();
+    const end = modsStats();
+    if (end.offset - start.offset < 2000 || intervals.length < 60 || end.builds === start.builds ||
+        end.peak > 24 || end.passes !== start.passes || end.writes !== start.writes)
+      throw Error(`invalid scroll ${JSON.stringify({start,end,samples:intervals.length})}`);
+    return {count: end.count, distance: end.offset-start.offset, peak: end.peak, builds: end.builds-start.builds,
+      passes: end.passes-start.passes, editors: end.editors-start.editors, ...timings(intervals)};
+  }
   const settle = async () => {
     const deadline = performance.now() + 15000;
     do {
@@ -111,10 +142,7 @@ TRACE = """async mode => {
   send('pointercancel', 2, 255 + x, 400);
   const end = await settle();
   if (input.pinches <= start.pinches || !intervals.length || !input.markers) throw Error('no valid gesture/markers');
-  intervals.sort((a,b) => a-b);
-  const q = p => +intervals[Math.floor((intervals.length - 1) * p)].toFixed(1);
-  return {mode, draws: input.frames - start.frames, samples: intervals.length, median: q(.5), p90: q(.9), max: q(1),
-    over33: intervals.filter(x => x > 33).length, decoded: input.decoded - start.decoded,
+  return {mode, draws: input.frames - start.frames, ...timings(intervals), decoded: input.decoded - start.decoded,
     drainDecoded: end.decoded - input.decoded, drainMs: input.pending || input.loading ? +(performance.now() - stop).toFixed(1) : 0,
     cached: end.cached, memoryMiB: end.wasmBytes / 1048576};
 }"""
@@ -122,6 +150,192 @@ TRACE = """async mode => {
 
 def phone(browser):
     return browser.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True)
+
+
+def measure_sheet(browser, url, cpu, count):
+    page = phone(browser)
+    errors, tiles = [], []
+    page.on('pageerror', lambda error: errors.append(str(error)[:350]))
+    page.on('console', lambda msg: errors.append(msg.text[:320]) if msg.type == 'error' else None)
+    page.on('request', lambda req: tiles.append(req.url) if '/tiles/' in req.url else None)
+    cdp = page.context.new_cdp_session(page)
+    cdp.send('Emulation.setCPUThrottlingRate', {'rate': cpu})
+    page.set_default_timeout(12000)
+    page.goto(url + ('?mods&small' if count == 100 else '?mods'))
+    try:
+        page.wait_for_function("document.querySelector('output').hidden")
+        state = page.evaluate('modsStats()')
+        assert state['count'] == count == state['matches'] and 5 < state['mounted'] <= 24, state
+        assert page.evaluate('''() => {
+            const canvas = document.querySelector('canvas');
+            window.firstCanvas = canvas;
+            return !isSecureContext && canvas.width === 780 && canvas.height === 1688 && !mapStats().frames;
+        }''')
+        page.screenshot(path=ROOT.parent / f'mods-{count}.png', scale='css')
+        print('list cpu', cpu, 'ready', page.evaluate("performance.getEntriesByName('mods-ready')[0].startTime"),
+              'MiB', page.evaluate('mapStats().wasmBytes / 1048576'), page.evaluate(TRACE, 'list'))
+        assert not tiles, tiles[:2]
+    except Exception:
+        page.screenshot(path=ROOT.parent / 'mods-failed.png', scale='css')
+        print('sheet failure', errors[:2], page.evaluate('window.modsStats?.()'))
+        raise
+    finally:
+        page.close()
+    assert not errors, errors[:2]
+
+
+def check_controls(browser, url):
+    page = phone(browser)
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)[:350]))
+    page.on('console', lambda msg: errors.append(msg.text[:320]) if msg.type == 'error' else None)
+    page.set_default_timeout(6000)
+    page.add_init_script('''
+        const load = window.fetch;
+        window.blocked = window.aborted = 0;
+        window.fetch = function (url, options) {
+          if (!window.hold || !String(url).includes('/tiles/')) return load.apply(this, arguments);
+          ++blocked;
+          return new Promise((_, reject) => options.signal.addEventListener('abort', () => {
+            ++aborted;
+            reject(new DOMException('aborted', 'AbortError'));
+          }, {once: true}));
+        };
+    ''')
+    page.goto(url + '?mods')
+    tap = page.touchscreen.tap
+    wait = page.wait_for_function
+    link, replace, switch = (145, 33), (235, 33), (345, 34)
+    search, section, group = (92, 89), (80, 144), (80, 191)
+    toggle, press, apply = (340, 245), (313, 305), (332, 385)
+
+    def state():
+        return page.evaluate('modsStats()')
+
+    def edit(value):
+        tap(157, 385)
+        page.keyboard.press('Control+a')
+        page.keyboard.type(value)
+        wait(f'modsStats().draft === "{value}"')
+
+    def filter_last():
+        page.keyboard.press('Control+a')
+        page.keyboard.type('2000')
+        wait('modsStats().matches === 1 && modsStats().lines === 3')
+        page.keyboard.press('Control+a')
+        page.keyboard.press('Backspace')
+        wait('modsStats().matches === 2000')
+
+    try:
+        wait('window.modsStats?.()?.mounted > 0')
+        wait("document.querySelector('output').hidden")
+        page.evaluate('window.firstCanvas = document.querySelector("canvas"); true')
+        tap(*group)
+        wait('modsStats().lines === 2100')
+        tap(*section)
+        wait('modsStats().lines === 2015')
+        tap(*section)
+        wait('modsStats().lines === 2100')
+        tap(*group)
+        wait('modsStats().lines === 2120')
+        tap(*search)
+        cdp = page.context.new_cdp_session(page)
+        cdp.send('Input.imeSetComposition', {'text': 'ちず', 'selectionStart': 2, 'selectionEnd': 2})
+        wait('modsStats().query === "ちず"')
+        cdp.send('Input.imeSetComposition', {'text': '地図', 'selectionStart': 2, 'selectionEnd': 2})
+        wait('modsStats().query === "地図"')
+        cdp.send('Input.insertText', {'text': '地図'})
+        wait('modsStats().query === "地図" && !modsStats().matches')
+        filter_last()
+        tap(*toggle)
+        wait('modsStats().pending === 1')
+        tap(*press)
+        tap(345, 500)
+        page.mouse.click(195, 451)
+        wait('modsStats().values[0] === 1 && modsStats().values[1] === 1 && modsStats().values[3] > 0 && modsStats().values[4] === 2')
+        edit('37')
+        tap(*apply)
+        wait('modsStats().pending === 1')
+        edit('91')
+        wait('modsStats().values[2] === 37')
+        assert state()['draft'] == '91'
+        tap(*search)
+        filter_last()
+        tap(*apply)
+        wait('modsStats().values[2] === 91')
+        before = state()
+        edit('42')
+        tap(*apply)
+        wait('modsStats().pending === 1')
+        edit('63')
+        tap(*apply)
+        assert state()['values'][2] == 91 and state()['writes'] == before['writes'] + 2
+        wait('modsStats().values[2] === 63')
+        assert state()['replies'] == before['replies'] + 1
+        print('folds, search, controls, delayed and superseded reports and remounted draft passed')
+        tap(*press)
+        wait('modsStats().pending === 1')
+        tap(*link)
+        wait('!modsStats().online && !modsStats().pending')
+        before = state()
+        tap(*press)
+        tap(*toggle)
+        tap(*apply)
+        assert before['writes'] == state()['writes']
+        tap(*link)
+        wait(f'modsStats().ticks >= {before["ticks"] + 2}')
+        assert state()['values'] == before['values'] and before['replies'] == state()['replies']
+        tap(*press)
+        wait('modsStats().pending === 1')
+        tap(*replace)
+        wait('modsStats().edition === 1 && modsStats().ticks >= 2')
+        assert not state()['replies'] and not state()['draft'] and not any(state()['values'])
+        print('disconnect, reconnect and replacement with same IDs passed')
+        tap(*toggle)
+        wait('modsStats().values[0] === 1')
+        tap(274, 384)
+        wait('modsStats().draft === "1"')
+        tap(*press)
+        wait('modsStats().pending === 1')
+        for _ in range(3):
+            tap(*switch)
+            wait('!modsStats() && mapStats().markers > 40 && !mapStats().pending && !mapStats().loading')
+            tap(*switch)
+            wait('modsStats()?.mounted > 0')
+            assert page.evaluate('document.querySelectorAll("canvas").length === 1 && firstCanvas === document.querySelector("canvas")')
+            assert state()['draft'] == '1' and state()['values'][:2] == [1, 0]
+        page.route('**/map/tiles/4-7-7.jpg', lambda route: route.fulfill(body='invalid JPEG'), times=1)
+        tap(*switch)
+        wait("mapStats().failed && !document.querySelector('output').hidden")
+        for kind, points in [('touchStart', [switch]), ('touchMove', [(270, 140)]), ('touchMove', [(170, 310)]), ('touchCancel', [])]:
+            cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [dict(id=1, x=x, y=y) for x, y in points]})
+        page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+        assert page.evaluate('mapStats().x === .5 && mapStats().y === .5')
+        page.mouse.move(190, 420)
+        page.mouse.wheel(0, 800)
+        wait("!mapStats().failed && !mapStats().pending && document.querySelector('output').hidden")
+        tap(*switch)
+        wait("modsStats()?.mounted && document.querySelector('output').hidden")
+        page.evaluate('window.hold = true')
+        tap(*switch)
+        wait('blocked === 4')
+        tap(*switch)
+        wait('aborted === 4 && modsStats()?.ticks >= 2')
+        assert state()['values'][:2] == [1, 0]
+        print('one canvas, retained values, cancelled write and 4 fetches, MiB', page.evaluate('mapStats().wasmBytes / 1048576'))
+        edit('14')
+        focused = page.evaluate(TRACE, 'list')
+        page.keyboard.type('9')
+        wait('modsStats().draft === "149"')
+        assert state()['writes'] == 0
+        print('focused editor retained, peak', focused['peak'])
+    except Exception:
+        page.screenshot(path=ROOT.parent / 'mods-failed.png', scale='css')
+        print('controls failure', errors[:2], page.evaluate('window.modsStats?.()'), page.evaluate('window.mapStats?.()'))
+        raise
+    finally:
+        page.close()
+    assert not errors, errors[:2]
 
 
 def check_retry(browser, url):
@@ -198,10 +412,16 @@ if __name__ == '__main__':
         browser = p.chromium.launch(channel='chrome', args=['--force-device-scale-factor=2', '--host-resolver-rules=MAP map.test 127.0.0.1', '--no-proxy-server'])
         try:
             url = f'http://map.test:{server.server_port}/map/'
-            measure(browser, url, 1, False)
-            measure(browser, url, 4, False)
-            measure(browser, url, 1, True)
-            check_retry(browser, url)
+            if '--map' not in argv:
+                check_controls(browser, url)
+                for cpu in (1, 4):
+                    for count in (100, 2000, 100, 2000):
+                        measure_sheet(browser, url, cpu, count)
+            if '--mods' not in argv:
+                measure(browser, url, 1, False)
+                measure(browser, url, 4, False)
+                measure(browser, url, 1, True)
+                check_retry(browser, url)
         finally:
             browser.close()
             server.shutdown()

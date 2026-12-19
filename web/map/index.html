@@ -14,7 +14,7 @@
 </head>
 <body>
   <a href="/" draggable="false">‹ Panel</a>
-  <output>Loading map…</output>
+  <output>Loading…</output>
   <script type="module">
     window.impulseBack = () => { location.replace('/'); return true; };
     const message = document.querySelector('output');
@@ -27,21 +27,38 @@
     }, true);
     document.addEventListener('webglcontextrestored', () => location.reload(), true);
     try {
-      const { default: init, stats } = await import('/map/map.js');
+      const { default: init, stats, mods_stats } = await import('/map/map.js');
       const { memory } = await init();
       window.mapStats = () => ({ ...JSON.parse(stats()), wasmBytes: memory.buffer.byteLength });
-      const deadline = performance.now() + 15000;
+      window.modsStats = () => JSON.parse(mods_stats() ?? 'null');
+      let frame, deadline;
       function ready() {
         if (lost) return;
+        const sheet = window.modsStats();
         const state = window.mapStats();
-        if (state.frames && !state.pending && !state.loading && !state.failed) {
-          performance.mark('map-ready');
+        if (sheet ? sheet.mounted > 0 : state.frames && !state.pending && !state.loading && !state.failed) {
+          const mark = sheet ? 'mods-ready' : 'map-ready';
+          if (!performance.getEntriesByName(mark).length) performance.mark(mark);
           message.hidden = true;
-        } else if (state.failed || performance.now() > deadline) {
-          message.textContent = state.failed ? 'Could not load map tiles. Reload to retry.' : 'Map did not start. Reload to retry.';
-        } else requestAnimationFrame(ready);
+        } else if (state.failed) {
+          message.textContent = 'Could not load map tiles. Reload to retry.';
+          message.hidden = false;
+        } else if (performance.now() > deadline) {
+          message.textContent = 'Map did not start. Reload to retry.';
+          message.hidden = false;
+        } else frame = requestAnimationFrame(ready);
       }
-      requestAnimationFrame(ready);
+      function check() {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(ready);
+      }
+      function entering() {
+        deadline = performance.now() + 15000;
+        check();
+      }
+      window.addEventListener('probe-screen', entering);
+      window.addEventListener('probe-tiles', check);
+      entering();
     } catch (error) {
       message.textContent = 'Map unavailable';
       console.error(error);

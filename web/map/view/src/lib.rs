@@ -11,7 +11,7 @@ mod label;
 mod marks;
 mod tiles;
 
-use std::{cell::Cell, future::Future, pin::Pin, rc::Rc};
+use std::{future::Future, pin::Pin};
 
 use gpui::{
     App, Bounds, Context, DispatchPhase, Font, Hsla, MouseButton, MouseMoveEvent, PinchEvent, Pixels, ScrollDelta, ScrollEvent,
@@ -49,6 +49,10 @@ pub struct Stats {
     paint_ms: f64,
 }
 
+pub struct TilesSettled;
+
+impl gpui::EventEmitter<TilesSettled> for Stage {}
+
 struct PaintLook {
     font: Font,
     shadow: Hsla,
@@ -60,9 +64,10 @@ pub struct Stage {
     drag: Option<Pixel>,
     pinch: Option<Pixel>,
     tiles: Tiles,
+    jobs: Option<Vec<gpui::Task<()>>>,
     load: Load,
     marks: Marks,
-    stats: Rc<Cell<Stats>>,
+    stats: Stats,
 }
 
 fn pixel(at: gpui::Point<Pixels>) -> Pixel {
@@ -82,16 +87,29 @@ fn transform(camera: &mut Camera, size: Pixel, from: Pixel, to: Pixel, scale: f6
 }
 
 impl Stage {
-    pub fn new(whole: bool, load: Load, stats: Rc<Cell<Stats>>, cx: &App) -> Self {
+    pub fn new(whole: bool, load: Load, cx: &App) -> Self {
         Self {
             camera: Camera::new(Point { x: 0.5, y: 0.5 }, 4608., 0.),
             bounds: Bounds::default(),
             drag: None,
             pinch: None,
             tiles: Tiles::new(whole),
+            jobs: Some(Vec::new()),
             load,
             marks: Marks::new(cx),
-            stats,
+            stats: Stats::default(),
+        }
+    }
+
+    pub fn stats(&self) -> Stats {
+        self.stats
+    }
+
+    /// The previous frame still holds the stage when its host changes screens.
+    pub fn leave(&mut self, window: &mut Window) {
+        self.jobs = None;
+        for image in self.tiles.images().chain(self.marks.images()) {
+            let _ = window.drop_image(image.clone());
         }
     }
 
@@ -113,6 +131,9 @@ impl Stage {
     }
 
     fn pinch(&mut self, event: &PinchEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.jobs.is_none() {
+            return;
+        }
         let at = pixel(event.position - self.bounds.origin);
         match event.phase {
             TouchPhase::Started => {
@@ -126,9 +147,7 @@ impl Stage {
                 #[cfg(not(target_arch = "wasm32"))]
                 let turn = 0.;
                 transform(&mut self.camera, area(self.bounds), from, at, 1. + f64::from(event.delta), turn);
-                let mut stats = self.stats.get();
-                stats.pinches += 1;
-                self.stats.set(stats);
+                self.stats.pinches += 1;
                 cx.notify();
             }
             TouchPhase::Ended | TouchPhase::Cancelled => self.pinch = None,
@@ -173,37 +192,41 @@ impl Stage {
     }
 
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(jobs) = &mut self.jobs else { return };
         self.bounds = bounds;
-        let mut stats = self.stats.get();
+        let stats = &mut self.stats;
+        let failed = stats.failed > 0;
+        let loading = stats.pending + stats.loading > 0;
         stats.frames += 1;
         stats.x = self.camera.center.x;
         stats.y = self.camera.center.y;
         stats.span = self.camera.span;
         stats.angle = self.camera.angle();
         let load = self.load;
-        self.tiles.paint(self.camera, bounds, &mut stats, window, |key| {
-            cx.spawn(async move |stage, cx| {
+        self.tiles.paint(self.camera, bounds, stats, window, |key| {
+            jobs.retain(|job| !job.is_ready());
+            jobs.push(cx.spawn(async move |stage, cx| {
                 let bytes = load(key).await;
                 let retry = stage.update(cx, |stage, cx| {
-                    let mut stats = stage.stats.get();
-                    let retry = stage.tiles.complete(key, bytes, &mut stats);
-                    stage.stats.set(stats);
+                    stage.jobs.as_ref()?;
                     cx.notify();
-                    retry
+                    stage.tiles.complete(key, bytes, &mut stage.stats)
                 });
                 if let Ok(Some(delay)) = retry {
                     cx.background_executor().timer(delay).await;
                     let _ = stage.update(cx, |stage, cx| {
-                        if stage.tiles.wake(key, stage.stats.get().frames) {
+                        if stage.jobs.is_some() && stage.tiles.wake(key, stage.stats.frames) {
                             cx.notify();
                         }
                     });
                 }
-            })
-            .detach();
+            }));
         });
-        self.marks.paint(self.camera, bounds, &mut stats, window, cx);
-        self.stats.set(stats);
+        self.marks.paint(self.camera, bounds, stats, window, cx);
+        let recovered = (failed || loading) && stats.failed + stats.pending + stats.loading == 0;
+        if (!failed && stats.failed > 0) || recovered {
+            cx.emit(TilesSettled);
+        }
     }
 }
 
@@ -223,11 +246,13 @@ impl Render for Stage {
             .on_mouse_up(MouseButton::Left, cx.listener(|stage, _, _, _| stage.drag = None))
             .child(
                 canvas(
-                    |_, _, _| (),
-                    move |bounds, _, window, cx| {
+                    |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+                    move |bounds, hitbox, window, cx| {
                         stage.update(cx, |stage, cx| stage.paint(bounds, window, cx));
                         window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
-                            if phase == DispatchPhase::Bubble {
+                            if phase == DispatchPhase::Bubble
+                                && (event.phase != TouchPhase::Started || hitbox.is_hovered_at(event.start_position, window))
+                            {
                                 stage.update(cx, |stage, cx| stage.touch(event, window, cx));
                             }
                         });
@@ -241,6 +266,35 @@ impl Render for Stage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn leaving_evicts_tiles_and_sprites_even_while_the_stage_is_retained(cx: &mut gpui::TestAppContext) {
+        fn load(_: Tile) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>>>> {
+            Box::pin(async {
+                let side = fixture::TILE;
+                let mut bytes = Vec::new();
+                image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+                    .encode(&vec![0; side * side * 3], side as u32, side as u32, image::ExtendedColorType::Rgb8)
+                    .unwrap();
+                Some(bytes)
+            })
+        }
+        let (view, cx) = cx.add_window_view(|_, cx| Stage::new(false, load, cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let images = cx.update(|window, cx| {
+            let stage = view.read(cx);
+            assert!(stage.tiles.images().any(|image| window.has_image_atlas_entry(image)));
+            assert!(stage.marks.images().any(|image| window.has_image_atlas_entry(image)));
+            stage.tiles.images().chain(stage.marks.images()).cloned().collect::<Vec<_>>()
+        });
+        cx.update(|window, cx| {
+            view.update(cx, |stage, _| stage.leave(window));
+            window.draw(cx).clear(cx);
+            assert!(images.iter().all(|image| !window.has_image_atlas_entry(image)));
+        });
+    }
 
     #[test]
     fn moving_centroid_owns_the_same_world_point_through_rotation_and_zoom_limits() {

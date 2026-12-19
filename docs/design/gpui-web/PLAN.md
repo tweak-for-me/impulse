@@ -1,6 +1,6 @@
 # Shared GPUI views for the desktop, HUD and remote panel
 
-Status 2026-12-19: A ported and measured. B1/B2 and K1 (kit foundation) passed in desktop Chrome. Next: K2 (combined probe), then B3 (real phone). No production extraction until the owner accepts the phone results, size and startup.
+Status 2026-12-19: A ported and measured. B1/B2 and K1/K2 exercised in desktop Chrome. Next: kit input, then B3 (real phone). No production extraction until the owner accepts the phone results, size and startup.
 
 ## Goal
 
@@ -79,7 +79,7 @@ Fallback: keep the shipped Vue panel. If only the map passes, it can stay a sepa
 
 ### K1 results, 2026-12-19
 
-- Local commits: tweak-ui `b476cad0`, `e894e12c`; desktop lock `42cc5349`. Both gates passed. Two rounds of kit review, issues reproduced and fixed. No changes to the production panel, map or mod list.
+- Commits: tweak-ui `b476cad0`, `e894e12c`; desktop lock `42cc5349`. Both gates passed. Two rounds of kit review, issues reproduced and fixed. No changes to the production panel, map or mod list.
 - Stable Rust 1.100.1, single-threaded target. Kit gate now includes wasm32 clippy. A separate release host with the same vendored crates ran on Chrome over insecure HTTP, WebGL2, 390x844 at 2x. No thread dependency or cross-origin isolation. 17,838,615 bytes raw, 5,387,133 gzip for this fixture (button, spot, two toast hosts, stage, one font, widget icons and clipboard check). Not the combined panel or an additive cost over B2.
 - Touch, mouse, touch each activated once. Both toasts expired. The cached stage changed from noisy to image/video base and back. Only HTML, JS and WASM were requested. The regular timer re-arms after an early wake. A zero-width stage releases its texture and can expand again. At 1280x1 the noise ground used to allocate a 48,002x40 texture; each axis now fits the 2048-pixel WebGL2 minimum including borders. All three regression tests failed before the fixes.
 - A clipboard write on insecure HTTP previously threw `writeText` on undefined and stopped GPUI input. Chrome now continues with the API absent. On localhost a simulated write rejection was handled too, without touching the machine clipboard. Test actual input and Cut semantics separately in K2. No phone result yet.
@@ -90,6 +90,21 @@ Fallback: keep the shipped Vue panel. If only the map passes, it can stay a sepa
 - The session keeps synthetic values and drafts by stable item ID. The mounted sheet owns its search, folds, scroll, measured outline, visible editors, subscriptions and simulation tasks. Drop these on exit. Replacement discards drafts and invalidates the old identity even for the same item IDs. Disconnect cancels pending writes without replay. Simulation only: delayed replies, readout ticks, and explicit Apply for numbers. No implicit submit on blur or recycling.
 - Use kit `MeasuredRows` including tab neighbors and focus pinning. Build keys, tab indices and filtered two-level outline on structural changes, not on individual updates. Compare mount counts and full passes under the same scroll. Exercise all six row types, folds, search, recycling, interrupted requests and switching without a reload. Measure on Chrome at 1x and 4x CPU, not as a substitute for B3.
 - Map exit must release ready images from the window atlas, cancel fetches and retry waits, and ignore late completions. Check switching during load as well as after a completed draw. The separate kit input review remains before B3.
+
+### K2 results, 2026-12-19
+
+- The opt-in `/map` page now includes both views, also with `scripts/map-spike.ps1 -Embed`. Normal panel builds still include neither. `/map?mods` builds no map and requests no tiles. One GPUI source identity, no threads, no live data. Both `chore/gpui-0.3` branches published. Keep the coordinated CI ref for the PR.
+- Release `map_bg.wasm`: 24,918,275 bytes raw, 7,457,088 gzip for comparison. The server still sends raw bytes. This includes actual inputs and the kit, not production views or all locale assets. The 2,000-item sheet reached its first measured rows in 211-219 ms on loopback in a warm Chrome process (707-709 ms at 4x CPU throttling). Linear memory capacity: 8.81 MiB for the sheet alone, 17.81 MiB after switching and tile recovery, up to 29 MiB during tile churn. Not a LAN, cold launch or process memory measurement.
+- Desktop Chrome over HTTP, WebGL2, 390x844 at DPR 2, two interleaved runs per size and CPU rate: 90/90 intervals per scroll had movement and fresh row builds. For 2,000 items the median was 5.5-5.6 ms at 1x and 6.0-6.2 ms at 4x (p90 8.3-8.6 ms, worst 16.5 ms at 4x). Map churn worst 18.5 ms at 4x. No intervals over 33 ms in these traces. These are browser intervals, not GPU presentation times.
+- A sheet with 2,000 items has 2,120 lines including section and group headers. Over 2,880 px of scroll, the 100- and 2,000-item fixtures each peaked at 17 mounted rows, including tab stops, and created seven editors. No full passes or writes on scroll. One run with an editor focused peaked at 20; typing after scrolling still edited the original item.
+- Tested two-level folds, filtering to the last item, a Japanese IME composition via CDP, simulated acknowledgments after 600 ms, new drafts while waiting, disconnect without replay, replacement under the same IDs and repeated screen changes. No canvas replacement. Four blocked fetches received abort. A headless GPUI test checks actual atlas entries with the stage and images retained; it fails without explicit eviction. This does not measure GPU memory.
+- The map used to consume the switch button's touch before it could become a tap. Gate the start of a window-level gesture by hit testing, not just its coordinates. After the fix the return trip works by touch. Map stats now belong to each stage; readiness is monitored per entry.
+
+### Kit input findings before B3
+
+- Desktop Chrome, insecure HTTP: the slider responds to a mouse but a 150 px horizontal touch swipe sent nothing. A vertical swipe starting on it scrolled the list with zero writes. Review direction arbitration and cancellation in the shared widget and recognizer before changing them. Include stepped sliders, tap, fling interruption and capture loss.
+- The browser mirror reports `inputMode=text` for a number field. The accessibility tree exposes the canvas and mirror, not the controls. Verify touch target sizes, keyboard focus reveal and screen reader actions on real hardware. Synthetic IME is not an Android keyboard test.
+- A synthetic Ctrl+X on selected `32` cleared the field with no clipboard API. `gpui-base` removes the selection immediately after a fire-and-forget write. Fix or disable destructive Cut when copying cannot succeed, at the reusable input boundary. No clipboard content was read or written in this test.
 
 ## Stage C: production views (detail and review after B3)
 
@@ -117,6 +132,8 @@ Measure before tuning. Compare the final module with the Vue baseline (510 KB JS
 2026-12-18 architecture swarm on this plan: 6 findings and 6 leads, each checked against the code and folded in above (A3+A4 as one cut, Scene changes with their renderers, diff over README, re-entrant paint re-arms demand, Glance pending open, Proton in the exit, B's tile churn and gesture owner, the wasm entry apart from `remote`, the Board-free projection before the stage moves, one wire schema owner).
 
 2026-12-19 architecture reviews: checked the kit build and clock choices, shared ground and `Picked` contract, consumer feature unification, protocol direction, feed limits, probe source includes and private asset boundary. Recorded in K1 and C. These reviews do not replace per-slice design review at K2/C.
+
+K2 review: the two screens intentionally share the opt-in embedded build. Fixed map input hit testing, moved frame and tile counters into the stage, and tested atlas release, superseded replies and tile failure recovery after switching and zooming. Dragging off the switch did not move the map: the recognizer sends drag moves only after a claimed start. Kept a CDP regression check.
 
 ## Debts
 

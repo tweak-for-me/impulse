@@ -1,6 +1,6 @@
-# GPUI map probe
+# GPUI map and controls probe
 
-A standalone experiment, not a second panel map. No game, account, provider files, commands or pairing needed. The data is a generated island, 10,000 points, labels and a player at the center. A separate Cargo workspace keeps the experiment out of the desktop build. `view` borrows the desktop camera and label painter directly for this spike. It owns its GPUI stage, not the desktop board. `src/lib.rs` boots a single-threaded web platform, registers fonts and fetches JPEGs.
+One single-threaded WASM module, GPUI window and canvas. No game, account, provider files, real commands or pairing needed. The map is a generated island with 10,000 points. The sheet has 2,000 synthetic items in nested groups. The separate Cargo workspace keeps both out of normal builds. `view` borrows the desktop camera and label painter, not the board. The sheet uses `tweak-ui` controls and measured rows, not the desktop trainer or a live connection. `build.rs` resolves its English captions from the app dictionary.
 
 ## Run from the repository root
 
@@ -11,7 +11,11 @@ A standalone experiment, not a second panel map. No game, account, provider file
 
 Drag to pan. Wheel to zoom. Ctrl-drag to turn. On touch, use two fingers for zoom and rotation. `/map?whole` loads the 4096-square JPEG instead of the pyramid. `/map?auto` lets GPUI choose the renderer; the default forces WebGL2 even on localhost.
 
+Open **Mods** on the map, or load `/map?mods` directly. Add `&small` for 100 items. Search by name or number. Tap a section or group to fold it. **Online** toggles the simulated connection. **Replace** creates a fresh sheet with the same IDs. Edits to numbers are drafts until **Apply**. Reports arrive after 600 ms; a later request for the same item supersedes the earlier one. Switching screens keeps drafts and confirmed values, cancels pending requests and resets folds, search, scroll and camera. Nothing is stored across reloads.
+
 ## Measurements
+
+`window.modsStats()` is null on the map. On the sheet it reports the number of items and matches, outline lines including headers, full outline passes, row builds, current and peak rows per draw (including pinned tab stops), editor creations, scroll offset and simulation counters. `mods-ready` marks the first measured rows. The Chrome probe accepts `--mods` or `--map` to run just one suite; the default runs both. List timings sample only intervals with both scroll movement and new row builds. The touch test compares 100 and 2,000 items at one viewport size, not all possible row layouts.
 
 `window.mapStats()` reports the camera, frame and pinch counts, candidate cells, drawn markers, cached entries, JPEG decode, BGRA padding and tile paint CPU time in ms (cumulative). Paint includes atlas submission, not GPU completion. `wasmBytes` is linear memory capacity, not RSS or GPU memory. `map-ready` marks the first painted view with all tiles loaded. The gzip size is for comparison. The panel serves the raw module with `no-store`.
 

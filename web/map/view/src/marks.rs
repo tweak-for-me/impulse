@@ -115,6 +115,10 @@ impl Marks {
         }
     }
 
+    pub fn images(&self) -> impl Iterator<Item = &Arc<RenderImage>> {
+        self.pins.iter().chain([&self.player])
+    }
+
     pub fn paint(&self, camera: Camera, bounds: Bounds<Pixels>, stats: &mut Stats, window: &mut Window, cx: &mut App) {
         let size_px = area(bounds);
         let at = |(x, y): Pixel| bounds.origin + point(px(x as f32), px(y as f32));
