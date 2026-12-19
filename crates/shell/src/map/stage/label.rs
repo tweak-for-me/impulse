@@ -1,8 +1,30 @@
 //! A line of text on the stage: labels, group counts, heights.
 
-use gpui_kit::{App, Bounds, Hsla, Pixels, SharedString, TextAlign, TextRun, Window, point, px, size};
+use gpui_kit::{App, Bounds, Hsla, Pixels, SharedString, TextAlign, TextRun, Window, point, px, quad, rgb, size};
 
-use super::PaintLook;
+use super::{
+    PaintLook,
+    markers::{FOUND_OPACITY, ink},
+    pins::GROUP_RADIUS,
+};
+
+pub(super) fn group(
+    center: gpui_kit::Point<Pixels>,
+    count: SharedString,
+    color: u32,
+    found: bool,
+    look: &PaintLook,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let radius = px(GROUP_RADIUS as f32);
+    let disc = Bounds::new(center - point(radius, radius), size(radius * 2., radius * 2.));
+    let alpha = if found { FOUND_OPACITY } else { 1. };
+    let (fill, mark): (Hsla, Hsla) = (rgb(color).into(), rgb(ink(color, look.palette)).into());
+    let ring = Hsla { a: 0.7 * alpha, ..mark };
+    window.paint_quad(quad(disc, radius, fill.opacity(alpha), px(1.5), ring, Default::default()));
+    text(count, center, LabelStyle { height: look.count_size, color: mark.opacity(alpha), shadow: false }, look, window, cx);
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct LabelStyle {

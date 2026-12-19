@@ -45,31 +45,6 @@ TRACE = """async mode => {
     await tick();
     return;
   }
-  if (mode === 'list') {
-    const start = modsStats(), intervals = [];
-    let last = await tick(), offset = start.offset, builds = start.builds;
-    for (let stroke = 0; stroke < 5; stroke++) {
-      send('pointerdown', 1, 45, 750);
-      for (let y = 718; y >= 174; y -= 32) {
-        send('pointermove', 1, 45, y);
-        const now = await tick(), state = modsStats();
-        if (state.offset !== offset && state.builds > builds) {
-          intervals.push(now-last);
-          builds = state.builds;
-          offset = state.offset;
-          last = now;
-        }
-      }
-      send('pointercancel', 1, 45, 174);
-    }
-    await tick();
-    const end = modsStats();
-    if (end.offset - start.offset < 2000 || intervals.length < 60 || end.builds === start.builds ||
-        end.peak > 24 || end.passes !== start.passes || end.writes !== start.writes)
-      throw Error(`invalid scroll ${JSON.stringify({start,end,samples:intervals.length})}`);
-    return {count: end.count, distance: end.offset-start.offset, peak: end.peak, builds: end.builds-start.builds,
-      passes: end.passes-start.passes, editors: end.editors-start.editors, ...timings(intervals)};
-  }
   const settle = async () => {
     const deadline = performance.now() + 15000;
     do {
@@ -162,248 +137,132 @@ def touch(cdp, kind, *points):
     cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [dict(id=i, x=x, y=y) for i, (x, y) in enumerate(points)]})
 
 
-def measure_sheet(browser, url, cpu, count):
-    page = phone(browser)
-    errors, tiles = [], []
-    page.on('pageerror', lambda error: errors.append(str(error)[:350]))
-    page.on('console', lambda msg: errors.append(msg.text[:320]) if msg.type == 'error' else None)
-    page.on('request', lambda req: tiles.append(req.url) if '/tiles/' in req.url else None)
-    cdp = page.context.new_cdp_session(page)
-    cdp.send('Emulation.setCPUThrottlingRate', {'rate': cpu})
-    page.set_default_timeout(12000)
-    page.goto(url + ('?mods&small' if count == 100 else '?mods'))
-    try:
-        page.wait_for_function("document.querySelector('output').hidden")
-        state = page.evaluate('modsStats()')
-        assert state['count'] == count == state['matches'] and 5 < state['mounted'] <= 24, state
-        assert page.evaluate('''() => {
-            const canvas = document.querySelector('canvas');
-            window.firstCanvas = canvas;
-            return !isSecureContext && canvas.width === 780 && canvas.height === 1688 && !mapStats().frames;
-        }''')
-        page.screenshot(path=ROOT.parent / f'mods-{count}.png', scale='css')
-        print('list cpu', cpu, 'ready', page.evaluate("performance.getEntriesByName('mods-ready')[0].startTime"),
-              'MiB', page.evaluate('mapStats().wasmBytes / 1048576'), page.evaluate(TRACE, 'list'))
-        assert not tiles, tiles[:2]
-    except Exception:
-        page.screenshot(path=ROOT.parent / 'mods-failed.png', scale='css')
-        print('sheet failure', errors[:2], page.evaluate('window.modsStats?.()'))
-        raise
-    finally:
-        page.close()
-    assert not errors, errors[:2]
-
-
-def rail(page):
-    return page.screenshot(clip=dict(x=25, y=443, width=340, height=16), scale='css')
-
-
-def check_slider(page, cdp):
-    def pointer(kind, x, finger=1):
-        page.evaluate(TRACE, [kind, finger, x, 451])
-
-    writes = page.evaluate('modsStats().writes')
-    touch(cdp, 'touchStart', (70, 451))
-    touch(cdp, 'touchMove', (80, 310))
-    touch(cdp, 'touchEnd')
-    page.wait_for_function('modsStats().offset > 100')
-    assert page.evaluate('modsStats().writes') == writes
-    # Stop any fling before resetting the viewport.
-    touch(cdp, 'touchStart', (10, 280))
-    touch(cdp, 'touchCancel')
-    page.mouse.move(100, 280)
-    page.mouse.wheel(0, -8000)
-    page.wait_for_function('modsStats().offset === 0')
-    touch(cdp, 'touchStart', (70, 451))
-    touch(cdp, 'touchMove', (220, 456))
-    touch(cdp, 'touchMove', (320, 465))
-    assert page.evaluate('modsStats().writes') == writes
-    touch(cdp, 'touchEnd')
-    page.wait_for_function('modsStats().values[3] === 88')
-    assert page.evaluate('modsStats().writes') == writes + 1
-    before = rail(page)
-    for ending in ['pointercancel', 'lostpointercapture', 'pinch', 'pointerup']:
-        pointer('pointerdown', 90)
-        assert rail(page) == before
-        pointer('pointermove', 175)
-        assert rail(page) != before and page.evaluate('modsStats().writes') == writes + 1
-        if ending == 'pinch':
-            pointer('pointerdown', 245, 2)
-            pointer('pointerup', 245, 2)
-        elif ending != 'pointerup':
-            pointer(ending, 175)
-        if ending != 'pointerup':
-            assert rail(page) == before, ending
-        pointer('pointerup', 195)
-        expected = writes + 1 + (ending == 'pointerup')
-        assert page.evaluate('modsStats().writes') == expected and page.evaluate('modsStats().offset') == 0, ending
-    page.wait_for_function('modsStats().values[3] === 50')
-    print('slider scroll, preview, terminal position, cancel, capture loss and pinch passed')
-
-
-def check_controls(browser, url):
+def check_drawer(browser, url):
     page = phone(browser)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)[:350]))
     page.on('console', lambda msg: errors.append(msg.text[:320]) if msg.type == 'error' else None)
-    page.set_default_timeout(6000)
-    page.add_init_script('''
-        const load = window.fetch;
-        window.blocked = window.aborted = 0;
-        window.fetch = function (url, options) {
-          if (!window.hold || !String(url).includes('/tiles/')) return load.apply(this, arguments);
-          ++blocked;
-          return new Promise((_, reject) => options.signal.addEventListener('abort', () => {
-            ++aborted;
-            reject(new DOMException('aborted', 'AbortError'));
-          }, {once: true}));
-        };
-    ''')
-    page.goto(url + '?mods')
+    cdp = page.context.new_cdp_session(page)
+    page.goto(url)
+    page.wait_for_function("document.querySelector('output').hidden", timeout=20000)
+    page.set_default_timeout(4000)
     tap = page.touchscreen.tap
-    wait = page.wait_for_function
-    link, replace, switch = (145, 33), (235, 33), (345, 34)
-    search, section, group = (92, 89), (80, 144), (80, 191)
-    toggle, press, apply = (340, 245), (313, 305), (332, 385)
-
-    def state():
-        return page.evaluate('modsStats()')
-
-    def edit(value):
-        tap(157, 385)
-        page.keyboard.press('Control+a')
-        page.keyboard.type(value)
-        wait(f'modsStats().draft === "{value}"')
-
-    def filter_last():
-        page.keyboard.press('Control+a')
-        page.keyboard.type('2000')
-        wait('modsStats().matches === 1 && modsStats().lines === 3')
-        page.keyboard.press('Control+a')
-        page.keyboard.press('Backspace')
-        wait('modsStats().matches === 2000')
-
+    state = lambda: page.evaluate('mapStats()')
+    camera = lambda: page.evaluate('((s) => [s.x,s.y,s.span,s.angle])(mapStats())')
+    pointer = lambda event, x, y, finger=1: page.evaluate(TRACE, [event, finger, x, y])
+    opened = lambda: page.wait_for_function('mapStats().selected && mapStats().drawer === 0 && history.state?.pin')
+    closed = lambda: page.wait_for_function('!mapStats().selected && mapStats().drawer > 220 && !history.state?.pin')
     try:
-        wait('window.modsStats?.()?.mounted > 0')
-        wait("document.querySelector('output').hidden")
-        page.evaluate('window.firstCanvas = document.querySelector("canvas"); true')
-        tap(*group)
-        wait('modsStats().lines === 2100')
-        tap(*section)
-        wait('modsStats().lines === 2015')
-        tap(*section)
-        wait('modsStats().lines === 2100')
-        tap(*group)
-        wait('modsStats().lines === 2120')
-        tap(*search)
-        cdp = page.context.new_cdp_session(page)
-        cdp.send('Input.imeSetComposition', {'text': 'ちず', 'selectionStart': 2, 'selectionEnd': 2})
-        wait('modsStats().query === "ちず"')
-        cdp.send('Input.imeSetComposition', {'text': '地図', 'selectionStart': 2, 'selectionEnd': 2})
-        wait('modsStats().query === "地図"')
-        cdp.send('Input.insertText', {'text': '地図'})
-        wait('modsStats().query === "地図" && !modsStats().matches')
-        filter_last()
-        tap(*toggle)
-        wait('modsStats().pending === 1')
-        tap(*press)
-        tap(345, 500)
-        page.mouse.click(195, 451)
-        wait('modsStats().values[0] === 1 && modsStats().values[1] === 1 && modsStats().values[3] > 0 && modsStats().values[4] === 2')
-        edit('37')
-        tap(*apply)
-        wait('modsStats().pending === 1')
-        edit('91')
-        wait('modsStats().values[2] === 37')
-        assert state()['draft'] == '91'
-        tap(*search)
-        filter_last()
-        tap(*apply)
-        wait('modsStats().values[2] === 91')
-        before = state()
-        edit('42')
-        tap(*apply)
-        wait('modsStats().pending === 1')
-        edit('63')
-        tap(*apply)
-        assert state()['values'][2] == 91 and state()['writes'] == before['writes'] + 2
-        wait('modsStats().values[2] === 63')
-        assert state()['replies'] == before['replies'] + 1
-        print('folds, search, controls, delayed and superseded reports and remounted draft passed')
-        check_slider(page, cdp)
-        tap(*press)
-        wait('modsStats().pending === 1')
-        tap(*link)
-        wait('!modsStats().online && !modsStats().pending')
-        before = state()
-        tap(*press)
-        tap(*toggle)
-        tap(*apply)
-        assert before['writes'] == state()['writes']
-        tap(*link)
-        wait(f'modsStats().ticks >= {before["ticks"] + 2}')
-        assert state()['values'] == before['values'] and before['replies'] == state()['replies']
-        resting = rail(page)
-        tap(*press)
-        wait('modsStats().pending === 1')
-        writes = state()['writes']
-        touch(cdp, 'touchStart', (75, 451))
-        touch(cdp, 'touchMove', (245, 451))
-        assert rail(page) != resting and state()['writes'] == writes and state()['pending'] == 1
-        page.mouse.click(*replace)
-        wait('modsStats().edition === 1 && modsStats().mounted')
-        touch(cdp, 'touchEnd')
-        wait('modsStats().ticks >= 2')
-        fresh = state()
-        assert fresh['writes'] == writes and not fresh['replies'] and not fresh['draft'] and not any(fresh['values'])
-        print('disconnect, reconnect and replacement with same IDs passed')
-        tap(*toggle)
-        wait('modsStats().values[0] === 1')
-        tap(274, 384)
-        wait('modsStats().draft === "1"')
-        tap(*press)
-        wait('modsStats().pending === 1')
-        for _ in range(3):
-            tap(*switch)
-            wait('!modsStats() && mapStats().markers > 40 && !mapStats().pending && !mapStats().loading')
-            tap(*switch)
-            wait('modsStats()?.mounted > 0')
-            assert page.evaluate('document.querySelectorAll("canvas").length === 1 && firstCanvas === document.querySelector("canvas")')
-            assert state()['draft'] == '1' and state()['values'][:2] == [1, 0]
-        page.route('**/map/tiles/4-7-7.jpg', lambda route: route.fulfill(body='invalid JPEG'), times=1)
-        tap(*switch)
-        wait("mapStats().failed && !document.querySelector('output').hidden")
-        touch(cdp, 'touchStart', switch)
-        touch(cdp, 'touchMove', (270, 140))
-        touch(cdp, 'touchMove', (170, 310))
+        start = state()
+        x, y = start['pin']
+        print('map', start['markers'], 'drawn from', start['candidates'], 'cells; pin', x, y)
+        for end in ('lostpointercapture', 'pointercancel'):
+            pointer('pointerdown', x, y)
+            pointer(end, x, y)
+            pointer('pointerup', x, y)
+            closed()
+        pointer('pointerdown', x, y)
+        pointer('pointermove', x+35, y)
+        pointer('pointerup', x, y)
+        closed()
+        assert abs(state()['x'] - start['x']) < 1e-6, 'pan back to origin did not return'
+        pointer('pointerdown', x-25, y)
+        pointer('pointerup', x, y)
+        closed()
+        assert abs((start['x']-state()['x'])*start['span'] - 25) < .1
+        pointer('pointerdown', x+25, y)
+        pointer('pointerup', x, y)
+        pointer('pointerdown', x, y)
+        pointer('pointerdown', x+90, y, 2)
+        pointer('pointerup', x+90, y, 2)
+        pointer('pointerup', x, y)
+        closed()
+        tap(x, y)
+        opened()
+        pin = state()['selected']
+        baseline = camera()
+        page.screenshot(path=ROOT.parent / 'map-drawer.png', scale='css')
+        tap(95, 799)
+        page.wait_for_function('mapStats().found')
+        tap(289, 799)
+        page.wait_for_function('mapStats().tracked')
+        page.screenshot(path=ROOT.parent / 'map-drawer-active.png', scale='css')
+        touch(cdp, 'touchStart', (195, 636))
+        touch(cdp, 'touchMove', (195, 726))
+        page.wait_for_function('mapStats().drawer > 80')
         touch(cdp, 'touchCancel')
-        page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-        assert page.evaluate('mapStats().x === .5 && mapStats().y === .5')
-        page.mouse.move(190, 420)
-        page.mouse.wheel(0, 800)
-        wait("!mapStats().failed && !mapStats().pending && document.querySelector('output').hidden")
-        tap(*switch)
-        wait("modsStats()?.mounted && document.querySelector('output').hidden")
-        page.evaluate('window.hold = true')
-        tap(*switch)
-        wait('blocked === 4')
-        tap(*switch)
-        wait('aborted === 4 && modsStats()?.ticks >= 2')
-        assert state()['values'][:2] == [1, 0]
-        print('one canvas, retained values, cancelled write and 4 fetches, MiB', page.evaluate('mapStats().wasmBytes / 1048576'))
-        edit('14')
-        focused = page.evaluate(TRACE, 'list')
-        page.keyboard.type('9')
-        wait('modsStats().draft === "149"')
-        assert state()['writes'] == 0
-        print('focused editor retained, peak', focused['peak'])
+        opened()
+        pointer('pointerdown', 195, 636)
+        pointer('pointermove', 195, 680)
+        pointer('pointerdown', 195, 180, 2)
+        pointer('pointermove', 90, 270, 2)
+        pointer('pointerup', 90, 270, 2)
+        pointer('pointerup', 195, 590)
+        opened()
+        assert camera() == baseline
+        touch(cdp, 'touchStart', (195, 636))
+        touch(cdp, 'touchMove', (195, 739))
+        touch(cdp, 'touchEnd')
+        closed()
+        assert camera() == baseline
+        tap(x, y)
+        opened()
+        assert state()['selected'] == pin and state()['found'] and state()['tracked']
+        tap(*state()['pin'])
+        page.wait_for_function('id => mapStats().selected && mapStats().selected !== id', arg=pin)
+        assert not state()['found'] and not state()['tracked']
+        page.go_back()
+        closed()
+        page.mouse.click(x, y)
+        opened()
+        assert page.evaluate('window.impulseBack() === true')
+        closed()
+        tap(x, y)
+        opened()
+        tap(349, 666)
+        closed()
+        tap(x, y)
+        opened()
+        page.keyboard.press('Escape')
+        closed()
+        tap(x, y)
+        opened()
+        tap(300, 132)
+        closed()
+        assert camera() == baseline
+        # This fixture pin starts behind the area the drawer will occupy.
+        tap(204, 756)
+        opened()
+        assert (state()['y'] - baseline[1]) * start['span'] > 160
+        page.screenshot(path=ROOT.parent / 'map-drawer-lifted.png', scale='css')
+        tap(*state()['cluster'])
+        closed()
+        page.wait_for_function('mapStats().span > 4608 && !mapStats().selected')
+        page.set_viewport_size({'width': 844, 'height': 390})
+        page.wait_for_function('document.querySelector("canvas").width === 1688 && mapStats().pin')
+        tap(*state()['pin'])
+        opened()
+        page.screenshot(path=ROOT.parent / 'map-drawer-wide.png', scale='css')
+        page.go_back()
+        closed()
+        page.set_viewport_size({'width': 320, 'height': 568})
+        page.reload()
+        page.wait_for_function("document.querySelector('output').hidden && mapStats().pin", timeout=20000)
+        tap(*state()['pin'])
+        opened()
+        page.screenshot(path=ROOT.parent / 'map-drawer-narrow.png', scale='css')
+        tap(232, 517)
+        page.wait_for_function('mapStats().tracked')
+        tap(232, 517)
+        page.wait_for_function('!mapStats().tracked')
+        assert not errors, errors[:2]
+        print('drawer: touch, mouse, interruptions, actions, swipe, Back, close, Escape, cluster and rotation passed')
     except Exception:
-        page.screenshot(path=ROOT.parent / 'mods-failed.png', scale='css')
-        print('controls failure', errors[:2], page.evaluate('window.modsStats?.()'), page.evaluate('window.mapStats?.()'))
+        print('drawer failure:', state(), errors[:2])
+        page.screenshot(path=ROOT.parent / 'map-drawer-failure.png', scale='css')
         raise
     finally:
         page.close()
-    assert not errors, errors[:2]
 
 
 def check_retry(browser, url):
@@ -478,11 +337,8 @@ if __name__ == '__main__':
         try:
             url = f'http://map.test:{server.server_port}/map/'
             if '--map' not in argv:
-                check_controls(browser, url)
-                for cpu in (1, 4):
-                    for count in (100, 2000, 100, 2000):
-                        measure_sheet(browser, url, cpu, count)
-            if '--mods' not in argv:
+                check_drawer(browser, url)
+            if '--drawer' not in argv:
                 measure(browser, url, 1, False)
                 measure(browser, url, 4, False)
                 measure(browser, url, 1, True)

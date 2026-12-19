@@ -3,11 +3,13 @@
 use model::{Pin, Point};
 use rustc_hash::FxHashMap as HashMap;
 
-use super::camera::{Camera, Pixel};
-use crate::map::markers::{HEAD_ABOVE, HEAD_RADIUS};
+use super::{
+    camera::{Camera, Pixel},
+    markers::{HEAD_ABOVE, HEAD_RADIUS},
+};
 
 // Pins closer than this many pixels share a marker.
-const CELL: f64 = 44.;
+pub const CELL: f64 = 44.;
 pub const GROUP_RADIUS: f64 = 13.;
 // Beyond the shape, so a small pin is easy to hit.
 const SLOP: f64 = 2.;
@@ -22,13 +24,17 @@ pub struct Marker {
     pub found: bool,
 }
 
+pub fn cell(at: Point, span: f64) -> (i64, i64) {
+    ((at.x * span / CELL) as i64, (at.y * span / CELL) as i64)
+}
+
 /// One marker per `CELL` of a view `span` pixels across; one per pin when `apart`.
 /// Southern markers come last, so they are drawn over their northern neighbours.
 pub fn markers(pins: &[Pin], shown: impl Fn(usize) -> bool, found: impl Fn(usize) -> bool, span: f64, apart: bool) -> Vec<Marker> {
     let mut cells = HashMap::<(i64, i64), usize>::default();
     let mut markers = Vec::<Marker>::new();
     for (index, pin) in pins.iter().enumerate().filter(|(index, _)| shown(*index)) {
-        let cell = ((pin.at.x * span / CELL) as i64, (pin.at.y * span / CELL) as i64);
+        let cell = cell(pin.at, span);
         match cells.get(&cell) {
             Some(&held) if !apart => {
                 let marker = &mut markers[held];

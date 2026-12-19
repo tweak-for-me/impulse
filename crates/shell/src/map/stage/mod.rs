@@ -40,7 +40,7 @@ use super::{
     board::{Board, BoardEvent, KeptCamera, plane},
     keys::STAGE,
     live::LiveMap,
-    markers::{Images, MarkerPalette},
+    markers::{self, Images, MarkerPalette},
     more::More,
     player::PlayerMarker,
 };

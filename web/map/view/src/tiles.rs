@@ -59,13 +59,6 @@ impl Tiles {
         Self { whole, cache: HashMap::new(), wanted: Vec::new(), loading: 0 }
     }
 
-    pub fn images(&self) -> impl Iterator<Item = &Arc<RenderImage>> {
-        self.cache.values().filter_map(|entry| match &entry.state {
-            State::Ready(image) => Some(image),
-            _ => None,
-        })
-    }
-
     fn request(&mut self, key: Tile, frame: u32) -> bool {
         if self.loading == IN_FLIGHT {
             return false;

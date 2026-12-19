@@ -27,18 +27,38 @@
     }, true);
     document.addEventListener('webglcontextrestored', () => location.reload(), true);
     try {
-      const { default: init, stats, mods_stats } = await import('/map/map.js');
+      const { default: init, stats, dismiss } = await import('/map/map.js');
       const { memory } = await init();
       window.mapStats = () => ({ ...JSON.parse(stats()), wasmBytes: memory.buffer.byteLength });
-      window.modsStats = () => JSON.parse(mods_stats() ?? 'null');
-      let frame, deadline;
+      const panel = window.impulseBack;
+      window.impulseBack = () => dismiss() || panel();
+      window.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && dismiss()) event.preventDefault();
+      });
+      let open = false, returning = false;
+      function syncHistory() {
+        if (returning) return;
+        if (open && !history.state?.pin) history.pushState({pin: true}, '');
+        if (!open && history.state?.pin) {
+          returning = true;
+          history.back();
+        }
+      }
+      window.addEventListener('probe-open', () => { open = true; syncHistory(); });
+      window.addEventListener('probe-close', () => { open = false; syncHistory(); });
+      window.addEventListener('popstate', () => {
+        if (!returning && !history.state?.pin) dismiss();
+        returning = false;
+        syncHistory();
+      });
+      syncHistory();
+      const deadline = performance.now() + 15000;
+      let frame;
       function ready() {
         if (lost) return;
-        const sheet = window.modsStats();
         const state = window.mapStats();
-        if (sheet ? sheet.mounted > 0 : state.frames && !state.pending && !state.loading && !state.failed) {
-          const mark = sheet ? 'mods-ready' : 'map-ready';
-          if (!performance.getEntriesByName(mark).length) performance.mark(mark);
+        if (state.frames && !state.pending && !state.loading && !state.failed) {
+          if (!performance.getEntriesByName('map-ready').length) performance.mark('map-ready');
           message.hidden = true;
         } else if (state.failed) {
           message.textContent = 'Could not load map tiles. Reload to retry.';
@@ -52,13 +72,8 @@
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(ready);
       }
-      function entering() {
-        deadline = performance.now() + 15000;
-        check();
-      }
-      window.addEventListener('probe-screen', entering);
       window.addEventListener('probe-tiles', check);
-      entering();
+      check();
     } catch (error) {
       message.textContent = 'Map unavailable';
       console.error(error);

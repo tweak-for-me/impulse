@@ -1,15 +1,16 @@
-# Shared GPUI views for the desktop, HUD and remote panel
+# GPUI map inside the Vue remote panel
 
-Status 2026-12-19: A ported and measured. B1/B2 and K1 through K3a exercised in desktop Chrome. Next: text input (K3b), accessibility and touch targets (K3c), then B3 (real phone). No production extraction until the owner accepts the phone results, size and startup.
+Status 2026-12-19: map only in WASM. The first Android Chrome trial felt smooth on the map, but worse than Vue on both 100 and 2,000 mod rows. This was a hands-on comparison, not an FPS measurement. Leave scrolling, the library and controls in Vue. No K3b/K3c or panel cutover.
 
 ## Goal
 
-Write the map and mod controls once in Rust. Compose them for desktop, HUD and touch instead of maintaining a second frontend. The panel target is a single WASM application, not one GPUI download per screen. Keep the working Vue panel until the replacement passes; keep the standalone Vue kit for other apps.
+Test sharing the desktop map renderer and pin UI before committing to a production port. The existing Vue panel should only load a map when opened. The next decision is whether the mobile pin drawer works well enough in GPUI or is simpler to keep in Vue. No live data in the probe.
 
 ## Decided (owner)
 
-- The web map is the desktop map's view compiled to wasm, not a second renderer.
+- Try the desktop map's view in WASM before deciding between GPUI and a Vue map. The rest of the panel stays on Vue either way.
 - Web map: browse, search, filters, card, Found, Track/Stop, Teleport, Pin Here. No editing, packs, media, hotkeys.
+- Android drawer trial: reuse the desktop projection, labels, grouping, pin artwork, picking and card header. Render one kit pop at the bottom, swipe to dismiss. 10,000 synthetic pins, index on load, viewport-only drawing and picking. No game integration. Found and Track are simulated for the page lifetime.
 - Fork = `git subtree` of `zed-industries/gpui` tag `v0.3.0` at tweak-ui `vendor/gpui`, `--squash`. Our changes are tweak-ui commits, one per fork change. Updates: `git subtree pull --prefix vendor/gpui <url> <tag> --squash`.
 - Base update first, on its own branches (Impulse from master, tweak-ui from master). Rust goes to the latest stable (1.100.1) with it.
 - tweak-ui is the base of all the owner's apps, Linux and macOS included: platform work there is deferred, never dropped. Now: Windows + wgpu (web, Linux); Metal later.
@@ -55,10 +56,8 @@ On A's branches. Throwaway code is fine; the numbers stay.
 
 - **B1** `gpui_platform_web`: two pointers emit `PinchEvent` (centroid, scale step) plus rotation (a field or its own event, picked in the spike). One gesture owner in the recognizer: a second contact cancels the one-finger pan and tap; 1 to 2 to 1 fingers without jumps or clicks; cancel and lost capture end it. The desktop stage takes pinch through the same `on_pinch`.
 - **B2** a minimal `map-view` (stage only: tiles, markers, labels, player) on a synthetic 10k-pin snapshot; the wasm entry is its own crate; `remote` only serves its built files at `/map` (own HTML, canvas in `body`, a back link to the panel).
-- **B3** follows K2. On a real Android phone in Chrome and the app WebView over LAN HTTP, measure the combined module (raw/gzip, time to first usable control cold and warm, memory over a long session). Include people who never open the map. Check the app's Back, insets, keyboard, pause/resume, reconnect, recovery from WebGL loss and readable text in every shipped locale. Use only synthetic data and an isolated session.
-
-Pass: owner accepts size and startup; controls work by touch, keyboard and assistive technology, including interrupted edits. Check stable list focus and drafts under recycling and live updates, no unintended writes on scroll. No frame over 33 ms in a dense pan or in tile churn; tiles rotate without seams. Time decode, border and upload separately. Tile large source images on the PC before delivery.
-Fallback: keep the shipped Vue panel. If only the map passes, it can stay a separate GPUI page. If WebGL2 is unavailable, the user must still see an explanation, not a blank screen.
+- **B3** Try the pin drawer in Android Chrome over LAN HTTP, with synthetic data only. Judge tap targets, switching pins, group zoom, gestures, Back, layout and motion on the actual phone. Decide whether to continue with GPUI. The list trial below is over.
+- If accepted, check Chrome and the app WebView: cold and warm startup, sustained memory, insets, keyboard for search, pause/resume, reconnect, WebGL loss, locales. Check dense pan and churn for stalls over 33 ms and gaps between tiles. Tile large images on the PC. No WASM load for ordinary panel use. If WebGL2 is unavailable, show an explanation rather than a blank screen.
 
 ### B results, 2026-12-19
 
@@ -68,14 +67,24 @@ Fallback: keep the shipped Vue panel. If only the map passes, it can stay a sepa
 - PC Chrome, WebGL2, insecure HTTP over loopback, RTX 4060, 390x844 at DPR 2. Initial ready 1406 ms, reload 157 ms. The 4x CPU test starts in a warm browser process; reload 419 ms. Chrome's device-pixel content box followed the process scale, not emulated DPR. The probe asserts a 780x1688 backing store and native CDP motion. Synthetic pointer offsets were half the native offsets at this scale, so set them explicitly in the synthetic trace.
 - Two 90-frame warm pan/pinch traces each at 1x and 4x CPU: 90/90 samples each, median 5.5-5.6 ms, worst 6.1 / 8.5 ms. Zoom-level churn 90/90, 60 / 32 new decodes, p90 6.2 / 11.9 ms, worst 8.0 / 16.1 ms. No interval above 33 ms. These are intervals between browser samples with a fresh GPUI draw, not GPU presentation times. No retries or remaining requests at the end. CDP pan and turn, third contact, survivor pan, cancellation, release outside, context restore and interrupted fetch passed. Cyrillic and CJK labels visible. No obvious tile gaps in the rotated shot (`target/map-turned-1.png`), not proof for every fallback.
 - Linear memory capacity (not process or GPU memory): 12.6 MiB initially, 14.2 MiB warm, 27.9 MiB in churn. Single 4096 JPEG: 252.9 MiB, 140.7 ms decode, 58.0 ms border and BGRA conversion, 23.3 ms paint including atlas submission. Do not use this synchronous path on the phone: split large images into tiles before sending them.
-- B3 open. The isolated API 36 emulator rendered and panned with software WebGL but Chrome displayed an ANR. Neither a phone nor the app WebView was tested. Still need both on real hardware, LAN cold and warm load, sustained memory, touch, insets, lifecycle, reconnect, context recovery, locale coverage and a separate IME probe (no search field in this fixture). Owner acceptance pending.
+- B3 first Android trial: the isolated API 36 emulator rendered and panned with software WebGL but Chrome displayed an ANR. The owner then tried K3a on a physical 120 Hz phone in Chrome. Map gestures felt smooth; scrolling either list felt worse than native Vue scrolling. This supersedes the full panel proposal. No WebView or phone timing result.
 
-## Stage K: Rust kit and combined probe
+### B3 pin drawer, 2026-12-19
+
+- `web/map/README.md`: the map-only page shares desktop camera, labels, group painting, marker SVG, grouping, picking and card header. The desktop Board, native caches, D3D11 and media stay out. The probe supplies a fixed synthetic island, sample glyphs and player, a local selection and two simulated actions. No route calculation, search, game commands or private data.
+- The fixed 10,000-pin index uses six levels. The 390x844 initial view draws 65 markers from 112 candidate cells. Tap picking uses those markers in reverse paint order, with the selected pin first. Found touches one cell per level. At full zoom every group splits.
+- The drawer uses one kit pop. A vertical reservation consumes taps too: the first trial swallowed Found. Limit the drag area to the heading and description, outside close and footer controls. Chrome retest passed taps, swipe, cancellation, selection change, mouse, Escape, browser Back, `impulseBack` and landscape. No physical phone result for this drawer yet.
+- Review: use the camera and lifted pin from the same frame as the hit list. A 45-degree edge clamp left the tip at y=245 behind a landscape drawer starting at 162. Reframe if the first pan falls short. Regression tests cover both cases. The final Chrome run includes a 320 px phone, a tap near the bottom and an empty-map dismissal. The map now owns its resources for the page lifetime.
+- First drawer measurement: 19.0 MB raw, 5.8 MB gzip. Raw only on the trial server. Desktop Chrome tile churn: 90/90 fresh draws, worst 8.2 ms at 1x and 20.3 ms at 4x CPU. Not phone presentation times. WebGL recovery and tile retry checks passed. Defer size tuning.
+
+## Stage K: Rust kit and combined probe (historical, through `0bf62e78`)
+
+The combined module, `?mods` / `?small` and the list tests below describe that commit only. The kit changes remain. The current probe has no list.
 
 - **K1: kit foundation.** `tweak-ui` as a library on stable `wasm32-unknown-unknown`, without video. Keep the existing native features, the same GPUI patches, components and assets. Disable `gpui-kit/web-threads` for the single-threaded build (no nightly, workers or cross-origin isolation). Every direct dependency must agree: Cargo unifies features. Use the same portable monotonic time as GPUI, including spots and both toast hosts. Browser stages draw the theme without opening files or starting decoder threads. Keep widget APIs and native media behavior. Add a target-specific library check to the kit gate. Verify a real app links, loads over HTTP and responds to input in Chrome. No size tuning here.
 - **K1 assets.** On wasm, upstream `Assets` fetches icons over HTTP instead of embedding them. Offer a small opt-in `WidgetAssets` using the upstream `icon_assets!` macro for the widget glyphs. Keep the app's fonts and art in the host. Verify native parity for paths and browser rendering without fetches.
 - **K2: combined synthetic fixture.** One WASM entry, GPUI window, canvas and session, switching between the existing 10k-marker map and a synthetic 2,000-row sheet. Drop inactive uploads, timers and subscriptions. No data from an installed app or game. Use actual kit controls (toggle, press, number, slider, selection, readout), search, nested groups and measured rows. Only visible rows and bounded neighbors mount. Rebuild the outline on structural changes or query, never on scroll or readout changes. Count mounts and full passes. Compare the small and large sheets at a fixed viewport. Simulate delayed updates, disconnect and sheet replacement.
-- **Kit input before B3.** Check horizontal slider drag vs vertical scroll, cancel and capture loss, focus/reveal, numeric keyboard, IME composition, screen reader semantics and touch targets. A drag must never turn a scroll into a value change. Fix at the reusable widget or platform boundary, not in a sample. Review the input design separately before changing behavior.
+- **Kit input.** Test horizontal slider drag vs vertical scroll, cancellation, capture loss and touch targets. A drag must never turn a scroll into a value change.
 
 ### K1 results, 2026-12-19
 
@@ -103,7 +112,7 @@ Fallback: keep the shipped Vue panel. If only the map passes, it can stay a sepa
 ### Kit input findings before B3
 
 - Desktop Chrome, insecure HTTP: the slider responds to a mouse but a 150 px horizontal touch swipe sent nothing. A vertical swipe starting on it scrolled the list with zero writes. Review direction arbitration and cancellation in the shared widget and recognizer before changing them. Include stepped sliders, tap, fling interruption and capture loss.
-- The browser mirror reports `inputMode=text` for a number field. The accessibility tree exposes the canvas and mirror, not the controls. Verify touch target sizes, keyboard focus reveal and screen reader actions on real hardware. Synthetic IME is not an Android keyboard test.
+- The browser mirror reports `inputMode=text` for a number field. The accessibility tree exposes the canvas and mirror, not the controls. Screen reader work is deferred. Synthetic IME is not an Android keyboard test.
 - A synthetic Ctrl+X on selected `32` cleared the field with no clipboard API. `gpui-base` removes the selection immediately after a fire-and-forget write. Fix or disable destructive Cut when copying cannot succeed, at the reusable input boundary. No clipboard content was read or written in this test.
 
 ### K3: kit input, before B3
@@ -111,8 +120,7 @@ Fallback: keep the shipped Vue panel. If only the map passes, it can stay a sepa
 - **K3a: slider touch.** GPUI owns direction, slop, cancellation, taps and flings. Register a track by its hitbox, axis and stable per-mount identity. Only a drag along the track may take the gesture. A cross-axis swipe remains a normal pan from the original contact, including on stepped tracks. Route events to the current frame's owner, not a callback retained from the initial frame. No gesture transfers to a new control at the same location. Preserve immediate map drags.
 - The kit keeps its controlled value, look geometry, range knobs, keyboard and mouse behavior. Draw a local preview on touch moves. Apply once at the release position, never on interruption, a second contact, disable, replacement or unmount. A tap still picks a value. The stock `gpui-base` 1.0 track claims touch and writes on down, then treats cancellation as release; it cannot provide this behavior. No app-specific gesture code.
 - Check both axes, steps, range knobs, scrolling, interrupted flings, terminal coordinates, gesture loss and same-ID replacement. Use native headless tests plus the combined release probe in Chrome. A synthetic adjustment is not a live write.
-- **K3b: text input.** Review keyboard hints, IME ownership and clipboard safety at the editor and platform boundaries. Never remove text on an unavailable or denied copy. Preserve composition, selection and focus across mirror updates. Include replacing a selected digit with itself before typing another: one Chrome run produced `4` instead of `14` over a selected `1` after switching views. Check the mirror's unchanged-text path as well as selection timing.
-- **K3c: accessibility and touch targets.** Review a browser adapter for the GPUI accessibility tree, including role, value, focus, action dispatch and lifecycle under recycling. Verify touch sizes and assistive technology on device. Do not ship an inaccessible replacement for the panel.
+- **K3b/K3c stopped.** No panel input or screen reader port. If revisiting GPUI text input, one Chrome run produced `4` instead of `14` over a selected `1` after switching views. Check unchanged text and selection timing.
 
 ### K3a results, 2026-12-19
 
@@ -122,24 +130,14 @@ Fallback: keep the shipped Vue panel. If only the map passes, it can stay a sepa
 
 - tweak-ui `35bf9238` and `bd48abfb`. Both gates passed, GPUI 579 passed (2 ignored), kit 39 slider tests, probe 19 native tests. Chrome passed both suites on the final build. At 4x CPU, two 2,000-item traces peaked at 17 rows with zero extra outline passes or writes. Worst interval 18.5 ms without builds running; a preliminary run during compilation reached 36.6 ms. Release WASM: 24,925,355 bytes raw, 7,461,290 gzip. Still no phone result.
 
-## Stage C: production views (detail and review after B3)
+## Stage C: only if the drawer trial passes
 
-- Move portable wire types out of `client::api` once. No GPUI, I/O, accounts, local paths or provider IDs in the protocol crate. Keep the existing JSON layout and TS generation during coexistence. Version any additions. `client` retains validation and the server-side link. One connection per panel; one owner for reconnect, hello/version, stale sheet and session checks. The PC alone owns commands, persistence and live state. Never replay offline writes.
-- Shared views consume render data and emit targeted actions, not WebSocket frames or references to desktop services. No desktop round trip through JSON. Wire and rendering needs are different: a remote snapshot intentionally lacks some native capabilities. The PC and phone keep their own focus, folds, scroll and filters.
-- The old map branch (`poc/web-interactive-map`, 88d1cf92) is a reference for the data feed and commands only. Its Vue map and `map-scene` are not on this branch.
-- Keep `Control::of`'s conversion from `Cheat` and `Span` in a native adapter. Test both serialization directions on Rust/TS fixtures and build the schema on wasm32. Before cutover, run synthetic data through the actual LAN feed with a slow consumer. Measure bytes, frequency, full passes and invalidated rows. Respect the 1 MiB outgoing write buffer. Keep bounded map snapshots separate from frequent pose/progress updates. Serve live data only to paired devices, with opaque handles and no caching. Test revocation. The public test tiles must never be replaced with private data.
-- First a Board-free render projection and target-qualified intents (today `Stage` holds `Entity<Board>` and `input.rs` mutates it); only then does the stage move. Replace the probe's `#[path]` imports from `shell` with the shared crate. Check rotated tiles and labels on both renderers.
-- `map-view`: GPUI + tweak-ui. Stage, search/filters, read-only card with actions, per-view camera/filters/selection. Text, assets and intents supplied by each host. `shell` adapts the live `Board` and adds editing, Compare, media and hotkeys. `Board` stays the owner. Group counts come from the PC; one teleport confirmation for both hosts.
-- `mods-view`: extract the shared row, controls, editor drafts, grouping, filtering and measured list from `CheatList` in slices. Keep `Library`, `Trainers`, `Runs`, `Hotkeys`, `GamePicker`, key editing and read leases in `shell`. Preserve List/Table and the HUD, add a touch layout. Respect remote pin and visibility rules. Key drafts by sheet and item, focus by occurrence. Late reports never overwrite an active edit or turn a blur into a write. Distinguish requested, reported and acknowledged values. Reset and collections stay authoritative on the PC.
-- Update `GRAPH`, crate docs, rule globs, UI text checks and locale coverage with each boundary change. Compare native screenshots, keyboard navigation, overlays, memory and work per frame with the baseline before switching each host.
+- Keep Vue in charge of the panel, pairing, one session, reconnect, lifecycle and navigation. Load only the map on demand. Decide how to mount it and release its resources before adding a real feed. The separate page is for testing.
+- First extract a Board-free render projection and targeted actions. Replace the probe's `#[path]` imports with a shared crate. Keep the desktop Board, files, commands and persistence on the PC. No JSON round trip on desktop. The phone and PC have independent cameras, filters and selection.
+- Share the stage, search, filters, pin details and actions, with different layouts per host. Desktop adds editing, Compare, media and hotkeys. Check rotated tiles, labels, memory and per-frame work on both renderers. Update `GRAPH`, rules, text checks and locales with boundary changes.
+- The old map branch (`poc/web-interactive-map`, `88d1cf92`) is a reference for the data feed and commands. Version additions to the existing protocol. Keep bounded snapshots separate from frequent pose/progress updates. Respect the 1 MiB write buffer. Test backpressure, version mismatch, stale targets and revocation. Never replay offline writes. Live data only in a paired session, with opaque handles and no caching. Never put private data at the public fixture URLs.
 
-## Stage D: panel cutover
-
-- Compose one web root for the library, run controls, mods and map. Share library presentation only where it removes duplication. No second session or full navigation when switching views. Use a thin browser entry for startup, device pairing, display insets, haptics, Back and lifecycle. Preserve the HTTP-only cookie and same-origin WebSocket. Keep the Android shell and LAN HTTP/WebGL2 path.
-- Resolve theme tokens from the same theme source, not a reverse translation of CSS. Only send the display data the panel needs. Share translations for shared controls. Test startup with missing WebGL, connection loss, version mismatch and re-pairing, plus parity with the current phone and wide layouts.
-- Retire the Vue panel and its build, generated TS and checks only after their replacements pass. Keep the independent Vue kit. No two production frontends to maintain.
-
-## Stage E: optimize the shipped shape
+## After choosing the UI: size and startup
 
 Measure before tuning. Compare the final module with the Vue baseline (510 KB JS + CSS) and B2. Consider precompression, cache policy for fingerprinted public code, deduplicating text dependencies, unused codecs and release settings. Do not cache private state. Recheck startup, frame time, memory and executable size. WebGPU on a secure Android origin is a separate decision.
 

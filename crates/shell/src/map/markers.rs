@@ -7,50 +7,16 @@ use gpui_kit::{
     AnyElement, App, DevicePixels, Hsla, RenderImage, Rgba, SvgSize, Window, component::h_flex, div, img, prelude::*, px, rgb, size,
 };
 use image::{Frame, RgbaImage, imageops};
-use model::{Glyph, Level};
+use model::Glyph;
 use rustc_hash::FxHashMap as HashMap;
 use tweak_ui::tokens;
 
-/// A marker's box in view pixels.
-pub const SIZE: (f64, f64) = (26., 38.);
-/// The pin's point: the marker's tip, from the box's top left.
-pub const TIP: (f64, f64) = (13., 36.5);
-/// The round head, from the tip.
-pub const HEAD_ABOVE: f64 = 19.5;
-pub const HEAD_RADIUS: f64 = 11.;
+mod symbol;
+use symbol::{Emblem, brightness, hex, marker_svg};
+pub use symbol::{FOUND_OPACITY, HEAD_ABOVE, HEAD_RADIUS, Look, Marker, MarkerPalette, SIZE, TIP, ink};
+
 /// A picture icon over the head: its left and top in the box, and its side.
 pub const PICTURE: (f64, f64, f64) = (5.5, 9.5, 15.);
-/// A found pin, and a group of found pins only, drawn through.
-pub const FOUND_OPACITY: f32 = 0.5;
-
-// Drawn in a 24 x 32 box with the tip at (12, 31.5); the view box leaves room for the stroke and the level mark.
-const VIEW_BOX: &str = "-1 -5 26 38";
-const SHAPE: &str = "M12 31.5C12 31.5 1 20.6 1 12a11 11 0 0 1 22 0c0 8.6-11 19.5-11 19.5z";
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Look {
-    Plain,
-    Hovered,
-    Selected,
-}
-
-impl Look {
-    pub fn scale(self) -> f64 {
-        match self {
-            Self::Plain => 1.,
-            Self::Hovered => 1.2,
-            Self::Selected => 1.35,
-        }
-    }
-}
-
-/// Opaque theme colors for marker SVGs and glyphs.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct MarkerPalette {
-    pub accent: u32,
-    pub dark: u32,
-    pub light: u32,
-}
 
 impl MarkerPalette {
     pub fn of(cx: &App) -> Self {
@@ -58,28 +24,6 @@ impl MarkerPalette {
         let (base, text) = (rgb_u32(tk.stage.base), rgb_u32(tk.color.text_1));
         let (dark, light) = if tk.dark { (base, text) } else { (text, base) };
         Self { accent: rgb_u32(tk.color.accent.base), dark, light }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Marker {
-    pub fill: u32,
-    pub look: Look,
-    pub found: bool,
-    pub level: Option<Level>,
-}
-
-impl Marker {
-    /// What its mark is drawn in: a selected marker turns bright, its mark dark or its fill.
-    pub fn ink(&self, palette: MarkerPalette) -> u32 {
-        let fill = self.fill;
-        if self.look != Look::Selected {
-            ink(fill, palette)
-        } else if ink(fill, palette) == palette.dark {
-            fill
-        } else {
-            palette.dark
-        }
     }
 }
 
@@ -122,7 +66,17 @@ impl Images {
             GroupIcon::Default => Head::Default,
         };
         let key = Key::Marker(marker, head, height, palette);
-        self.made.entry(key).or_insert_with(|| render(&marker_svg(marker, icon, palette), width, height, cx)).clone()
+        self.made
+            .entry(key)
+            .or_insert_with(|| {
+                let emblem = match icon {
+                    GroupIcon::Glyph(_, glyph) => Emblem::Glyph(&glyph.path),
+                    GroupIcon::Picture(..) => Emblem::Picture,
+                    GroupIcon::Default => Emblem::Default,
+                };
+                render(&marker_svg(marker, emblem, palette), width, height, cx)
+            })
+            .clone()
     }
 
     /// A group's glyph alone, `side` view pixels square.
@@ -173,44 +127,6 @@ impl Images {
     }
 }
 
-fn marker_svg(marker: Marker, icon: GroupIcon, palette: MarkerPalette) -> String {
-    let (selected, fill, ink) = (marker.look == Look::Selected, marker.fill, marker.ink(palette));
-    let (body, stroke) = if selected { (palette.light, palette.accent) } else { (fill, palette.light) };
-    let mark = match icon {
-        GroupIcon::Picture(..) => String::new(),
-        GroupIcon::Glyph(_, glyph) => {
-            format!(r#"<g transform="translate(5.5 5.5) scale(13)"><path d="{}" fill="{}"/></g>"#, glyph.path, hex(ink))
-        }
-        GroupIcon::Default => format!(r#"<circle cx="12" cy="12" r="3.5" fill="{}"/>"#, hex(ink)),
-    };
-    let level = match marker.level {
-        Some(Level::Above) => {
-            format!(r#"<path d="M8.5-1h7L12-4.6z" fill="{}" stroke="{}" stroke-width="0.8"/>"#, hex(palette.light), hex(palette.dark))
-        }
-        Some(Level::Below) => {
-            format!(r#"<path d="M8.5-4.6h7L12-1z" fill="{}" stroke="{}" stroke-width="0.8"/>"#, hex(palette.light), hex(palette.dark))
-        }
-        None => String::new(),
-    };
-    let check = if marker.found {
-        format!(
-            r#"<circle cx="20" cy="4" r="4.6" fill="{}" stroke="{}"/><path d="M17.8 4.1l1.5 1.5 2.9-3" fill="none" stroke="{}" stroke-width="1.5"/>"#,
-            hex(palette.light),
-            hex(palette.dark),
-            hex(palette.dark)
-        )
-    } else {
-        String::new()
-    };
-    let opacity = if marker.found && !selected { FOUND_OPACITY } else { 1. };
-    format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VIEW_BOX}"><g opacity="{opacity}"><path d="{SHAPE}" fill="none" stroke="{}" stroke-opacity="0.45" stroke-width="3"/><path d="{SHAPE}" fill="{}" stroke="{}" stroke-width="1.5"/>{mark}</g>{level}{check}</svg>"#,
-        hex(palette.dark),
-        hex(body),
-        hex(stroke),
-    )
-}
-
 /// `picture` scaled to fit a clear square `side` across, in the atlas's BGRA; `tint` keeps only its alpha.
 fn fitted(picture: &RgbaImage, side: u32, tint: Option<u32>) -> Arc<RenderImage> {
     let (width, height) = picture.dimensions();
@@ -249,25 +165,11 @@ fn rgba_u32(color: Hsla) -> u32 {
     u32::from_be_bytes([byte(a), byte(r), byte(g), byte(b)])
 }
 
-fn hex(color: u32) -> String {
-    format!("#{:06x}", color & 0xFF_FF_FF)
-}
-
-/// Dark or bright, whichever reads on `fill`.
-pub fn ink(fill: u32, palette: MarkerPalette) -> u32 {
-    if brightness(fill) > 140 { palette.dark } else { palette.light }
-}
-
 /// `color`, or a muted tone where it would vanish on the panels.
 pub fn legible(color: u32, cx: &App) -> Hsla {
     let tk = tokens(cx);
     let b = brightness(color);
     if (tk.dark && b < 60) || (!tk.dark && b > 200) { tk.color.text_3 } else { rgb(color).into() }
-}
-
-fn brightness(color: u32) -> u32 {
-    let [_, red, green, blue] = color.to_be_bytes().map(u32::from);
-    (red * 299 + green * 587 + blue * 114) / 1000
 }
 
 #[cfg(test)]

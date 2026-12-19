@@ -8,8 +8,16 @@ pub mod camera;
 mod fixture;
 #[path = "../../../../crates/shell/src/map/stage/label.rs"]
 mod label;
+#[allow(dead_code)] // No hover or picture pins on the touch fixture.
+#[path = "../../../../crates/shell/src/map/markers/symbol.rs"]
+mod markers;
 mod marks;
+#[path = "../../../../crates/shell/src/map/stage/pins.rs"]
+mod pins;
 mod tiles;
+
+pub use markers::MarkerPalette;
+pub use marks::Card;
 
 use std::{future::Future, pin::Pin};
 
@@ -35,6 +43,8 @@ pub struct Stats {
     y: f64,
     angle: f64,
     pinches: u32,
+    pin: Option<Pixel>,
+    cluster: Option<Pixel>,
     candidates: usize,
     markers: usize,
     pending: usize,
@@ -50,21 +60,55 @@ pub struct Stats {
 }
 
 pub struct TilesSettled;
+pub struct CardChanged;
 
 impl gpui::EventEmitter<TilesSettled> for Stage {}
+impl gpui::EventEmitter<CardChanged> for Stage {}
+
+#[derive(Clone, Copy)]
+pub enum Action {
+    Found,
+    Track,
+    Close,
+}
 
 struct PaintLook {
     font: Font,
     shadow: Hsla,
+    palette: MarkerPalette,
+    count_size: Pixels,
+}
+
+struct Drag {
+    last: Pixel,
+    moved: bool,
+}
+
+impl Drag {
+    fn new(last: Pixel) -> Self {
+        Self { last, moved: false }
+    }
+
+    fn step(&mut self, at: Pixel) -> Option<Pixel> {
+        let by = (at.0 - self.last.0, at.1 - self.last.1);
+        self.moved |= by.0.hypot(by.1) >= 8.;
+        if !self.moved || self.last == at {
+            return None;
+        }
+        self.last = at;
+        Some(by)
+    }
 }
 
 pub struct Stage {
     camera: Camera,
     bounds: Bounds<Pixels>,
-    drag: Option<Pixel>,
+    bottom: f64,
+    drag: Option<Drag>,
+    map_touch: bool,
     pinch: Option<Pixel>,
     tiles: Tiles,
-    jobs: Option<Vec<gpui::Task<()>>>,
+    jobs: Vec<gpui::Task<()>>,
     load: Load,
     marks: Marks,
     stats: Stats,
@@ -86,35 +130,86 @@ fn transform(camera: &mut Camera, size: Pixel, from: Pixel, to: Pixel, scale: f6
     camera.pan((to.0 - at.0, to.1 - at.1));
 }
 
+fn reveal(camera: &mut Camera, pin: Point, size: Pixel, drawer: f64) {
+    let bottom = (size.1 - drawer - 32.).max(70.);
+    let tip = camera.to_view(pin, size);
+    camera.pan((0., tip.1.clamp(70., bottom) - tip.1));
+    // A rotated edge can absorb one axis of the pan and move the pin sideways.
+    let (x, y) = camera.to_view(pin, size);
+    if x < 0. || x > size.0 || y < 50. || y > bottom + 1. {
+        camera.center = pin;
+        camera.pan((0., (bottom + 50. - size.1) / 2.));
+    }
+}
+
 impl Stage {
-    pub fn new(whole: bool, load: Load, cx: &App) -> Self {
+    pub fn new(whole: bool, load: Load, palette: MarkerPalette, bottom: f32, cx: &App) -> Self {
         Self {
             camera: Camera::new(Point { x: 0.5, y: 0.5 }, 4608., 0.),
             bounds: Bounds::default(),
+            bottom: bottom.into(),
             drag: None,
+            map_touch: false,
             pinch: None,
             tiles: Tiles::new(whole),
-            jobs: Some(Vec::new()),
+            jobs: Vec::new(),
             load,
-            marks: Marks::new(cx),
+            marks: Marks::new(palette, cx),
             stats: Stats::default(),
         }
     }
 
     pub fn stats(&self) -> Stats {
-        self.stats
+        Stats { pin: self.marks.sample(false), cluster: self.marks.sample(true), ..self.stats }
     }
 
-    /// The previous frame still holds the stage when its host changes screens.
-    pub fn leave(&mut self, window: &mut Window) {
-        self.jobs = None;
-        for image in self.tiles.images().chain(self.marks.images()) {
-            let _ = window.drop_image(image.clone());
+    pub fn card(&self) -> Option<Card> {
+        self.marks.card()
+    }
+
+    pub fn dismiss(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.marks.selected.take().is_none() {
+            return false;
         }
+        cx.emit(CardChanged);
+        cx.notify();
+        true
+    }
+
+    pub fn act(&mut self, id: &str, action: Action, cx: &mut Context<Self>) {
+        let Some(pin) = self.marks.selected.filter(|&slot| self.marks.id(slot) == id) else { return };
+        match action {
+            Action::Found => self.marks.toggle_found(pin),
+            Action::Track => self.marks.tracked = (self.marks.tracked != Some(pin)).then_some(pin),
+            Action::Close => {
+                self.dismiss(cx);
+                return;
+            }
+        }
+        cx.emit(CardChanged);
+        cx.notify();
+    }
+
+    fn tap(&mut self, at: Pixel, cx: &mut Context<Self>) {
+        let size = area(self.bounds);
+        let Some(marker) = self.marks.hit(at) else {
+            self.dismiss(cx);
+            return;
+        };
+        if marker.count > 1 {
+            self.dismiss(cx);
+            let tip = self.camera.to_view(marker.at, size);
+            transform(&mut self.camera, size, tip, (size.0 / 2., size.1 / 2.), 2., 0.);
+        } else {
+            self.marks.selected = Some(marker.pin);
+            reveal(&mut self.camera, marker.at, size, self.bottom);
+            cx.emit(CardChanged);
+        }
+        cx.notify();
     }
 
     fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.pinch.is_some() {
+        if self.pinch.is_some() || (event.source == ScrollSource::Touch && !self.map_touch) {
             return;
         }
         let (x, y) = match event.delta {
@@ -131,9 +226,6 @@ impl Stage {
     }
 
     fn pinch(&mut self, event: &PinchEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.jobs.is_none() {
-            return;
-        }
         let at = pixel(event.position - self.bounds.origin);
         match event.phase {
             TouchPhase::Started => {
@@ -141,7 +233,8 @@ impl Stage {
                 self.pinch = Some(at);
             }
             TouchPhase::Moved => {
-                let from = self.pinch.replace(at).unwrap_or(at);
+                let Some(from) = self.pinch else { return };
+                self.pinch = Some(at);
                 #[cfg(target_arch = "wasm32")]
                 let turn = f64::from(event.rotation);
                 #[cfg(not(target_arch = "wasm32"))]
@@ -154,45 +247,75 @@ impl Stage {
         }
     }
 
-    fn touch(&mut self, event: &TouchDragEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let at = pixel(event.position);
-        match event.phase {
-            TouchPhase::Started => {
-                // A normal touch scroll locks to the dominant axis.
-                window.prevent_default();
-                self.drag = Some(at);
-            }
+    fn drag(&mut self, at: gpui::Point<Pixels>, phase: TouchPhase, turn: bool, cx: &mut Context<Self>) {
+        let at = pixel(at - self.bounds.origin);
+        match phase {
+            TouchPhase::Started => self.drag = Some(Drag::new(at)),
+            TouchPhase::Cancelled => self.drag = None,
             TouchPhase::Moved | TouchPhase::Ended => {
-                if let Some(from) = self.drag.take()
-                    && from != at
-                {
-                    self.camera.pan((at.0 - from.0, at.1 - from.1));
+                let Some(mut drag) = self.drag.take() else { return };
+                if let Some(by) = drag.step(at) {
+                    if turn {
+                        self.camera.set_angle(self.camera.angle() + by.0 / 160.);
+                    } else {
+                        self.camera.pan(by);
+                    }
                     cx.notify();
                 }
-                self.drag = (event.phase == TouchPhase::Moved).then_some(at);
+                if phase == TouchPhase::Moved {
+                    self.drag = Some(drag);
+                } else if !drag.moved {
+                    self.tap(at, cx);
+                }
             }
-            TouchPhase::Cancelled => self.drag = None,
         }
     }
 
-    fn moving(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if event.pressed_button != Some(MouseButton::Left) {
-            self.drag = None;
-            return;
-        }
-        let to = pixel(event.position);
-        if let Some(from) = self.drag.replace(to) {
-            if event.modifiers.control {
-                self.camera.set_angle(self.camera.angle() + (to.0 - from.0) / 160.);
-            } else {
-                self.camera.pan((to.0 - from.0, to.1 - from.1));
+    fn listen(stage: gpui::Entity<Self>, hit: gpui::Hitbox, window: &mut Window) {
+        let touch = stage.clone();
+        let canvas = hit.clone();
+        window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture && event.phase == TouchPhase::Started {
+                // A second contact cancels the drag before offering the pinch.
+                let owned = canvas.is_hovered_at(event.start_position, window);
+                touch.update(cx, |stage, _| stage.map_touch = owned);
+            } else if phase == DispatchPhase::Bubble && touch.read(cx).map_touch {
+                if event.phase == TouchPhase::Started {
+                    // A normal touch scroll locks to the dominant axis.
+                    window.prevent_default();
+                }
+                touch.update(cx, |stage, cx| stage.drag(event.position, event.phase, false, cx));
             }
-            cx.notify();
-        }
+        });
+        let pinch = stage.clone();
+        window.on_mouse_event(move |event: &PinchEvent, phase, window, cx| {
+            if phase != DispatchPhase::Bubble {
+                return;
+            }
+            pinch.update(cx, |stage, cx| {
+                if event.phase == TouchPhase::Started && (!stage.map_touch || !hit.is_hovered_at(event.position, window)) {
+                    stage.map_touch = false;
+                    return;
+                }
+                stage.pinch(event, window, cx);
+            });
+        });
+        let moving = stage.clone();
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture && !window.last_input_was_touch() && moving.read(cx).drag.is_some() {
+                let step = if event.pressed_button == Some(MouseButton::Left) { TouchPhase::Moved } else { TouchPhase::Cancelled };
+                moving.update(cx, |stage, cx| stage.drag(event.position, step, event.modifiers.control, cx));
+            }
+        });
+        window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture && event.button == MouseButton::Left && !window.last_input_was_touch() {
+                stage.update(cx, |stage, cx| stage.drag(event.position, TouchPhase::Ended, event.modifiers.control, cx));
+            }
+        });
     }
 
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(jobs) = &mut self.jobs else { return };
+        let jobs = &mut self.jobs;
         self.bounds = bounds;
         let stats = &mut self.stats;
         let failed = stats.failed > 0;
@@ -208,14 +331,13 @@ impl Stage {
             jobs.push(cx.spawn(async move |stage, cx| {
                 let bytes = load(key).await;
                 let retry = stage.update(cx, |stage, cx| {
-                    stage.jobs.as_ref()?;
                     cx.notify();
                     stage.tiles.complete(key, bytes, &mut stage.stats)
                 });
                 if let Ok(Some(delay)) = retry {
                     cx.background_executor().timer(delay).await;
                     let _ = stage.update(cx, |stage, cx| {
-                        if stage.jobs.is_some() && stage.tiles.wake(key, stage.stats.frames) {
+                        if stage.tiles.wake(key, stage.stats.frames) {
                             cx.notify();
                         }
                     });
@@ -237,25 +359,20 @@ impl Render for Stage {
             .size_full()
             .bg(rgb(0x11282e))
             .on_scroll(cx.listener(Self::scroll))
-            .on_pinch(cx.listener(Self::pinch))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|stage, event: &gpui::MouseDownEvent, _, _| stage.drag = Some(pixel(event.position))),
+                cx.listener(|stage, event: &gpui::MouseDownEvent, window, cx| {
+                    if !window.last_input_was_touch() {
+                        stage.drag(event.position, TouchPhase::Started, false, cx);
+                    }
+                }),
             )
-            .on_mouse_move(cx.listener(Self::moving))
-            .on_mouse_up(MouseButton::Left, cx.listener(|stage, _, _, _| stage.drag = None))
             .child(
                 canvas(
                     |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
                     move |bounds, hitbox, window, cx| {
                         stage.update(cx, |stage, cx| stage.paint(bounds, window, cx));
-                        window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
-                            if phase == DispatchPhase::Bubble
-                                && (event.phase != TouchPhase::Started || hitbox.is_hovered_at(event.start_position, window))
-                            {
-                                stage.update(cx, |stage, cx| stage.touch(event, window, cx));
-                            }
-                        });
+                        Self::listen(stage, hitbox, window);
                     },
                 )
                 .size_full(),
@@ -268,32 +385,31 @@ mod tests {
     use super::*;
 
     #[gpui::test]
-    fn leaving_evicts_tiles_and_sprites_even_while_the_stage_is_retained(cx: &mut gpui::TestAppContext) {
-        fn load(_: Tile) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>>>> {
-            Box::pin(async {
-                let side = fixture::TILE;
-                let mut bytes = Vec::new();
-                image::codecs::jpeg::JpegEncoder::new(&mut bytes)
-                    .encode(&vec![0; side * side * 3], side as u32, side as u32, image::ExtendedColorType::Rgb8)
-                    .unwrap();
-                Some(bytes)
-            })
-        }
-        let (view, cx) = cx.add_window_view(|_, cx| Stage::new(false, load, cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        let images = cx.update(|window, cx| {
-            let stage = view.read(cx);
-            assert!(stage.tiles.images().any(|image| window.has_image_atlas_entry(image)));
-            assert!(stage.marks.images().any(|image| window.has_image_atlas_entry(image)));
-            stage.tiles.images().chain(stage.marks.images()).cloned().collect::<Vec<_>>()
-        });
+    fn a_tap_before_redraw_picks_the_last_painted_pin(cx: &mut gpui::TestAppContext) {
+        let palette = MarkerPalette { accent: 0xffaa33, dark: 0x071d23, light: 0xffffff };
+        let (view, cx) = cx.add_window_view(|_, cx| Stage::new(false, |_| Box::pin(async { None }), palette, 218., cx));
         cx.update(|window, cx| {
-            view.update(cx, |stage, _| stage.leave(window));
             window.draw(cx).clear(cx);
-            assert!(images.iter().all(|image| !window.has_image_atlas_entry(image)));
+            view.update(cx, |stage, cx| {
+                let at = stage.stats().pin.unwrap();
+                let expected = stage.marks.hit(at).unwrap().pin;
+                stage.camera.span *= 2.;
+                stage.tap(at, cx);
+                assert_eq!(stage.marks.selected, Some(expected));
+                stage.act("stale", Action::Close, cx);
+                assert_eq!(stage.marks.selected, Some(expected));
+            });
         });
+    }
+
+    #[test]
+    fn a_rotated_edge_does_not_hide_the_selected_pin_behind_the_drawer() {
+        let mut camera = Camera::new(Point { x: 1., y: 0.2286024 }, 16384., std::f64::consts::FRAC_PI_4);
+        let size = (844., 390.);
+        let pin = camera.to_plane((232., 350.), size);
+        reveal(&mut camera, pin, size, 218.);
+        let (x, y) = camera.to_view(pin, size);
+        assert!(x > 20. && x < 824. && (50. ..162.).contains(&y), "tip ({x}, {y})");
     }
 
     #[test]

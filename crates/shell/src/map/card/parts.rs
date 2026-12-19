@@ -6,12 +6,12 @@ use gpui_kit::{
     component::{h_flex, v_flex},
     div,
     prelude::*,
-    px, relative, rgb,
+    px, relative,
 };
 use i18n::Key;
 use model::Map;
 use tweak_ui::{
-    Radius, Role, Text, tokens,
+    Role, Text, tokens,
     widgets::{Press, Size, Variant, WithTip, checkbox, clipped, icon, icon_button, keycap, pop, pressable, text, tip},
 };
 
@@ -24,18 +24,14 @@ use crate::{
     ui::{assets::Icon, key, text::t},
 };
 
-const BADGE: f32 = 40.;
+mod header;
+pub(super) use header::{badge, field_height, head, name, title};
 
 /// What a second press of the open card's action does.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Confirm {
     Teleport,
     Delete,
-}
-
-/// A field's height: what the head's badge and close button match, so they stand in line with the name.
-pub(super) fn field_height(cx: &App) -> f32 {
-    tokens(cx).character.controls[Size::Md as usize].height
 }
 
 impl Card {
@@ -101,55 +97,6 @@ impl Card {
                 }),
             )
     }
-}
-
-/// The picture across the card's top with the close button over it, the badge a quarter over the picture, the title under it;
-/// with no picture one row: the badge and the close button as tall as the name's field.
-pub(super) fn head(picture: Option<impl IntoElement>, badge: Div, title: Div, close: Stateful<Div>, cx: &App) -> Div {
-    let tk = tokens(cx);
-    match picture {
-        Some(picture) => {
-            // Occluding, so the picture under it does not take its press too.
-            let close =
-                div().occlude().absolute().top(tk.u(1.5)).right(tk.u(1.5)).rounded(tk.radius(Radius::Sm)).bg(tk.color.scrim).child(close);
-            let badge = badge.size(px(BADGE)).mt(px(-BADGE / 4.));
-            let row = h_flex().items_start().gap(tk.u(3.)).px(tk.u(3.5)).child(badge).child(title.pt(tk.u(1.)));
-            v_flex().relative().child(picture).child(close).child(row)
-        }
-        None => h_flex()
-            .items_start()
-            .gap(tk.u(2.5))
-            .pl(tk.u(3.5))
-            .pr(tk.u(2.))
-            .pt(tk.u(3.5))
-            .child(badge.size(px(field_height(cx))))
-            .child(title)
-            .child(close),
-    }
-}
-
-/// A pin's square in its color, edged in the card's own; its size is the head's.
-pub(super) fn badge(color: u32, glyph: impl IntoElement, cx: &App) -> Div {
-    let tk = tokens(cx);
-    h_flex()
-        .flex_none()
-        .justify_center()
-        .rounded(tk.radius(Radius::Base))
-        .bg(rgb(color))
-        .border_2()
-        .border_color(tk.material.pop.fill)
-        .child(glyph)
-}
-
-/// The name over what kind of pin it is, close under it.
-pub(super) fn title(name: impl IntoElement, kind: impl Into<SharedString>, cx: &App) -> Div {
-    let tk = tokens(cx);
-    v_flex().flex_1().min_w_0().gap(tk.u(0.5)).child(name).child(text(Text::Meta, kind, cx).text_color(tk.color.text_3))
-}
-
-/// A name that is no field, as tight as a title line.
-pub(super) fn name(words: impl Into<SharedString>, cx: &App) -> Div {
-    text(Text::Lead, words, cx).line_height(relative(1.2)).text_color(tokens(cx).color.text_1)
 }
 
 /// A form row: its name in a column of its own, so every control starts at the same place; `control` fills the rest.
