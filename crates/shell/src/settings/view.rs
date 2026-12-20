@@ -28,6 +28,7 @@ use super::{
 use crate::{
     engines::Engines,
     setup::{self, Setup},
+    systray::TrayRelease,
     ui::{
         assets::Icon,
         dialog::{Kept, headed, show},
@@ -334,7 +335,7 @@ impl SettingsView {
     }
 
     pub(super) fn app_listed() -> Vec<Setting> {
-        vec![LANGUAGE, CLOSE_TO_TRAY, ASK_UNCONFIRMED, HIDE_FROM_CAPTURE, PROXY]
+        vec![LANGUAGE, CLOSE_TO_TRAY, TRAY_RELEASE, ASK_UNCONFIRMED, HIDE_FROM_CAPTURE, PROXY]
     }
 
     fn sources(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -364,6 +365,8 @@ impl SettingsView {
 
     fn app(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let language = self.language_row(cx);
+        let release = self.settings.read(cx).prefs().tray_release;
+        let release = self.pref(&TRAY_RELEASE, TrayRelease::CHOICES, release, |p, release| p.tray_release = release, cx).border_b_1();
         let prefs = self.settings.read(cx).prefs();
         let (close_to_tray, hidden, ask_unconfirmed) = (!prefs.quit_on_close, prefs.hide_from_capture, !prefs.skip_unconfirmed_warning);
         let in_game = prefs.overlay_in_game() || client::wine();
@@ -383,6 +386,7 @@ impl SettingsView {
             .min_w_0()
             .child(language)
             .child(toggle("close-to-tray", CLOSE_TO_TRAY, close_to_tray, |p, on| p.quit_on_close = !on))
+            .child(release)
             // On until ALWAYS PLAY was pressed in the question itself.
             .child(toggle("unconfirmed-ask", ASK_UNCONFIRMED, ask_unconfirmed, |p, on| p.skip_unconfirmed_warning = !on))
             .child(toggle("hide-from-capture", capture, hidden, |p, on| p.hide_from_capture = on))
@@ -393,6 +397,7 @@ impl SettingsView {
 /// A component's row, by its id.
 const PART: Anchor = Anchor::new("sources-part");
 const CLOSE_TO_TRAY: Setting = Setting::new(key::CLOSE_TO_TRAY, key::CLOSE_TO_TRAY_HINT);
+const TRAY_RELEASE: Setting = Setting::new(key::TRAY_RELEASE, key::TRAY_RELEASE_HINT);
 const ASK_UNCONFIRMED: Setting = Setting::new(key::RUN_UNCONFIRMED_ASK, key::RUN_UNCONFIRMED_ASK_HINT);
 /// Found by its name alone: its hint depends on where the overlay is drawn.
 const HIDE_FROM_CAPTURE: Setting = Setting::bare(key::HIDE_FROM_CAPTURE);

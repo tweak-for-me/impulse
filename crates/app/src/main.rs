@@ -36,7 +36,8 @@ fn main() {
     let hosted = Hosted::parse();
     // One Impulse at a time: a second start shows the first, which may sit in the tray. An update's restart
     // waits for the one it replaces instead. A debug build claims nothing, so it runs beside an installed one.
-    if !cfg!(debug_assertions) && !tray::claim(updater::restarted()) {
+    // Experiment only: `IMPULSE_BESIDE` runs a release build beside an installed one, to measure it.
+    if !cfg!(debug_assertions) && env::var_os("IMPULSE_BESIDE").is_none() && !tray::claim(updater::restarted()) {
         // The first Impulse is up: the game must not be lost with this one.
         if let Some(hosted) = hosted {
             hosted.hand_over();

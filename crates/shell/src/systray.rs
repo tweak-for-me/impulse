@@ -5,7 +5,9 @@
 use std::time::Duration;
 
 use futures::{StreamExt, channel::mpsc};
-use gpui_kit::{App, Context, Entity, Window, component::Theme};
+use gpui_kit::{App, Context, Entity, Task, Window, WindowVisibility, component::Theme};
+use i18n::Key;
+use serde::{Deserialize, Serialize};
 use tray::{Event, Menu, Tray, WindowIcon, Words};
 use tweak_ui::look;
 
@@ -24,6 +26,38 @@ use super::{
 // Quitting waits this long at most for a live trainer to stop.
 const STOP_WAIT: Duration = Duration::from_secs(5);
 
+/// Experimental: how long hidden in the tray before the GPU's memory is freed; a shown window gets it back.
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub enum TrayRelease {
+    #[default]
+    Off,
+    Now,
+    After5,
+    After15,
+    After30,
+}
+
+impl TrayRelease {
+    pub const CHOICES: [(Key, Self); 5] = [
+        (key::TRAY_RELEASE_OFF, Self::Off),
+        (key::TRAY_RELEASE_NOW, Self::Now),
+        (key::TRAY_RELEASE_5, Self::After5),
+        (key::TRAY_RELEASE_15, Self::After15),
+        (key::TRAY_RELEASE_30, Self::After30),
+    ];
+
+    fn delay(self) -> Option<Duration> {
+        let minutes = match self {
+            Self::Off => return None,
+            Self::Now => 0,
+            Self::After5 => 5,
+            Self::After15 => 15,
+            Self::After30 => 30,
+        };
+        Some(Duration::from_secs(minutes * 60))
+    }
+}
+
 pub struct TrayIcon {
     /// `None` when the notification area refused it.
     tray: Option<Tray>,
@@ -36,6 +70,10 @@ pub struct TrayIcon {
     window_icon: Option<WindowIcon>,
     // Impulse ends once the trainer is stopped.
     quitting: bool,
+    // Hidden by the close button, until opened from the tray.
+    parked: bool,
+    // The wait before the GPU's memory is freed; dropped, it frees nothing.
+    release: Option<Task<()>>,
 }
 
 impl TrayIcon {
@@ -48,7 +86,18 @@ impl TrayIcon {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut icon = Self { tray: None, library, runs, layer, settings, accent: None, window_icon: None, quitting: false };
+        let mut icon = Self {
+            tray: None,
+            library,
+            runs,
+            layer,
+            settings,
+            accent: None,
+            window_icon: None,
+            quitting: false,
+            parked: false,
+            release: None,
+        };
         let Some(hwnd) = hwnd(window) else { return icon };
         // Without the icon too: a close that quits stops a live trainer first.
         let this = cx.weak_entity();
@@ -59,11 +108,18 @@ impl TrayIcon {
             async {}
         })
         .detach();
-        cx.subscribe(&icon.runs, |icon, _, event: &RunEvent, cx| {
+        cx.subscribe(&icon.runs, |icon, _, event: &RunEvent, cx| match event {
             // The quit waited for the trainer to stop.
-            if matches!(event, RunEvent::Ended) && icon.quitting {
-                cx.quit();
-            }
+            RunEvent::Ended if icon.quitting => cx.quit(),
+            // A run's overlay draws: the GPU first. Once over, the tray's wait starts again.
+            RunEvent::Starting => icon.restore(cx),
+            RunEvent::Ended | RunEvent::Failed => icon.arm(cx),
+            _ => {}
+        })
+        .detach();
+        cx.observe_window_visibility(window, |icon, visibility, _, cx| match visibility {
+            WindowVisibility::Hidden => icon.arm(cx),
+            WindowVisibility::Visible => icon.restore(cx),
         })
         .detach();
         let (events, mut received) = mpsc::unbounded();
@@ -78,6 +134,12 @@ impl TrayIcon {
             while let Some(event) = received.next().await {
                 // Outside an update: showing the window runs GPUI's callbacks at once, and an update refuses them.
                 if matches!(event, Event::Open) {
+                    // The GPU before it shows, else its first frame is blank.
+                    icon.update(cx, |icon, cx| {
+                        icon.parked = false;
+                        icon.restore(cx);
+                    })
+                    .ok();
                     tray::show(hwnd);
                     continue;
                 }
@@ -131,9 +193,39 @@ impl TrayIcon {
         }
         match self.layer.read(cx).is_over() {
             true => self.layer.read(cx).leave(),
-            false => tray::hide(hwnd),
+            false => {
+                self.parked = true;
+                tray::hide(hwnd);
+            }
         }
         false
+    }
+
+    /// Parked in the tray, the GPU's memory goes after the chosen wait, unless a run is on by then.
+    fn arm(&mut self, cx: &mut Context<Self>) {
+        let delay = self.settings.read(cx).prefs().tray_release.delay().filter(|_| self.parked);
+        self.release = delay.map(|delay| {
+            cx.spawn(async move |icon, cx| {
+                cx.background_executor().timer(delay).await;
+                icon.update(cx, |icon, cx| {
+                    if icon.runs.read(cx).is_active() {
+                        return;
+                    }
+                    // Refused while a window shows.
+                    match cx.release_graphics() {
+                        Ok(()) => log::debug!("tray: graphics released"),
+                        Err(e) => log::debug!("tray: graphics kept: {e:#}"),
+                    }
+                })
+                .ok();
+            })
+        });
+    }
+
+    /// The GPU back, before a window needs it; a wait still running is dropped.
+    fn restore(&mut self, cx: &mut Context<Self>) {
+        self.release = None;
+        cx.restore_graphics().unwrap_or_else(|e| log::warn!("tray: graphics not restored: {e:#}"));
     }
 
     /// The tray's icon and the window's in the accent, drawn again only when it changed.

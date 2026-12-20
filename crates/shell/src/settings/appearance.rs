@@ -312,8 +312,8 @@ impl SettingsView {
         item(of, cx).child(pick)
     }
 
-    /// A pref of two choices, each a name and its value.
-    fn pref<T: Copy + PartialEq + 'static, const N: usize>(
+    /// A pref of a few choices, each a name and its value.
+    pub(super) fn pref<T: Copy + PartialEq + 'static, const N: usize>(
         &self,
         of: &Setting,
         choices: [(Key, T); N],

@@ -130,6 +130,7 @@ pub struct Prefs {
     pub game: Option<GameId>,
     /// Off, the default: the close button hides Impulse in the tray.
     pub quit_on_close: bool,
+    pub tray_release: crate::systray::TrayRelease,
     /// Screenshots, recordings and streams show no Impulse window.
     pub hide_from_capture: bool,
     /// A shipped language's tag; `None` or an unknown one means the system's.
