@@ -10,10 +10,11 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow, bail};
+use bytes::Bytes;
 use model::Chord;
 use rusty_leveldb::{DB, MemEnv, Options, env::Env};
-use serde::Deserialize;
-use serde_json::Value;
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::value::RawValue;
 
 // Chromium layout: `_<origin>\0` + script key; both keys and values carry an encoding byte.
 const KEY: &[u8] = b"_file://\x00\x01infinity:globalStore";
@@ -27,7 +28,7 @@ pub type Custom = HashMap<String, HashMap<String, Slots>>;
 
 /// The hotkeys the user changed in Wand (blocking).
 pub fn hotkeys() -> Result<Custom> {
-    global_store()?.as_ref().map_or(Ok(Custom::new()), custom)
+    global_store()?.map_or(Ok(Custom::new()), custom)
 }
 
 /// Lays the user's Wand hotkeys over the trainer's.
@@ -51,7 +52,8 @@ fn profiles() -> Vec<PathBuf> {
 }
 
 /// The store of the profile Wand wrote last, another only when that one has none; an error only when none could be read.
-pub(crate) fn global_store() -> Result<Option<Value>> {
+/// `T` has the keys to keep: parsed whole, its 4 MB of JSON take ten times that.
+pub(crate) fn global_store<T: DeserializeOwned>() -> Result<Option<T>> {
     env::var_os("APPDATA").context("APPDATA is not set")?;
     let mut dirs = profiles();
     // A stale profile's logs replay into ~100 MB in memory: it is read only as a fallback.
@@ -72,7 +74,7 @@ fn written(dir: &Path) -> Option<SystemTime> {
 }
 
 // Staged into MemEnv instead of temp_dir so live LevelDB files (including credentials) never hit disk a second time.
-fn read_profile(src: &Path) -> Result<Option<Value>> {
+fn read_profile<T: DeserializeOwned>(src: &Path) -> Result<Option<T>> {
     if !src.is_dir() {
         return Ok(None);
     }
@@ -90,21 +92,31 @@ fn read_profile(src: &Path) -> Result<Option<Value>> {
         let mut file = env.open_writable_file(&db.join(&name)).context("stage Wand store in memory")?;
         file.write_all(&bytes).context("stage Wand store in memory")?;
     }
-    read_db(db, env)
+    // The database in memory is gone before the parse.
+    read_db(db, env)?.map(parse).transpose()
 }
 
-fn read_db(dir: &Path, env: MemEnv) -> Result<Option<Value>> {
-    let opt = Options { env: Rc::new(Box::new(env)), create_if_missing: false, ..Options::default() };
+fn read_db(dir: &Path, env: MemEnv) -> Result<Option<Bytes>> {
+    // A full write buffer turns a log into a table as it opens: several more copies of the store.
+    let opt = Options { env: Rc::new(Box::new(env)), create_if_missing: false, write_buffer_size: usize::MAX, ..Options::default() };
     // The decoder can panic on a damaged store; that must not end the app.
     panic::catch_unwind(AssertUnwindSafe(|| {
         let mut db = DB::open(dir, opt).context("open Wand store copy")?;
-        db.get(KEY).map(|raw| parse(&raw)).transpose()
+        Ok(db.get(KEY))
     }))
     .unwrap_or_else(|_| Err(anyhow!("Wand store is damaged")))
 }
 
-fn parse(raw: &[u8]) -> Result<Value> {
-    serde_json::from_str(&decode(raw)?).map_err(|_| anyhow!("Wand store is not valid JSON"))
+fn parse<T: DeserializeOwned>(raw: Bytes) -> Result<T> {
+    let text = decode(&raw)?;
+    drop(raw);
+    serde_json::from_str(&text).map_err(|_| anyhow!("Wand store is not valid JSON"))
+}
+
+#[derive(Deserialize)]
+struct Games {
+    #[serde(rename = "gamePreferences")]
+    preferences: Option<Box<RawValue>>,
 }
 
 #[derive(Deserialize)]
@@ -113,12 +125,9 @@ struct Preferences {
     custom_hotkeys: HashMap<String, Slots>,
 }
 
-fn custom(store: &Value) -> Result<Custom> {
-    let Some(games) = store.get("gamePreferences").filter(|games| !games.is_null()) else {
-        return Ok(Custom::new());
-    };
-    let games: HashMap<String, Preferences> =
-        serde_json::from_value(games.clone()).context("Wand's game preferences have an unknown shape")?;
+fn custom(store: Games) -> Result<Custom> {
+    let Some(games) = store.preferences else { return Ok(Custom::new()) };
+    let games: HashMap<String, Preferences> = serde_json::from_str(games.get()).context("Wand's game preferences have an unknown shape")?;
     Ok(games
         .into_iter()
         .filter(|(_, preferences)| !preferences.custom_hotkeys.is_empty())
@@ -130,8 +139,8 @@ fn custom(store: &Value) -> Result<Custom> {
 fn decode(raw: &[u8]) -> Result<String> {
     match raw.split_first() {
         Some((0, rest)) => {
-            let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
-            Ok(String::from_utf16_lossy(&units))
+            let units = rest.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c));
+            Ok(char::decode_utf16(units).map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)).collect())
         }
         Some((1, rest)) => Ok(rest.iter().map(|&b| b as char).collect()),
         _ => bail!("unknown Wand store encoding"),
@@ -140,6 +149,8 @@ fn decode(raw: &[u8]) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::Value;
+
     use super::*;
 
     const JSON: &str = r#"{"token":{"accessToken":"tok-1","expiresAt":2000.5}}"#;
@@ -155,18 +166,18 @@ mod tests {
     #[test]
     fn parses_both_encodings() {
         for raw in [utf16(JSON), latin1(JSON)] {
-            let value = parse(&raw).unwrap();
+            let value: Value = parse(raw.into()).unwrap();
             assert_eq!(value["token"]["accessToken"].as_str(), Some("tok-1"));
         }
         assert!(decode(&[7, 1]).is_err());
-        assert!(parse(&latin1(r#"{"token":{}}"#)).unwrap()["token"]["accessToken"].is_null());
+        assert!(parse::<Value>(latin1(r#"{"token":{}}"#).into()).unwrap()["token"]["accessToken"].is_null());
     }
 
     #[test]
     fn custom_hotkeys_lay_over_the_trainer_and_null_unbinds() {
-        let store: Value =
+        let store: Games =
             serde_json::from_str(r#"{"gamePreferences":{"g":{"customHotkeys":{"a":{"1":[17,113],"0":null,"7":[65]}}},"h":{}}}"#).unwrap();
-        let custom = custom(&store).unwrap();
+        let custom = custom(store).unwrap();
         assert_eq!(custom.keys().collect::<Vec<_>>(), ["g"]);
         let mut cheats = vec![model::Cheat {
             id: "a".into(),
@@ -196,7 +207,7 @@ mod tests {
             db.put(KEY, &latin1(JSON)).unwrap();
             db.flush().unwrap();
         }
-        let value = read_profile(&dir).unwrap().unwrap();
+        let value: Value = read_profile(&dir).unwrap().unwrap();
         assert_eq!(value["token"]["accessToken"].as_str(), Some("tok-1"));
         fs::remove_dir_all(&dir).unwrap();
     }

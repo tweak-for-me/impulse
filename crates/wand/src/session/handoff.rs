@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow};
 use model::{Failure, FailureKind};
+use serde::Deserialize;
 use serde_json::Value;
 
 use super::{CLIENT_ID, Session};
@@ -12,9 +13,15 @@ use crate::{
     texts::{NOT_INSTALLED, SIGNED_OUT, text},
 };
 
+#[derive(Deserialize)]
+struct Store {
+    #[serde(default)]
+    token: Value,
+}
+
 /// Wand's unexpired token from an in-memory snapshot of its localStorage leveldb (blocking).
 pub(super) fn read() -> Result<Session> {
-    let found = store::global_store()?.as_ref().and_then(token);
+    let found = store::global_store()?.and_then(token);
     if found.is_none() && !store::has_profile() {
         let missing = Failure::new(FailureKind::SignedOut).saying(text(NOT_INSTALLED));
         return Err(anyhow!("Wand has no profile on this PC").context(missing));
@@ -37,8 +44,7 @@ fn session(found: Option<(f64, String)>, now: f64) -> Result<Session> {
     Ok(Session { access_token, expires_at, refresh_at: expires_at, client: CLIENT_ID.to_owned(), ..Session::default() })
 }
 
-fn token(store: &Value) -> Option<(f64, String)> {
-    let token = &store["token"];
+fn token(Store { token }: Store) -> Option<(f64, String)> {
     token["expiresAt"].as_f64().zip(token["accessToken"].as_str()).map(|(at, t)| (at, t.to_owned()))
 }
 
