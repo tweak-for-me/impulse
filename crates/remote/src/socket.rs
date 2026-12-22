@@ -20,8 +20,9 @@ use crate::within;
 
 const MESSAGE: usize = 64 * 1024;
 const FRAME: usize = 16 * 1024;
-/// Unsent bytes a socket may hold before it ends.
-const WRITTEN: usize = 1 << 20;
+/// Unsent bytes a socket may hold before it ends. A view is one frame, and one that does not fit never arrives: a library
+/// of 10,000 games takes over 1 MiB. Views go out one at a time, so more is held only for a view that large.
+const WRITTEN: usize = 16 << 20;
 /// A socket silent for two pings is a phone gone without closing it.
 const PING: Duration = Duration::from_secs(30);
 

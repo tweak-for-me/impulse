@@ -9,7 +9,7 @@ use async_tungstenite::{
     client_async,
     tungstenite::{Message, client::IntoClientRequest},
 };
-use client::api::{Ask, Command, RunState, View, Views, link, map::PAGE_BYTES};
+use client::api::{Ask, Command, Game, RunState, View, Views, link, map::PAGE_BYTES};
 use futures::{
     AsyncReadExt, AsyncWriteExt, Stream, StreamExt,
     future::{Either, select},
@@ -140,6 +140,33 @@ fn a_paired_socket_gets_the_views_sends_commands_and_ends_on_revoke() {
         assert_eq!(commands.borrow().as_slice(), [Command::Stop { run: 5 }]);
         views.close(1);
         assert!(matches!(socket.next().await, Some(Ok(Message::Close(_))) | None));
+    });
+}
+
+#[test]
+fn a_library_of_any_size_arrives_and_the_socket_stays() {
+    with_server(async |address, views, commands| {
+        let game = |game| Game {
+            game,
+            name: "A long title of a game ".repeat(4),
+            favorite: false,
+            open: false,
+            live: false,
+            hidden: false,
+            blocked: None,
+            art: true,
+        };
+        views.publish(&View::Library { games: (0..12_000).map(game).collect() });
+        let mut request = format!("ws://{address}/ws").into_client_request().unwrap();
+        request.headers_mut().insert("Origin", format!("http://{address}").parse().unwrap());
+        request.headers_mut().insert("Cookie", format!("impulse={TOKEN}").parse().unwrap());
+        let (mut socket, _) = client_async(request, TcpStream::connect(address).await.unwrap()).await.unwrap();
+        assert!(socket.next().await.unwrap().unwrap().to_text().unwrap().contains("hello"));
+        let library = socket.next().await.unwrap().unwrap();
+        assert!(library.len() > 1 << 20 && library.to_text().unwrap().contains(r#""game":11999"#));
+        socket.send(Message::text(r#"{ "type": "stop", "run": 5 }"#)).await.unwrap();
+        assert!(socket.next().await.unwrap().unwrap().to_text().unwrap().contains("library"));
+        assert_eq!(commands.borrow().as_slice(), [Command::Stop { run: 5 }]);
     });
 }
 
