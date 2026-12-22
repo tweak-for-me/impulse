@@ -126,20 +126,20 @@ struct Catalog<'a> {
     by_id: HashMap<&'a Ref, &'a model::Game>,
     // Steam art also serves an Epic or GOG install when the title has a Steam release.
     steam_apps: HashMap<Title<'a>, u32>,
-    with_trainer: HashMap<Title<'a>, Vec<Release>>,
+    with_trainer: HashMap<Title<'a>, Vec<&'a model::Game>>,
     art_cache: PathBuf,
 }
 
 impl<'a> Catalog<'a> {
     fn new(all: &'a [model::Game], art_cache: PathBuf) -> Self {
         let mut steam_apps = HashMap::new();
-        let mut with_trainer = HashMap::<Title, Vec<Release>>::new();
+        let mut with_trainer = HashMap::<Title, Vec<&model::Game>>::new();
         let mut seen_trainers = HashSet::new();
         for game in all {
             if let Some(offer) = &game.trainer
                 && seen_trainers.insert((title(game), &offer.id))
             {
-                with_trainer.entry(title(game)).or_default().push(Release::of(game));
+                with_trainer.entry(title(game)).or_default().push(game);
             }
             if let Some(app) = game.store_ids.iter().find_map(StoreId::steam_app) {
                 steam_apps.entry(title(game)).or_insert(app);
@@ -158,8 +158,8 @@ impl<'a> Catalog<'a> {
             .get(&title(entry))
             .into_iter()
             .flatten()
-            .filter(|release| trainer_id(&release.record) != trainer_id(entry))
-            .cloned()
+            .filter(|record| trainer_id(record) != trainer_id(entry))
+            .map(|record| Release::of(record))
             .collect();
         Some(Game { others, ..game(id, Some(entry.clone()), Some(found), title_app, &self.art_cache) })
     }
