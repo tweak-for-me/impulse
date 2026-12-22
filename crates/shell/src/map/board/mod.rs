@@ -142,6 +142,8 @@ pub struct Board {
     abilities: Abilities,
     // The player's position is asked for only while the map is on screen, this often.
     open: bool,
+    // The window that shows it can be seen.
+    seen: bool,
     every: Duration,
     // Off for the minimap's board: the user's state of a map is written by the board they change it on.
     saves: bool,
@@ -194,6 +196,7 @@ impl Board {
             lift: 0.,
             abilities: Abilities::default(),
             open: false,
+            seen: true,
             every,
             saves,
             packing: false,
@@ -388,6 +391,16 @@ impl Board {
     fn shown(&self) -> Option<(&Rc<Map>, &Ref)> {
         let Load::Ready(map) = &self.map else { return None };
         Some((map, self.id.as_ref()?))
+    }
+
+    /// Whether what shows it can be seen: an open map nobody sees asks the trainer for nothing.
+    pub fn set_seen(&mut self, seen: bool, cx: &mut Context<Self>) {
+        if self.seen != seen {
+            self.seen = seen;
+            if self.open {
+                self.watch(cx);
+            }
+        }
     }
 
     pub fn set_open(&mut self, open: bool, cx: &mut Context<Self>) {

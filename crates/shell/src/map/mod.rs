@@ -27,7 +27,7 @@ mod words;
 
 use client::{map::state::Imported, media::Media, storage::Paths};
 use gpui_kit::{
-    AnyView, App, Context, Entity, EventEmitter, FocusHandle, IntoElement, Render, StyleRefinement, Window,
+    AnyView, App, Context, Entity, EventEmitter, FocusHandle, IntoElement, Render, StyleRefinement, Window, WindowVisibility,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -106,6 +106,8 @@ pub struct MapView {
     sidebar_open: bool,
     // In a dock, whose frame closes it.
     docked: bool,
+    // The window can be seen: not minimized, hidden or cloaked.
+    visible: bool,
     // The map `MapEvent::Up` was told for.
     up: Option<Ref>,
     focus: FocusHandle,
@@ -142,6 +144,11 @@ impl MapView {
         cx.observe(&board, |view, _, cx| {
             view.tell_up(cx);
             cx.notify();
+        })
+        .detach();
+        cx.observe_window_visibility(window, |view, visibility, _, cx| {
+            view.visible = visibility == WindowVisibility::Visible;
+            view.tell_seen(cx);
         })
         .detach();
         // What the map did where no view shows it.
@@ -191,6 +198,7 @@ impl MapView {
             linker,
             sidebar_open: !MapScreen::get(cx).sidebar_hidden,
             docked: false,
+            visible: true,
             up: None,
             focus,
         }
@@ -246,7 +254,14 @@ impl MapView {
         self.docked = docked;
         self.more.update(cx, |more, cx| more.set_docked(docked, cx));
         self.stage.update(cx, |stage, cx| stage.set_docked(docked, cx));
+        self.tell_seen(cx);
         cx.notify();
+    }
+
+    /// Inside the game the window is hidden too, but its dock is drawn there.
+    fn tell_seen(&self, cx: &mut Context<Self>) {
+        let seen = self.visible || self.docked;
+        self.board.update(cx, |board, cx| board.set_seen(seen, cx));
     }
 
     pub fn media_evicted(&self, cx: &mut Context<Self>) {

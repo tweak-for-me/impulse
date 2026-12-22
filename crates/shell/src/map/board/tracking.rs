@@ -56,9 +56,10 @@ impl Board {
             self.lost(cx);
             return;
         };
-        let secondary = self.presenting && !self.open;
+        let open = self.open && self.seen;
+        let secondary = self.presenting && !open;
         let every = if secondary { super::LIVE_EVERY } else { self.every };
-        let lease = (self.open || secondary).then(|| tracker.update(cx, |tracker, cx| tracker.lease(every, &frame, secondary, cx)));
+        let lease = (open || secondary).then(|| tracker.update(cx, |tracker, cx| tracker.lease(every, &frame, secondary, cx)));
         // A dormant tracker's last known height is not a current fix on a newly opened phone.
         let source = tracker.read(cx);
         match source.last().filter(|_| !secondary && source.uses(&frame)) {
