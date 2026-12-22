@@ -35,3 +35,4 @@ paths:
 - No brackets on a HUD card: themes differ in rounding.
 - No DLL of ours in a game: one whose clicks pass the DLL's block keeps OVER THE GAME.
 - The notes never show while the overlay is up, and all go as it comes up or the run ends.
+- Under the game the window draws nothing (`Window::set_cover`), as nobody sees it: Alt+Tab shows its last frame until the game leaves the front.

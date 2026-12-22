@@ -85,7 +85,7 @@ pub(super) async fn leave(
         layer.turn(Mode::Window { armed }, window, cx);
         // The minimap needs the new foreground before the window is revealed.
         if armed.is_none() {
-            layer.seen(below, cx);
+            layer.seen(below, window, cx);
         }
     })?;
     fullscreen(false, cx).await?;

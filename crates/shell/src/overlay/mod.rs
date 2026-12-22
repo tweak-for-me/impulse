@@ -319,7 +319,7 @@ impl Layer {
         }
     }
 
-    fn seen(&mut self, front: Option<isize>, cx: &mut Context<Self>) {
+    fn seen(&mut self, front: Option<isize>, window: &Window, cx: &mut Context<Self>) {
         let playing = match self.live(cx) {
             None => Playing::Idle,
             // Without the foreground hook the HUD would stay over whatever comes in front next.
@@ -330,6 +330,11 @@ impl Layer {
         };
         if playing != self.playing {
             self.playing = playing;
+            // Under the game nothing is drawn.
+            window.set_cover(match playing {
+                Playing::Front(game) => Some(game),
+                Playing::Idle | Playing::Away => None,
+            });
             cx.emit(playing);
         }
     }
@@ -402,7 +407,7 @@ async fn switch(layer: WeakEntity<Layer>, hwnd: isize, mut asked: mpsc::Unbounde
             _ => {}
         }
         let front = topmost::foreground();
-        layer.update(cx, |layer, cx| layer.seen(front, cx))?;
+        update_layer(&layer, cx, |layer, window, cx| layer.seen(front, window, cx))?;
     }
     Ok(())
 }
