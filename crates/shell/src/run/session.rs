@@ -68,7 +68,7 @@ impl Runs {
             return self.failed(id, Failure::new(FailureKind::GameExited), cx);
         }
         if let Some(session) = session {
-            let clock = cx.new(|cx| Clock::new(session.since, cx));
+            let clock = cx.new(|_| Clock::new(session.since));
             self.playing = Some(Playing { id: game.clone(), session, clock, map: id });
             self.trainers.update(cx, |trainers, cx| trainers.game_opened(&game, cx));
         }

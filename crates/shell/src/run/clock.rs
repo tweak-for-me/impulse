@@ -6,26 +6,29 @@ use gpui_kit::{Context, IntoElement, Render, SharedString, Task, Window};
 
 pub struct Clock {
     since: Instant,
-    _tick: Task<()>,
+    // To the next second. Armed by a draw: a clock nobody draws (another page, the tray, a minimized window) wakes no one.
+    tick: Option<Task<()>>,
 }
 
 impl Clock {
-    pub fn new(since: Instant, cx: &mut Context<Self>) -> Self {
-        let tick = cx.spawn(async move |clock, cx| {
-            loop {
-                cx.background_executor().timer(Duration::from_secs(1)).await;
-                if clock.update(cx, |_, cx| cx.notify()).is_err() {
-                    break;
-                }
-            }
-        });
-        Self { since, _tick: tick }
+    pub fn new(since: Instant) -> Self {
+        Self { since, tick: None }
     }
 }
 
 impl Render for Clock {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        print(self.since.elapsed())
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let time = self.since.elapsed();
+        self.tick.get_or_insert_with(|| {
+            cx.spawn(async move |clock, cx| {
+                cx.background_executor().timer(Duration::from_secs(1) - Duration::from_nanos(time.subsec_nanos().into())).await;
+                _ = clock.update(cx, |clock, cx| {
+                    clock.tick = None;
+                    cx.notify();
+                });
+            })
+        });
+        print(time)
     }
 }
 
