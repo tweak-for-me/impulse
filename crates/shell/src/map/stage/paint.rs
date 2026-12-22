@@ -6,20 +6,16 @@ mod ground;
 mod label;
 mod marker;
 mod marks;
+mod region;
 mod rise;
 mod route;
 
 use std::{ops::RangeInclusive, rc::Rc};
 
-use client::map::{
-    geometry::extent,
-    heading::Bearing,
-    player::Shape,
-    state::{Saved, View},
-};
+use client::map::{geometry::extent, heading::Bearing, player::Shape, state::Saved};
 use gpui_kit::{
-    App, Bounds, ContentMask, Context, DispatchPhase, Hitbox, Hsla, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels,
-    TransformationMatrix, Window, point, px, radians, rgb, size,
+    App, Bounds, ContentMask, Context, DispatchPhase, Hitbox, Hsla, MouseMoveEvent, MouseUpEvent, Pixels, TransformationMatrix, Window,
+    point, px, radians, rgb, size,
 };
 use model::{Map, Point, Tiles};
 
@@ -27,6 +23,7 @@ pub(super) use buffer::Snapshot;
 use buffer::{Batch, Frame};
 use label::{LabelStyle, text};
 pub(super) use marks::drawn_at;
+pub(super) use region::visible_regions;
 use route::Routing;
 
 use super::{
@@ -47,9 +44,6 @@ const PLAYER: f32 = 34.;
 pub(super) const CONE: f32 = 96.;
 // The way the player last went, while they stand.
 const STALE: f32 = 0.4;
-// Opacity of a region's fill while hovered, and of its outline at rest.
-const REGION_FILL: f32 = 0.16;
-const REGION_LINE: f32 = 0.7;
 // Place names come at each map's own sizes, kept readable: off the type scale.
 const LABEL_SIZES: (f32, f32) = (11., 18.);
 
@@ -216,32 +210,6 @@ impl Stage {
                 view.update(cx, |stage, cx| stage.released(event, cx));
             }
         });
-    }
-
-    /// The regions shown at `zoom` and not hidden: outlined, the hovered one filled too.
-    fn paint_regions(&mut self, map: &Map, view: &View, camera: &Camera, zoom: f32, window: &mut Window) {
-        let (origin, area) = (self.bounds.origin, self.size());
-        for (index, region) in visible_regions(&map.regions, view, zoom) {
-            let Some(extents) = self.shown.regions.get(index) else { continue };
-            // A miter (lyon's limit is 4) reaches up to twice the stroke's width past a corner.
-            let (hovered, pad) = (self.shown.hovered_region == Some(index), f64::from(region.thickness) * 2.);
-            // An outline is tessellated anew each frame: none for a ring off the view.
-            for (ring, extent) in region.outlines.iter().zip(extents) {
-                let Some((low, high)) = *extent else { continue };
-                let ((left, top), (right, bottom)) = camera.view_box(low, high, area);
-                if right < -pad || bottom < -pad || left > area.0 + pad || top > area.1 + pad {
-                    continue;
-                }
-                self.corners.clear();
-                self.corners.extend(ring.iter().map(|at| place(origin, camera.to_view(*at, area))));
-                if hovered && let Some(fill) = path(&self.corners, PathBuilder::fill()) {
-                    window.paint_path(fill, Hsla { a: REGION_FILL, ..rgb(region.color).into() });
-                }
-                if let Some(outline) = path(&self.corners, PathBuilder::stroke(px(region.thickness))) {
-                    window.paint_path(outline, Hsla { a: if hovered { 1. } else { REGION_LINE }, ..rgb(region.color).into() });
-                }
-            }
-        }
     }
 
     /// The map's pins on the view, and their groups with a count; the hovered pin over the rest, and over all the selected
@@ -420,45 +388,7 @@ fn disc(center: gpui_kit::Point<Pixels>, side: f32) -> Bounds<Pixels> {
     Bounds::new(center - point(px(side / 2.), px(side / 2.)), size(px(side), px(side)))
 }
 
-pub(super) fn visible_regions<'a>(
-    regions: &'a [model::Region],
-    view: &'a View,
-    zoom: f32,
-) -> impl Iterator<Item = (usize, &'a model::Region)> {
-    let regions = if view.look.regions { regions } else { &[] };
-    regions.iter().enumerate().filter(move |(_, region)| shows(region.zoom, zoom) && !view.filters.hidden_regions.contains(&region.id))
-}
-
 /// Whether what shows between the zooms `low` and `high` shows at `zoom`.
 fn shows((low, high): (f32, f32), zoom: f32) -> bool {
     (low..=high).contains(&zoom)
-}
-
-fn path(corners: &[gpui_kit::Point<Pixels>], mut builder: PathBuilder) -> Option<gpui_kit::Path> {
-    let (first, rest) = corners.split_first()?;
-    builder.move_to(*first);
-    rest.iter().for_each(|corner| builder.line_to(*corner));
-    builder.close();
-    builder.build().ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn region_hits_and_paint_share_zoom_limits_and_hidden_ids() {
-        let mut view = View::default();
-        let region = model::Region { id: "a".into(), name: "A".into(), color: 0, thickness: 1., outlines: vec![], zoom: (2., 4.) };
-        let visible = |view: &View, zoom| visible_regions(std::slice::from_ref(&region), view, zoom).next().is_some();
-        view.look.regions = false;
-        assert!(!visible(&view, 3.));
-        view.look.regions = true;
-        assert!(!visible(&view, 1.99));
-        assert!(visible(&view, 2.));
-        assert!(visible(&view, 4.));
-        assert!(!visible(&view, 4.01));
-        view.filters.hidden_regions.insert(region.id.clone());
-        assert!(!visible(&view, 3.));
-    }
 }
