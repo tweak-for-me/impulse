@@ -370,15 +370,17 @@ impl Hud {
     fn contents(&self, game: Option<&Game>, mapped: bool, minimapped: bool, cx: &App) -> Vec<Docked> {
         let tk = tokens(cx);
         let shown = self.docks.read(cx).shown();
+        let full = || StyleRefinement::default().size_full();
         shown
             .into_iter()
             .filter_map(|spec| {
                 let content = match (spec.id, game) {
-                    (MODS, Some(_)) => self.mods.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
+                    // Each on its own: a pan of the map or a step of the player redraws one dock, the others replay.
+                    (MODS, Some(_)) => self.mods.clone().cached(full()).into_any_element(),
                     (MODS, None) => div().p(tk.u(4.)).child(vacant(self.library.read(cx), cx)).into_any_element(),
-                    (MAP, Some(_)) if mapped => self.map.clone().into_any_element(),
+                    (MAP, Some(_)) if mapped => self.map.clone().cached(full()).into_any_element(),
                     (MINIMAP, Some(_)) if minimapped && self.maps.read(cx).live_map().read(cx).ready(cx) => {
-                        self.minimap.clone().into_any_element()
+                        self.minimap.clone().cached(full()).into_any_element()
                     }
                     (MINIMAP, Some(_)) if minimapped => minimap::no_live_map(cx).into_any_element(),
                     (NEARBY, Some(_)) if minimapped => self.nearby.clone().into_any_element(),
