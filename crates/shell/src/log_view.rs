@@ -187,7 +187,10 @@ impl LogView {
         if self.follow {
             self.scroll.scroll_to_bottom();
         }
-        cx.notify();
+        // Closed, only the counts show, and the page hears of them: a record must not redraw it.
+        if self.open {
+            cx.notify();
+        }
     }
 
     fn passes(&self, record: &Record) -> bool {
