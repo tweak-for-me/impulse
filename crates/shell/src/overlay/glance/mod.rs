@@ -168,6 +168,7 @@ impl Glance {
             if layer.read(cx).is_over() {
                 glance.greet = false;
             }
+            glance.wake();
         })
         .detach();
         // The live map comes up or goes after the game is in front; a toast, a dock or a note comes or goes.
@@ -263,7 +264,9 @@ impl Glance {
             false => !off,
         });
         let follow = self.panes.iter().zip(due).any(|(pane, due)| due && pane.kind.mapped());
-        self.follow(game.is_some() && follow, cx);
+        // The open overlay shows the same docks.
+        let shown = game.is_some() || self.layer.read(cx).is_over();
+        self.follow(shown && follow, cx);
         (0..self.panes.len()).find_map(|at| self.next_of(at, game.filter(|_| due[at]), due[at], cx))
     }
 
