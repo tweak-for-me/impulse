@@ -74,6 +74,8 @@ pub struct Readout {
     /// Every holder shares one: asking stops once the last lets go.
     lease: Weak<()>,
     asking: bool,
+    /// Answered since the asking began: what was read before that is past.
+    current: bool,
     /// The trainer cannot read values: asked no more this run.
     unsupported: bool,
     _asks: Task<()>,
@@ -111,6 +113,7 @@ impl Readout {
             values,
             lease: Weak::new(),
             asking: false,
+            current: false,
             unsupported: false,
             _asks: Task::ready(()),
             burst: None,
@@ -118,7 +121,31 @@ impl Readout {
     }
 
     fn latest(&self, index: usize, key: &str) -> Option<f64> {
-        self.values.pending.get(key).copied().or_else(|| self.value(index))
+        let known = |shown: &HashMap<usize, Shown>| shown.get(&index).map(|shown| shown.value);
+        let read = || known(&self.values.read).filter(|_| self.is_current());
+        self.values.pending.get(key).copied().or_else(|| known(&self.values.reported)).or_else(read)
+    }
+
+    /// The key to read before a press goes by the value of the cheat at `index`: nobody looks, so nothing keeps it current.
+    pub(super) fn unread(&self, index: usize) -> Option<&String> {
+        let key = &self.keys[self.rows.iter().position(|&row| row == index)?];
+        (!self.is_current() && !self.unsupported && self.latest(index, key).is_none()).then_some(key)
+    }
+
+    /// The value read for a press; `None`: the game has none to give.
+    pub(super) fn read_once(&mut self, answer: Result<Vec<Option<f64>>, Failure>) -> Result<Option<f64>, Failure> {
+        match answer {
+            Ok(read) => Ok(read.into_iter().next().flatten()),
+            Err(e) if e.kind == FailureKind::Unsupported => {
+                self.unsupported = true;
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    fn is_current(&self) -> bool {
+        self.current && self.held()
     }
 
     /// The game's value of the cheat at `index`, printed, as last reported or, while held, read.
@@ -178,7 +205,7 @@ impl Readout {
         self.lease.strong_count() > 0 && !self.unsupported
     }
 
-    /// Reads while held; what was read goes when the asking stops, as nothing keeps it current.
+    /// Reads while held; what was read stays for the next holder's first look, no longer current.
     fn ask(&mut self, cx: &mut Context<Self>) {
         self.asking = true;
         let (session, keys) = (self.session.clone(), self.keys.clone());
@@ -190,16 +217,8 @@ impl Readout {
                 }
                 cx.background_executor().timer(EVERY).await;
             }
-            readout.update(cx, |readout, cx| readout.stopped(cx)).ok();
+            readout.update(cx, |readout, _| (readout.asking, readout.current) = (false, false)).ok();
         });
-    }
-
-    fn stopped(&mut self, cx: &mut Context<Self>) {
-        self.asking = false;
-        if !self.values.read.is_empty() {
-            self.values.read.clear();
-            Self::changed(cx);
-        }
     }
 
     /// A failed or skipped read keeps the last values; one the game cannot give now goes. One back after the last
@@ -214,6 +233,7 @@ impl Readout {
             }
             Err(e) => return log::debug!("the game's values: {e}"),
         };
+        self.current = true;
         let values: Vec<(usize, f64)> =
             self.rows.iter().zip(read).filter_map(|(&index, value)| Some((index, value.filter(|v| v.is_finite())?))).collect();
         let same = values.len() == self.values.read.len()
@@ -270,6 +290,8 @@ impl Readings {
 
 #[cfg(test)]
 mod tests {
+    use futures::future::BoxFuture;
+
     use super::*;
 
     #[test]
@@ -312,5 +334,57 @@ mod tests {
         assert!(values.verdict("coins", retry, true));
         assert!(values.read.is_empty());
         assert!(!values.settle());
+    }
+
+    struct Silent;
+
+    impl Session for Silent {
+        fn set<'a>(&'a self, _: &'a str, _: f64) -> BoxFuture<'a, Result<(), Failure>> {
+            unreachable!()
+        }
+        fn stop(&self) -> BoxFuture<'_, Result<(), Failure>> {
+            unreachable!()
+        }
+        fn position(&self) -> BoxFuture<'_, Result<[f64; 3], Failure>> {
+            unreachable!()
+        }
+        fn teleport<'a>(&'a self, _: [f64; 3], _: &'a (dyn Fn() -> bool + Sync)) -> BoxFuture<'a, Result<(), Failure>> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn a_press_reads_first_only_while_nobody_keeps_the_value_current() {
+        let mut readout = Readout {
+            session: Arc::new(Silent),
+            rows: vec![3],
+            keys: vec!["coins".into()],
+            values: Readings::default(),
+            lease: Weak::new(),
+            asking: false,
+            current: false,
+            unsupported: false,
+            _asks: Task::ready(()),
+            burst: None,
+        };
+        let wanted = |readout: &Readout| (readout.unread(3).is_some(), readout.latest(3, "coins"));
+        assert!(readout.unread(0).is_none(), "only a one-time number is read at all");
+        assert_eq!(wanted(&readout), (true, None));
+
+        let held = Rc::new(());
+        readout.lease = Rc::downgrade(&held);
+        readout.values.read.insert(3, Shown::new(50.));
+        assert_eq!(wanted(&readout), (true, None), "what an earlier holder saw is shown, but not gone by");
+        assert_eq!(readout.value(3), Some(50.));
+        readout.current = true;
+        assert_eq!(wanted(&readout), (false, Some(50.)));
+        drop(held);
+        assert_eq!(wanted(&readout), (true, None));
+        assert_eq!(readout.value(3), None);
+
+        assert_eq!(readout.read_once(Ok(vec![Some(70.)])).unwrap(), Some(70.));
+        assert!(readout.read_once(Err(Failure::new(FailureKind::Refused))).is_err() && readout.unread(3).is_some());
+        assert_eq!(readout.read_once(Err(Failure::new(FailureKind::Unsupported))).unwrap(), None);
+        assert!(readout.unread(3).is_none(), "a trainer that cannot read is asked once");
     }
 }

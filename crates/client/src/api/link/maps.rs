@@ -83,7 +83,7 @@ impl Watches {
 }
 
 impl Board {
-    fn demand_changed(&mut self) {
+    pub(super) fn demand_changed(&mut self) {
         if let Some(sender) = &mut self.changes {
             // This wake cannot queue behind a slider burst, even from Drop.
             let _ = sender.try_send(());
@@ -155,7 +155,12 @@ impl Seen {
 
 impl Drop for Seen {
     fn drop(&mut self) {
-        lock(&self.board).unwatch(|id, _| id == self.socket);
+        let mut board = lock(&self.board);
+        board.unwatch(|id, _| id == self.socket);
+        board.sockets -= 1;
+        if board.sockets == 0 {
+            board.demand_changed();
+        }
     }
 }
 
@@ -305,10 +310,10 @@ mod tests {
         views.map_state(demand, ready(2));
         assert!(b.pending().unwrap().is_empty());
         assert_ne!(views.map_demand(), Some(demand));
-        assert!(matches!(asks.next().now_or_never(), Some(Some(Ask::MapDemand))));
+        assert!(matches!(asks.next().now_or_never(), Some(Some(Ask::Demand))));
         assert!(asks.next().now_or_never().is_none());
         drop(b);
-        assert!(matches!(asks.next().now_or_never(), Some(Some(Ask::MapDemand))));
+        assert!(matches!(asks.next().now_or_never(), Some(Some(Ask::Demand))));
         assert!(views.map_demand().is_none());
     }
 
@@ -338,12 +343,12 @@ mod tests {
         views.publish(&offer(1));
         let (_, mut socket) = server.feed().watch(1);
         socket.watch_map(Some(1));
-        assert!(matches!(asks.next().now_or_never(), Some(Some(Ask::MapDemand))));
+        assert!(matches!(asks.next().now_or_never(), Some(Some(Ask::Demand))));
         let command = || Ask::Command { device: 1, command: crate::api::Command::Open { game: 1 } };
         while server.asks.try_send(command()).is_ok() {}
         drop(socket);
         assert!(views.map_demand().is_none());
-        assert!((0..2).any(|_| matches!(asks.next().now_or_never(), Some(Some(Ask::MapDemand)))));
+        assert!((0..2).any(|_| matches!(asks.next().now_or_never(), Some(Some(Ask::Demand)))));
     }
 
     #[test]

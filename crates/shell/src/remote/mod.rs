@@ -349,7 +349,7 @@ impl Remote {
             }
             Ask::Device { token, reply } => drop(reply.send(self.devices.find(&token))),
             Ask::Command { device, command } => self.command(device, command, cx),
-            Ask::MapDemand => self.touch(Dirty::MAP, cx),
+            Ask::Demand => self.touch(Dirty::MAP | Dirty::RUN, cx),
             Ask::MapRead { device, scene, resource, reply } => self.map_read(device, scene, resource, reply, cx),
             Ask::Screen { watch, scene, command } => self.screen_command(watch, scene, command, cx),
             Ask::MapAction { watch, scene, request, pin, action } => self.map_action(watch, scene, request, pin, action, cx),

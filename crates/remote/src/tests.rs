@@ -45,7 +45,7 @@ async fn app(mut asks: impl Stream<Item = Ask> + Unpin, views: Views, commands: 
                 assert_eq!(device, 1);
                 drop(reply.send((id == 7).then_some(std::borrow::Cow::Borrowed(b"OTTOtest"))));
             }
-            Ask::MapDemand => {
+            Ask::Demand => {
                 if let Some(demand) = views.map_demand() {
                     let ready =
                         client::api::map::MapStatus::Ready { base: 1, scene: 2, progress: 3, found: String::new(), notes: 0, files: 0 };

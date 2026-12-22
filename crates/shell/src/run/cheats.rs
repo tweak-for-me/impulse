@@ -16,6 +16,8 @@ use model::{Failure, Session};
 
 use super::{Play, RunEvent, RunId, Runs};
 
+type Read = Result<Vec<Option<f64>>, Failure>;
+
 pub(super) struct Write {
     index: usize,
     value: Value,
@@ -27,16 +29,44 @@ enum Value {
     Text(Arc<str>),
 }
 
+/// What waits for the trainer, one at a time.
+pub(super) enum Job {
+    Write(Write),
+    /// The value `key` names is read first: nobody looks, so it is not known.
+    Relative {
+        index: usize,
+        key: String,
+        press: Relative,
+    },
+}
+
+/// A press that goes by the value the game has.
+#[derive(Clone, Copy)]
+pub(super) enum Relative {
+    Step(usize),
+    Key(u64),
+}
+
 enum Answer {
     Taken,
     Refused(Failure),
     Dropped,
 }
 
-pub(super) fn writer(id: RunId, session: Arc<dyn Session>, cx: &mut Context<Runs>) -> (UnboundedSender<Write>, Task<()>) {
-    let (writes, mut queued) = mpsc::unbounded::<Write>();
+pub(super) fn writer(id: RunId, session: Arc<dyn Session>, cx: &mut Context<Runs>) -> (UnboundedSender<Job>, Task<()>) {
+    let (writes, mut queued) = mpsc::unbounded::<Job>();
     let task = cx.spawn(async move |runs, cx| {
-        while let Some(write) = queued.next().await {
+        while let Some(job) = queued.next().await {
+            let write = match job {
+                Job::Write(write) => write,
+                Job::Relative { index, key, press } => {
+                    let read = session.read(std::slice::from_ref(&key)).await;
+                    if runs.update(cx, |runs, cx| runs.read_first(id, index, press, read, cx)).is_err() {
+                        return;
+                    }
+                    continue;
+                }
+            };
             // A parent may have failed or another write produced a report since enqueue.
             let Ok(Some((key, revision, sendable))) = runs.update(cx, |runs, cx| runs.destination(id, &write, cx)) else { return };
             let sent = match &write.value {
@@ -73,7 +103,7 @@ impl Runs {
         let Some(number) = self.trainers.update(cx, |trainers, cx| trainers.set(sheet, index, value, cx)) else { return };
         let write = Write { index, value: Value::Number(value), number: Some(number) };
         if keyed {
-            self.send(id, write);
+            self.send(id, Job::Write(write));
         } else {
             self.answered(id, write, Answer::Taken, None, cx);
         }
@@ -82,20 +112,44 @@ impl Runs {
     pub fn write_text(&mut self, id: RunId, index: usize, text: Arc<str>, cx: &mut Context<Self>) {
         let Some(sheet) = self.live_sheet(id, cx) else { return };
         if sheet.cheats().get(index).is_some_and(|c| c.kind == model::Kind::Text && c.key.is_some()) && sheet.ready(index) {
-            self.send(id, Write { index, value: Value::Text(text), number: None });
+            self.send(id, Job::Write(Write { index, value: Value::Text(text), number: None }));
         }
     }
 
     pub fn value_key(&mut self, id: RunId, index: usize, key: u64, cx: &mut Context<Self>) {
-        let report = self.report(id, index, cx);
-        if let Some(next) = self.live_sheet(id, cx).and_then(|sheet| sheet.value_key(index, key, report)) {
-            self.set(id, index, next, cx);
-        }
+        self.relative(id, index, Relative::Key(key), cx);
     }
 
     pub fn step(&mut self, id: RunId, index: usize, slot: usize, cx: &mut Context<Self>) {
-        let report = self.report(id, index, cx);
-        match self.live_sheet(id, cx).and_then(|sheet| sheet.step(index, slot, report)) {
+        self.relative(id, index, Relative::Step(slot), cx);
+    }
+
+    fn relative(&mut self, id: RunId, index: usize, press: Relative, cx: &mut Context<Self>) {
+        let unread = self.trainer(id).and_then(|trainer| trainer.readout.as_ref()?.read(cx).unread(index).cloned());
+        match unread {
+            // After the writes before it: one may be of this value.
+            Some(key) => self.send(id, Job::Relative { index, key, press }),
+            None => self.pressed(id, index, press, self.report(id, index, cx), cx),
+        }
+    }
+
+    fn read_first(&mut self, id: RunId, index: usize, press: Relative, read: Read, cx: &mut Context<Self>) {
+        let Some(readout) = self.trainer(id).and_then(|trainer| trainer.readout.clone()) else { return };
+        match readout.update(cx, |readout, _| readout.read_once(read)) {
+            Ok(value) => self.pressed(id, index, press, value, cx),
+            // A step from a value nobody knows would put a wrong one in the game.
+            Err(e) if matches!(press, Relative::Step(_)) => log::debug!("a step dropped, its value unread: {e}"),
+            Err(_) => self.pressed(id, index, press, None, cx),
+        }
+    }
+
+    fn pressed(&mut self, id: RunId, index: usize, press: Relative, report: Option<f64>, cx: &mut Context<Self>) {
+        let Some(sheet) = self.live_sheet(id, cx) else { return };
+        let next = match press {
+            Relative::Key(key) => sheet.value_key(index, key, report).map(Step::Set),
+            Relative::Step(slot) => sheet.step(index, slot, report),
+        };
+        match next {
             Some(Step::Press) => self.press(id, index, cx),
             Some(Step::Set(next)) => self.set(id, index, next, cx),
             None => {}
@@ -107,7 +161,7 @@ impl Runs {
         let Some(cheat) = sheet.cheats().get(index).filter(|c| c.kind == model::Kind::Button) else { return };
         if sheet.ready(index) {
             if cheat.key.is_some() {
-                self.send(id, Write { index, value: Value::Number(cheat.args.pressed), number: None });
+                self.send(id, Job::Write(Write { index, value: Value::Number(cheat.args.pressed), number: None }));
             }
             cx.emit(RunEvent::Pressed(id, index));
         }
@@ -140,9 +194,9 @@ impl Runs {
         self.apply(id, &values, cx);
     }
 
-    fn send(&self, id: RunId, write: Write) {
+    fn send(&self, id: RunId, job: Job) {
         if let Some(trainer) = self.trainer(id) {
-            let _ = trainer.writes.unbounded_send(write);
+            let _ = trainer.writes.unbounded_send(job);
         }
     }
 

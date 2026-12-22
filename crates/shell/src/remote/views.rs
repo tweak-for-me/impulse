@@ -13,14 +13,14 @@ use client::{
     bindings,
     trainer::{PINNED, PanelLine as Line, Sheet},
 };
-use gpui_kit::{App, Context, Entity};
+use gpui_kit::{App, Context, Entity, Subscription};
 use i18n::{Arg, Key, Language};
 
 use super::{Handles, Remote, State};
 use crate::{
     cheats::{kinds_of, section},
     library::Library,
-    run::{Blocked, Runs, State as Play},
+    run::{Blocked, ReadLease, ReadingsChanged, Runs, State as Play},
     trainer::Trainers,
     ui::{
         key,
@@ -73,7 +73,8 @@ pub struct Shown {
     sheet: u32,
     /// When the live run started, in Unix seconds: made once, so the panel's clock never jitters.
     since: Option<u64>,
-    reading: Option<gpui_kit::Subscription>,
+    /// The game's values, read while a phone is there to show them.
+    reading: Option<(ReadLease, Subscription)>,
 }
 
 #[derive(PartialEq)]
@@ -187,9 +188,12 @@ impl Remote {
                 views.publish(&view);
                 shown.trainer = Some(view);
             }
-            let readout = library.read(cx).open_id().and_then(|game| runs.read(cx).readout(game, cx)).cloned();
-            shown.reading = readout
-                .map(|entity| cx.subscribe(&entity, |remote, _, _: &crate::run::ReadingsChanged, cx| remote.touch(Dirty::VALUES, cx)));
+            let game = library.read(cx).open_id().filter(|_| views.connected());
+            let readout = game.and_then(|game| runs.read(cx).readout(game, cx)).cloned();
+            shown.reading = readout.map(|readout| {
+                let lease = readout.update(cx, |readout, cx| readout.lease(cx));
+                (lease, cx.subscribe(&readout, |remote, _, _: &ReadingsChanged, cx| remote.touch(Dirty::VALUES, cx)))
+            });
         }
         if dirty.has(Dirty::TRAINER | Dirty::RUN | Dirty::VALUES) {
             let view = values(shown.sheet, library, trainers, runs, cx);

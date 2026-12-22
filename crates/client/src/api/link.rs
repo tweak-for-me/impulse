@@ -43,8 +43,8 @@ pub enum Ask {
         device: u32,
         command: Command,
     },
-    /// Reconcile the current demand and watches, not the change that woke us.
-    MapDemand,
+    /// Reconcile the open sockets, the map's demand and its watches as they are now, not the change that woke us.
+    Demand,
     /// For one watch's screen, made on `scene`.
     Screen {
         watch: Watch,
@@ -100,7 +100,7 @@ pub fn link() -> (ServerSide, Views, impl Stream<Item = Ask> + Unpin) {
     let board = Arc::new(Mutex::new(Board { changes: Some(changes), ..Default::default() }));
     let views = Views(board.clone());
     views.publish(&View::Hello { version: VERSION });
-    let asks = futures::stream::select(receiver, futures::StreamExt::map(demand, |()| Ask::MapDemand));
+    let asks = futures::stream::select(receiver, futures::StreamExt::map(demand, |()| Ask::Demand));
     (ServerSide { asks: sender, feed: Feed(board) }, views, asks)
 }
 
@@ -144,6 +144,7 @@ struct Board {
     closed: Vec<u32>,
     // One per socket; a full one already has a wake waiting.
     wakes: Vec<mpsc::Sender<()>>,
+    sockets: usize,
     style: Option<Arc<str>>,
     next_socket: u64,
     maps: maps::Watches,
@@ -164,6 +165,11 @@ pub struct Seen {
 }
 
 impl Views {
+    /// A device has a socket open: another first or last one is an `Ask::Demand`.
+    pub fn connected(&self) -> bool {
+        lock(&self.0).sockets > 0
+    }
+
     /// Keeps `view` as the newest of its kind (a note goes to its device only) and wakes every socket.
     pub fn publish(&self, view: &View) {
         let json = match view {
@@ -233,6 +239,10 @@ impl Feed {
         board.wakes.retain(|wake| !wake.is_closed());
         board.wakes.push(sender);
         board.next_socket += 1;
+        board.sockets += 1;
+        if board.sockets == 1 {
+            board.demand_changed();
+        }
         (
             receiver,
             Seen {
@@ -339,6 +349,8 @@ impl Board {
 
 #[cfg(test)]
 mod tests {
+    use futures::{FutureExt, StreamExt};
+
     use super::*;
     use crate::api::{RunState, Sheet};
 
@@ -390,6 +402,20 @@ mod tests {
         assert_eq!(lock(&server.feed.0).wakes.len(), 1);
         views.publish(&View::Library { games: Vec::new() });
         assert!(lock(&server.feed.0).wakes.is_empty());
+    }
+
+    #[test]
+    fn the_app_hears_of_the_first_socket_and_of_the_last_one_gone() {
+        let (server, views, mut asks) = link();
+        let mut heard = || matches!(asks.next().now_or_never(), Some(Some(Ask::Demand)));
+        assert!(!views.connected() && !heard());
+        let (_, first) = server.feed().watch(1);
+        assert!(views.connected() && heard());
+        let (_, second) = server.feed().watch(2);
+        drop(first);
+        assert!(views.connected() && !heard());
+        drop(second);
+        assert!(!views.connected() && heard());
     }
 
     #[test]

@@ -22,7 +22,7 @@ pub(super) struct Playing {
 
 pub(super) struct TrainerSession {
     pub run: Run,
-    pub writes: UnboundedSender<cheats::Write>,
+    pub writes: UnboundedSender<cheats::Job>,
     pub refused: HashMap<usize, Failure>,
     pub readout: Option<Entity<Readout>>,
     _writer: Task<()>,

@@ -72,7 +72,9 @@ pub struct CheatList {
     tree_focus: gpui_kit::FocusHandle,
     /// Show them: only the live run's refused rows, until cleared.
     only_refused: bool,
-    /// The open live sheet owns one read lease across page and HUD.
+    /// The window's frames reach the screen.
+    visible: bool,
+    /// The open live sheet owns one read lease across page and HUD, while either can be seen.
     reading: Option<(Entity<Readout>, ReadLease, Subscription)>,
 }
 
@@ -117,6 +119,11 @@ impl CheatList {
         })
         .detach();
         cx.subscribe_in(&trainers, window, Self::trainer_changed).detach();
+        cx.observe_window_visibility(window, |list, visibility, _, cx| {
+            list.visible = visibility.is_visible();
+            list.follow_readout(cx);
+        })
+        .detach();
         // Categories are worded in the user's language.
         cx.observe_global::<Texts>(Self::reworded).detach();
         cx.subscribe_in(&runs, window, Self::run_changed).detach();
@@ -144,6 +151,7 @@ impl CheatList {
             selection: None,
             tree_focus: cx.focus_handle(),
             only_refused: false,
+            visible: window.is_visible(),
             reading: None,
         }
     }
@@ -173,6 +181,7 @@ impl CheatList {
             }
             self.shown = None;
             self.docked = docked;
+            self.follow_readout(cx);
             cx.notify();
         }
     }
@@ -216,7 +225,9 @@ impl CheatList {
     }
 
     fn follow_readout(&mut self, cx: &mut Context<Self>) {
-        let game = self.library.read(cx).open_id();
+        // Inside the game the window is hidden too, but the dock is drawn there.
+        let seen = self.visible || self.docked.is_some();
+        let game = self.library.read(cx).open_id().filter(|_| seen);
         let readout = game.and_then(|game| self.runs.read(cx).readout(game, cx)).cloned();
         if self.reading.as_ref().map(|(held, ..)| held) == readout.as_ref() {
             return;
