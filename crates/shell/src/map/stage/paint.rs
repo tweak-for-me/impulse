@@ -44,7 +44,7 @@ use crate::{
 };
 
 const PLAYER: f32 = 34.;
-const CONE: f32 = 96.;
+pub(super) const CONE: f32 = 96.;
 // The way the player last went, while they stand.
 const STALE: f32 = 0.4;
 // Opacity of a region's fill while hovered, and of its outline at rest.
@@ -121,7 +121,7 @@ impl Stage {
     }
 
     /// The camera of this frame: made by the first, then where what is under way takes it.
-    fn settle(&mut self, map: &Map, pyramid: &Tiles, player: Option<Walk>, window: &mut Window, cx: &App) -> Option<Camera> {
+    fn settle(&mut self, map: &Map, pyramid: &Tiles, player: Option<Walk>, window: &mut Window, cx: &mut Context<Self>) -> Option<Camera> {
         let (area, spans) = (self.size(), self.spans(pyramid));
         if self.camera.is_none() {
             self.camera = Some(home(map, pyramid, area, &spans));
@@ -135,7 +135,7 @@ impl Stage {
         if let Some(camera) = &mut self.camera {
             camera.span = live.map_or(camera.span, |(span, _)| span).clamp(*spans.start(), *spans.end());
         }
-        self.animate(&spans, player, window);
+        self.animate(&spans, player, live.is_some_and(|(_, heading_up)| heading_up), window, cx);
         if let Some((_, heading_up)) = live {
             self.face(heading_up);
         }

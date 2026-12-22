@@ -138,6 +138,8 @@ pub struct Stage {
     live: Option<Entity<LiveMap>>,
     focus: FocusHandle,
     _chip: Task<()>,
+    // To the walk's next frame, when it is some way off.
+    _step: Task<()>,
 }
 
 impl Stage {
@@ -201,6 +203,7 @@ impl Stage {
             live,
             focus: cx.focus_handle(),
             _chip: Task::ready(()),
+            _step: Task::ready(()),
         }
     }
 

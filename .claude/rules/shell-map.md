@@ -34,6 +34,7 @@ The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The 
 - Hidden regions are saved by `Region::id`; titles older builds saved stay `hidden_labels` until `View::resolve` names them.
 
 ## Decisions
+- The player's walk is drawn a step at a time, half a device pixel, not every frame: all on the map sits on whole pixels, and in the game each frame of a pane costs a copy and a message.
 - The camera turns about the view's middle: tiles drawn under one turn (`paint_image_transformed`, D3D11 only), pins, labels and regions upright through `to_view`.
 - A place with no height takes the player's only once the trainer told one, else its teleport is off and says so: at 0 the player could land under the ground.
 - A closed map forgets its pins after 3 minutes unless a trainer is live in its game.

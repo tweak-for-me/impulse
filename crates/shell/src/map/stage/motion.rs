@@ -1,14 +1,18 @@
 //! What moves between frames: a zoom or a pin gliding to its end, the map turning, the player walking.
 
-use std::{ops::RangeInclusive, time::Instant};
+use std::{
+    ops::RangeInclusive,
+    time::{Duration, Instant},
+};
 
 use client::map::heading::{Bearing, JUMP, arc};
-use gpui_kit::{Context, Window};
+use gpui_kit::{Context, Task, Window};
 use model::Point;
 
 use super::{
     Stage,
     camera::{Camera, Glide, Pixel},
+    paint::CONE,
 };
 use crate::map::{CARD_WIDTH, CONTROLS, MARGIN};
 
@@ -18,9 +22,12 @@ const CARD: f64 = (CARD_WIDTH + MARGIN) as f64;
 const WALK: f64 = 0.1;
 // Seconds a turn takes to cover about two thirds of what is left.
 const TURN: f64 = 0.06;
-// Closer than this (a fraction of a pixel at any zoom) or this turn is there.
-const NEAR: f64 = 1e-7;
+// A turn closer than this is there.
 const TILT: f64 = 1e-3;
+// Device pixels the walk covers between two frames: tiles, pins and the marker sit on whole ones, so less does not show.
+const STEP: f64 = 0.5;
+// A step due sooner comes with the next frame; a timer would be late for it.
+const FRAME: Duration = Duration::from_millis(16);
 
 /// The player as drawn: where on the plane, and which way they head.
 #[derive(Clone, Copy, PartialEq)]
@@ -125,8 +132,16 @@ impl Stage {
         }
     }
 
-    /// Advances what moves by the time since the last frame; asks for the next frame while anything does.
-    pub(super) fn animate(&mut self, spans: &RangeInclusive<f64>, player: Option<Walk>, window: &mut Window) {
+    /// Advances what moves by the time since the last frame; asks for the next one while anything does, and for the walk's
+    /// only once it shows. `turns`: the map turns with the player.
+    pub(super) fn animate(
+        &mut self,
+        spans: &RangeInclusive<f64>,
+        player: Option<Walk>,
+        turns: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let now = Instant::now();
         // Long gaps (the first frame, a stall) do not jump.
         let seconds = self.clock.map_or(0., |last| (now - last).as_secs_f64().min(0.1));
@@ -147,32 +162,79 @@ impl Stage {
                 camera.set_angle(camera.angle() + left * (1. - (-seconds / TURN).exp()));
             }
         }
-        let walked = self.walk(player, seconds);
+        // What a turn by one radian and a move across the plane cover on the view, in device pixels.
+        let scale = f64::from(window.scale_factor());
+        let reach = if turns { size.0.hypot(size.1) / 2. } else { f64::from(CONE) } * scale;
+        let span = self.camera.map_or(0., |camera| camera.span) * scale;
+        let next = self.walk(player, seconds, |length, turn| length * span + turn * reach);
         if self.follow {
             self.center_on_player();
         }
-        self.clock = (self.glide.is_some() || self.turn.is_some() || !walked).then_some(now);
-        if self.clock.is_some() {
-            window.request_animation_frame();
+        let gliding = self.glide.is_some() || self.turn.is_some();
+        self.clock = (gliding || next.is_some()).then_some(now);
+        self._step = Task::ready(());
+        match next {
+            Some(wait) if !gliding && wait > FRAME => {
+                self._step = cx.spawn(async move |stage, cx| {
+                    cx.background_executor().timer(wait).await;
+                    _ = stage.update(cx, |_, cx| cx.notify());
+                });
+            }
+            _ if self.clock.is_some() => window.request_animation_frame(),
+            _ => {}
         }
     }
 
-    /// Eases the drawn player toward `target`; true once there. A teleport is not eased.
-    fn walk(&mut self, target: Option<Walk>, seconds: f64) -> bool {
+    /// Eases the drawn player toward `target`; when its next step shows, none once there. A teleport is not eased.
+    /// `pixels`: how much of the view a move and a turn cover.
+    fn walk(&mut self, target: Option<Walk>, seconds: f64, pixels: impl Fn(f64, f64) -> f64) -> Option<Duration> {
         let (Some(target), Some(shown)) = (target, &mut self.player) else {
             self.player = target;
-            return true;
+            return None;
         };
+        let length = (target.at.x - shown.at.x).hypot(target.at.y - shown.at.y);
+        let turn = shown.bearing.zip(target.bearing).map_or(0., |(from, to)| arc(from.angle, to.angle));
         let part = 1. - (-seconds / WALK).exp();
-        let (dx, dy) = (target.at.x - shown.at.x, target.at.y - shown.at.y);
-        let length = dx.hypot(dy);
-        shown.at = if !(NEAR..JUMP).contains(&length) { target.at } else { Point { x: shown.at.x + dx * part, y: shown.at.y + dy * part } };
-        shown.bearing = match (shown.bearing, target.bearing) {
-            (Some(from), Some(to)) if arc(from.angle, to.angle).abs() >= TILT => {
-                Some(Bearing { angle: from.angle + arc(from.angle, to.angle) * part, ..to })
-            }
-            (_, to) => to,
-        };
-        *shown == target
+        let next = step(pixels(length, turn.abs()) * (1. - part)).filter(|_| length < JUMP);
+        if next.is_none() {
+            *shown = target;
+            return None;
+        }
+        shown.at = Point { x: shown.at.x + (target.at.x - shown.at.x) * part, y: shown.at.y + (target.at.y - shown.at.y) * part };
+        shown.bearing = target.bearing.map(|to| Bearing { angle: to.angle - turn * (1. - part), ..to });
+        next
+    }
+}
+
+/// How long the walk takes over the next `STEP` with `left` device pixels to go; none when what is left does not show.
+/// The end of the way is slow: a wait there is cut short.
+fn step(left: f64) -> Option<Duration> {
+    (left > STEP).then(|| Duration::from_secs_f64((-WALK * (1. - STEP / left).ln()).min(WALK)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The frames a fix `pixels` away takes on a display that draws every `frame`, and how far off the last one is.
+    fn frames(pixels: f64, frame: Duration) -> (usize, f64) {
+        let (mut left, mut count) = (pixels, 0);
+        while let Some(wait) = step(left) {
+            left *= (-if wait > FRAME { wait } else { frame }.as_secs_f64() / WALK).exp();
+            count += 1;
+        }
+        (count, left)
+    }
+
+    #[test]
+    fn a_short_walk_takes_a_frame_per_step_that_shows() {
+        let display = Duration::from_secs_f64(1. / 144.);
+        // A fix of a slow walk moves a pixel or two on the view.
+        for (pixels, most) in [(0.4, 0), (1., 2), (2., 4), (10., 24)] {
+            let (count, off) = frames(pixels, display);
+            assert!(count <= most && off <= STEP, "{pixels} px took {count} frames, {off} px off");
+        }
+        // However far, no more than the easing lasts.
+        assert!(frames(5000., display).0 <= 144);
     }
 }
