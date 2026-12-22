@@ -2,6 +2,8 @@
 //! lays them out. Its own view, drawn cached: a hover in the sidebar, the title bar or the status bar redraws the page
 //! around it, not the cheat list.
 
+use std::sync::Arc;
+
 use client::library::Game;
 use gpui_kit::{
     App, Context, Div, Entity, IntoElement, Render, ScrollHandle, Window, canvas,
@@ -20,7 +22,7 @@ use crate::{
     cheats::CheatList,
     hotkeys::{Hotkeys, hotkeys_scope},
     library::{Library, Sidebar, vacant},
-    map::{MapView, map_panel, paneled},
+    map::{MapView, Maps, map_panel, paneled},
     run::{Runs, session_panel},
     settings::{Panels, Settings},
     trainer::Trainers,
@@ -38,6 +40,7 @@ pub(super) struct Pane {
     runs: Entity<Runs>,
     hotkeys: Entity<Hotkeys>,
     settings: Entity<Settings>,
+    maps: Entity<Maps>,
     map: Entity<MapView>,
     cheat_list: Entity<CheatList>,
     hero: Entity<Hero>,
@@ -77,6 +80,7 @@ impl Pane {
             runs: runs.clone(),
             hotkeys: hotkeys.clone(),
             settings: settings.clone(),
+            maps: maps.clone(),
             map,
             cheat_list,
             hero,
@@ -84,6 +88,10 @@ impl Pane {
             sidebar,
             scroll,
         }
+    }
+
+    fn map_panel(&self, game: &Arc<Game>, cx: &App) -> Div {
+        map_panel(&self.map, &self.maps, &self.library, game, cx)
     }
 
     fn session(&self, game: &Game, strip: bool, cx: &App) -> Div {
@@ -98,7 +106,7 @@ impl Render for Pane {
             return div().size_full().p(tk.u(6.)).child(vacant(self.library.read(cx), cx)).into_any_element();
         };
         let cheats = self.cheat_list.clone().into_any_element();
-        let mapped = paneled(&self.map, cx);
+        let mapped = paneled(&self.maps, cx);
         // A game not installed has no session.
         let installed = game.installed();
         let body = div().flex().gap(tk.u(5.)).px(tk.u(6.)).pt(tk.u(5.)).pb(tk.u(7.));
@@ -106,7 +114,7 @@ impl Render for Pane {
             // Without a map the session takes the row alone, as a strip.
             Panels::Top if !mapped => body.flex_col().when(installed, |body| body.child(self.session(&game, true, cx))).child(cheats),
             Panels::Top => {
-                let map = map_panel(&self.map, &game, cx).flex_1().min_w_0();
+                let map = self.map_panel(&game, cx).flex_1().min_w_0();
                 let row = h_flex().items_stretch().gap(tk.u(4.)).child(map);
                 let row = row.when(installed, |row| row.child(self.session(&game, false, cx).w(px(SESSION_WIDTH)).flex_none()));
                 body.flex_col().child(row).child(cheats)
@@ -117,7 +125,7 @@ impl Render for Pane {
                     true => v_flex().flex_none(),
                     false => h_flex().items_start(),
                 };
-                let side = side.gap(tk.u(4.)).child(map_panel(&self.map, &game, cx).w(px(SIDE_WIDTH)).flex_none());
+                let side = side.gap(tk.u(4.)).child(self.map_panel(&game, cx).w(px(SIDE_WIDTH)).flex_none());
                 let side = side.when(installed, |side| side.child(self.session(&game, false, cx).when(!wide, |panel| panel.flex_1())));
                 body.when(!wide, |body| body.flex_col()).when(wide, |body| body.items_start()).child(cheats).child(side)
             }

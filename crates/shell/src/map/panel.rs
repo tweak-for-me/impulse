@@ -13,7 +13,7 @@ use tweak_ui::{
     widgets::{Press, Size, Variant, brackets, button, control, icon, icon_button, panel, panel_inner_radius, rounded_grid, text},
 };
 
-use super::{MapView, Maps, TitlePicker};
+use super::{MapView, Maps};
 use crate::{
     library::Library,
     ui::{assets::Icon, key, text::t},
@@ -22,8 +22,8 @@ use crate::{
 const HEIGHT: f32 = 204.;
 
 /// Whether the page shows the panel: a map, or a title to link.
-pub fn paneled(view: &Entity<MapView>, cx: &App) -> bool {
-    let maps = view.read(cx).maps.read(cx);
+pub fn paneled(maps: &Entity<Maps>, cx: &App) -> bool {
+    let maps = maps.read(cx);
     maps.mapped() || linkable(maps, cx)
 }
 
@@ -33,10 +33,11 @@ pub(super) fn linkable(maps: &Maps, cx: &App) -> bool {
     !titles.all().is_empty() || titles.pending()
 }
 
-/// The caller gives it a width.
-pub fn map_panel(view: &Entity<MapView>, game: &Arc<Game>, cx: &App) -> Div {
+/// The caller gives it a width. `view` is read on a press only: read here, all that moves on the open map would redraw
+/// the page under it.
+pub fn map_panel(view: &Entity<MapView>, maps: &Entity<Maps>, library: &Entity<Library>, game: &Arc<Game>, cx: &App) -> Div {
     let tk = tokens(cx);
-    let maps = view.read(cx).maps.read(cx);
+    let maps = maps.read(cx);
     let offer = maps.offers().first();
     panel(cx)
         .relative()
@@ -102,13 +103,12 @@ pub fn map_panel(view: &Entity<MapView>, game: &Arc<Game>, cx: &App) -> Div {
                 .child(text(Text::Label, t(cx, key::MAP_NONE), cx).text_color(tk.color.text_4))
                 .when(linkable(maps, cx), |empty| {
                     empty.child(
-                        button("map-link", t(cx, key::MAP_LINK), Variant::Outline, Role::Neutral, Size::Sm, cx)
-                            .on_press(links(view.read(cx).linker(), game)),
+                        button("map-link", t(cx, key::MAP_LINK), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(links(view, game)),
                     )
                 })
                 // A link whose title has no maps (or whose source left) would otherwise stay for good.
-                .when(linked(&view.read(cx).library, cx), |empty| {
-                    let library = view.read(cx).library.clone();
+                .when(linked(library, cx), |empty| {
+                    let library = library.clone();
                     empty.child(
                         button("map-unlink", t(cx, key::MAP_UNLINK), Variant::Outline, Role::Neutral, Size::Sm, cx)
                             .on_press(move |_, _, cx| unlink(&library, cx)),
@@ -135,7 +135,10 @@ pub(super) fn unlink(library: &Entity<Library>, cx: &mut App) {
     library.update(cx, |library, cx| library.unlink(&id, cx));
 }
 
-fn links(linker: &Entity<TitlePicker>, game: &Arc<Game>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    let (linker, game) = (linker.clone(), game.clone());
-    move |_, window, cx| linker.update(cx, |linker, cx| linker.open(&game, window, cx))
+fn links(view: &Entity<MapView>, game: &Arc<Game>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let (view, game) = (view.clone(), game.clone());
+    move |_, window, cx| {
+        let linker = view.read(cx).linker().clone();
+        linker.update(cx, |linker, cx| linker.open(&game, window, cx))
+    }
 }
