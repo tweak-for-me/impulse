@@ -1,0 +1,3 @@
+#!/bin/sh
+# embed-resource compiles from its output folder; the icon is named from the crate's.
+exec /usr/bin/llvm-rc /I "${CARGO_MANIFEST_DIR:-$PWD}" "$@"

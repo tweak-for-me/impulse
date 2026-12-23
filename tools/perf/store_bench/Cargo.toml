@@ -1,0 +1,16 @@
+# `perf/audit-tools`: the heap `wand::store` takes to read a generated Wand store, natively.
+# cargo run --release --manifest-path tools/perf/store_bench/Cargo.toml -- [utf16] [table] [writes]
+[package]
+name = "store_bench"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+bytes = "1"
+model = { path = "../../../crates/model" }
+rusty-leveldb = "=4.0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+
+[workspace]
