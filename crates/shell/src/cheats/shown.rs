@@ -182,21 +182,22 @@ impl CheatList {
         let keys = shown.keys.clone();
         let pitch = shown.view.pitch(cx);
         let geometry = (shown.view, pitch.to_bits(), f32::from(tokens(cx).u(1.)).to_bits(), shown.caps, shown.filtering);
-        let run = MeasuredRows {
-            scroll: scroll.clone(),
-            count: keys.len(),
-            revision: gpui_kit::hash(&(shown.revision, geometry)),
-            estimate: px(pitch),
-            tabs: shown.tabs.clone(),
-            retain,
-        };
-        rows.measured(("sheet", self.edition), run, move |i, _| keys[i].clone(), cx.processor(Self::line))
+        let revision = gpui_kit::hash(&(shown.revision, geometry));
+        let drawn = gpui_kit::hash(&(revision, shown.running));
+        let run =
+            MeasuredRows { scroll: scroll.clone(), count: keys.len(), revision, estimate: px(pitch), tabs: shown.tabs.clone(), retain };
+        let line = cx.processor(move |list, at, window, cx| {
+            if let Line::Row { index, .. } = list.shown.as_ref().unwrap().listing.lines[at] {
+                list.mount_field(index, window, cx);
+            }
+            // It reads the list: whatever notifies the list draws every row, a row's own hover that row.
+            let line = cx.processor(Self::line);
+            Row::memo(drawn, move |window, cx| line(at, window, cx))
+        });
+        rows.measured(("sheet", self.edition), run, move |i, _| keys[i].clone(), line)
     }
 
     fn line(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) -> Row {
-        if let Line::Row { index, .. } = self.shown.as_ref().unwrap().listing.lines[at] {
-            self.mount_field(index, window, cx);
-        }
         let shown = self.shown.as_ref().unwrap();
         let printed = self.printed.as_ref().unwrap();
         let counts = |rows, live| Counts { rows, live: if shown.running { live } else { 0 } };
