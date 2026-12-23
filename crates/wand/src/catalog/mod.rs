@@ -193,7 +193,8 @@ fn parse(json: &[u8], marks: &Marks) -> Result<Vec<Game>> {
             marked.insert(entry.id.clone(), mark);
         }
         let Some(title) = titles.get(&entry.title_id) else { continue };
-        let store_ids: Vec<StoreId> = entry.correlation_ids.iter().filter_map(|id| StoreId::parse(id)).collect();
+        let mut store_ids = Vec::with_capacity(entry.correlation_ids.len());
+        store_ids.extend(entry.correlation_ids.iter().filter_map(|id| StoreId::parse(id)));
         let packaged = store_ids.iter().filter(|id| id.store().eq_ignore_ascii_case("uwp"));
         let package_apps =
             packaged.filter_map(|id| Some((id.clone(), containers.get(&id.id().to_ascii_lowercase())?.to_string()))).collect();
@@ -251,7 +252,10 @@ pub(crate) fn art_path(path: &str) -> Option<&str> {
 fn strings<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
     let raw = Box::<RawValue>::deserialize(deserializer)?;
     let items: Vec<Box<RawValue>> = serde_json::from_str(raw.get()).unwrap_or_default();
-    Ok(items.iter().filter_map(|item| serde_json::from_str(item.get()).ok()).collect())
+    // Kept for thousands of games: a list collected from a filter has room for four.
+    let mut strings = Vec::with_capacity(items.len());
+    strings.extend(items.iter().filter_map(|item| serde_json::from_str::<String>(item.get()).ok()));
+    Ok(strings)
 }
 
 fn locator(raw: &RawLocator) -> Option<Locator> {
@@ -314,6 +318,16 @@ mod tests {
         assert_eq!(apps, [("uwp:Game.Pkg_8w", "NoEAC")], "by family in any case; a value not text is skipped");
         let odd = br#"{"games":{},"titles":{},"platforms":{"standalone":{"apps":[]},"uwp":null}}"#;
         assert!(read(odd).unwrap().is_empty(), "odd package data is skipped, not the catalog");
+    }
+
+    #[test]
+    fn a_games_lists_hold_no_spare_room() {
+        let games = read(
+            br#"{"games":{"1":{"id":"1","titleId":"t","correlationIds":["steam:1"],"purchaseUris":["steam://store/1"]}},
+                "titles":{"t":{"name":"T"}},"platforms":{"standalone":{"apps":[]}}}"#,
+        )
+        .unwrap();
+        assert_eq!((games[0].store_ids.capacity(), games[0].purchase.capacity()), (1, 1));
     }
 
     #[test]
