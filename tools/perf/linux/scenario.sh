@@ -18,7 +18,9 @@ sleep ${SETTLE:-12}
 [ -z "$FRONT" ] && game; sleep 3
 P=$($T/pid.sh Impulse-$which.exe)
 [ -n "$DURING" ] && { (eval "$DURING") & during=$!; }
-a=$(tail -1 $out); python3 $T/threads.py $P $seconds 2>/dev/null | head -${TOP:-4}; b=$(tail -1 $out)
+# The last line may still be on its way.
+last() { grep -v "^audit: " $out | tail -2 | head -1; }
+a=$(last); python3 $T/threads.py $P $seconds 2>/dev/null | head -${TOP:-4}; b=$(last)
 import -window root $SP/runs/$which-$name.png
 python3 $T/diff.py "$a" "$b"
 [ -n "$during" ] && kill $during 2>/dev/null

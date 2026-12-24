@@ -50,9 +50,14 @@ shutil.copy(here / 'audit_source.rs', app / 'src/audit.rs')
 sub(app / 'src/main.rs', [
     ('mod host;\n', 'mod audit;\nmod host;\n'),
     ('fn main() {\n', '#[global_allocator]\nstatic COUNTED: audit::Counted = audit::Counted;\n\nfn main() {\n    audit::count();\n'),
-    ('vec![wand(&data_dir), tables(&paths)]', 'if audit::on() { vec![audit::slot()] } else { vec![wand(&data_dir), tables(&paths)] }'),
+    ('vec![wand(&data_dir), tables(&paths)]', 'if audit::on() { audit::slots() } else { vec![wand(&data_dir), tables(&paths)] }'),
 ])
 sub(app / 'Cargo.toml', [('gpui-kit.workspace = true\n', 'blocking.workspace = true\nfutures.workspace = true\ngpui-kit.workspace = true\n')])
+
+# What a blur or a pour asks of the GPU: textures made, pixels its pass shades.
+renderer = kit / 'vendor/gpui/crates/gpui_renderer_d3d11/src/directx_renderer'
+sub(renderer / 'backdrop.rs', [('        let (mut texture, mut target, mut view) = (None, None, None);\n', f'        gpui::audit::TEXTURES.fetch_add(size.width as u64 * size.height as u64 * 4, {relaxed});\n        let (mut texture, mut target, mut view) = (None, None, None);\n')])
+sub(renderer / 'morph.rs', [('        let Some(shape) = morph.shape else { return Ok(()) };\n', f'        let Some(shape) = morph.shape else {{ return Ok(()) }};\n        gpui::audit::POURED.fetch_add(reach.size.width as u64 * reach.size.height as u64, {relaxed});\n')])
 
 # The link a phone pairs with, printed: a browser under test opens it.
 sub(impulse / 'crates/shell/src/remote/mod.rs', [(

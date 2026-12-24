@@ -1,18 +1,100 @@
-# Performance and memory pass, 2026-12-22 and 23
+# Performance and memory pass, 2026-12-22 to 24
 
-`perf/audit` holds the work: 17 commits on Impulse's `master` (`906a648`) and 18 on tweak-ui's (`ef4d801`), both the refactored ones. The first pass ran on the `master` of the 22nd's morning; the second took in what that report had left as "Found but not shipped" and checked the refactoring. To run it again: `tools/perf/README.md`.
+`perf/audit` holds what is new since the merge: 1 commit on Impulse's `master` (`dcdc4cc`) and 2 on tweak-ui's (`de9ae10`). The first section is this third pass, over the merged changes and the new animations; under it stands the report of the first two. To run it again: `tools/perf/README.md`.
 
 **Measured** - counted or timed here, the same way on both builds. **Inferred** - follows from the code and a measurement. **Guess** - neither.
 
-## 1. Result
+## The merged changes and the animations, 24 December
+
+### Result
+
+The merged changes are sound: I read them all, and the gains of the first two passes are still there. The new animations draw only while something moves, stop when the window is hidden and leak nothing. Two things cost more than they had to and are fixed: the way a popup pours out of its button, and the settings, whose page was built again in every frame of the way in and out. Nothing else needed a change.
+
+All of it is measured under Wine 11 with a software GPU, on the generated data of the older report. GPU time and GPU memory on Windows are not: see the checks below.
+
+### Shipped
+
+| Commit | Scenario | Before | After | Cost or risk |
+|---|---|---|---|---|
+| tweak-ui `2d48e29` a popup's pour shades each pixel for the side it is on | texture reads a pixel, modelled from the shader: a menu; the settings' dialog | 22.9; 29.0 | 7.2; 10.7 | In 92 frames of pours 2 pixels differ, by one step of 255 |
+| | the software GPU's time for such a frame | 30 ms | 12 ms | Not a claim about a real GPU |
+| tweak-ui `e023215` a popup's pour keeps no more of the frame than its reach | the page's menu opened and closed for 8 s: textures made | 109 MB | 28 MB | With both commits 157 pixels of those 92 frames differ, 155 of them by one step, 3 at most. A frame costs the software GPU no more than with the first commit alone |
+| | the two textures of that menu, computed | 8 MB at 1280x800, 66 MB in a 4K overlay | 2 MB, 8 at 200% | A large dialog reaches over most of the window: nothing saved there. Two popups on their way at once share the two textures, which then reach over both |
+| Impulse `f728d74` the settings' body is drawn again only when it changed | the settings opened and closed | 6.1 ms and 3,281 allocations a draw | 4.4 ms, 2,179 | Turning its pages costs the same. A page must hear of what it shows, as the trap in `.claude/rules/shell.md` says |
+
+### `master` against the branch
+
+Each animation again and again for 8 s, then the states of the older report; 60 Hz, one run at a time, two to four rounds in turned order, their median. The software GPU sets how many draws a second there are, so more of them means a cheaper picture and says nothing about FPS.
+
+| State | Draws/s | Main thread, ms a draw | 95% of the draws within, ms | Allocations a draw |
+|---|---|---|---|---|
+| the settings opened and closed | 12.1 -> 17.6 | 6.1 -> 4.4 | 16.2 -> 16.5 | 3,281 -> 2,179 |
+| the page's menu opened and closed | 28.8 -> 35.2 | 3.6 -> 3.3 | 8.5 -> 7.8 | 2,037 -> 1,969 |
+| the settings' pages turned | 32.6 -> 33.2 | 3.1 -> 3.0 | 7.6 -> 6.8 | 1,709 -> 1,662 |
+| trainers and tables, one page after the other | 37.5 -> 37.9 | 3.4 -> 3.1 | 6.0 -> 5.1 | 2,390 -> 2,379 |
+| two games in turn | 23.4 -> 24.6 | 3.6 -> 3.7 | 9.1 | 2,673 -> 2,665 |
+| a two-way switch pressed | 34.0 | 3.0 | 4.9 -> 4.4 | 2,552 |
+| the filter of the mods pressed | 34.0 | 2.9 -> 2.7 | 5.2 -> 5.0 | 2,090 -> 2,089 |
+| a live run beside the game | 1.0 | 3.9 -> 4.1 | 5.0 -> 5.2 | 1,545 |
+| pointer over the mods | 14.5 -> 14.6 | 4.9 -> 4.5 | 6.4 -> 6.0 | 2,088 -> 2,092 |
+| mods scrolled | 52.9 | 5.5 -> 5.8 | 6.5 -> 7.8 | 5,237 -> 5,240 |
+| overlay open | 13.8 -> 14.0 | 5.9 -> 5.5 | 9.2 -> 8.5 | 1,156 -> 1,149 |
+
+The machine itself slowed down between the rounds (two games in turn: 3.2 ms in the first, 5.1 and 5.4 in the fourth), so only what held in every round counts: the first two rows. The states below the settings' pages run the same code in both builds.
+
+Against the last pass's build, before the animations, `master` allocates 1 to 3% more a draw in the same states (a live run 1,506 -> 1,545, the pointer over the mods 2,051 -> 2,093, scrolling 5,161 -> 5,244), part of it the new moving marks; the CPU time moved within the noise.
+
+Live heap 8 s after the last animation, MB, before the animations -> with them and these fixes: untouched 14.0 -> 14.2, menus 14.0 -> 14.1, games turned 14.1 -> 15.6, the settings opened 17.4 -> 18.4, their pages turned 17.0 -> 17.2. One round or four, the same.
+
+### Checked and left alone
+
+- **A turn of pages** (settings, trainers and tables, games) paints the old page from a kept picture. Its frames cost no more than a frame of scrolling, and the picture goes when the turn ends.
+- **Minimized in the middle of a menu, a dialog or a turn**: from then on no draw and no present. What the animation held stays until the next draw.
+- **The 0.1-1.5 MB of heap that stay**: the buffers of a frame keep the size of the largest recent one. Giving them back sooner would allocate them again at the start of every turn.
+- **The slowest frames, 10-40 ms here, are the first of a turn or an opening.** The press moves the focus, and a moved focus redraws the whole window, the page behind the dialog too; opening and closing the settings does it three times. That is GPUI's own rule, and how it invalidates stays as it is.
+- **The season's snow and lights.** Impulse alone in front with them: 36 frames a second here, up to 75 by the code, each a present of the kept scene: no view drawn, the main thread at 1.4% of a core. With the ordinary look nothing at all. By the code they stand still during a run, with the map open, in the overlay and in an inactive window, so no game pays for them. What a frame costs a real GPU is not known.
+- **A switch at rest that fills its cell itself**: 253 -> 207 allocations a draw for all the switches in view, no difference in the frame, and it broke a rule of the kit. Reverted.
+- **The lines of text a replayed view carries over**: 7-29 us a draw. Nothing to win.
+- **Title editions and the mark on mods Save does not keep**: editions are looked up by id when the library changes, not by a pass over the catalog, and the mark is a flag read for the rows in view.
+
+### Pictures
+
+The same clicks on `master` and the branch: 37 states of the app, both guided tours in 28 steps, and 26 states of the settings with the body kept and not kept. They are the same to the pixel but for the walking player on the map, the times in the log and two names in the open language list that sit one pixel lower. These are in the ordinary look. In the seasonal one, filmed frame by frame on both: the settings opened, turned and closed, the page's menu, and one menu closing while another opens elsewhere. No difference seen.
+
+### To check on Windows
+
+1. **A pour on a real GPU.** PresentMon's GPU time while the page's menu opens and closes ten times, in the window and in the overlay, `master` against the branch: it should fall (inferred). In a 4K overlay up to 64 MB less GPU memory while a menu is on its way (computed).
+2. **The look of a pour**: menus, selects, tips' popups and dialogs at 100% and 150%, and one menu opened while another still closes. No difference should show.
+3. **The season on a laptop**: Task Manager's GPU column with Impulse in front, no run, the New Year look on and off.
+4. **The settings, by hand**: whatever changes while a page is open and was not pressed there - an update found, a component downloaded, the sign-in, Drive's sync, a phone that connects - must show at once. This is the change that could leave something stale; I checked each page's sources in the code and 26 states in pictures.
+
+### Gates
+
+On the final commits.
+
+- **tweak-ui**: fmt of the kit, clippy for Windows and wasm32, clippy of the fork for Windows: clean. 391 kit tests, 619 of the fork's `gpui` tests and 27 of its Windows tests under Wine pass; the 12 `direct_write` tests are left out, as before. `web/` `pnpm verify`: clean. Clippy for Linux fails with the same 4 errors in `ui/src/stage/video/mod.rs` as on `master`. `morph.rs` is not formatted by the fork's own rules, on `master` neither, and no gate looks.
+- **Impulse**: fmt, clippy for Windows, clippy with `--no-default-features`: clean. Under Wine 1,101 tests pass and 39 fail, name by name those of the older report; `the_installer_is_streamed_into_place` is left out, it hangs on `master` too. `checks` on Linux: 20 pass. `web/panel` `pnpm verify`: clean.
+- **The changed shader** compiles with Microsoft's own compiler (`d3dcompiler_47`), as a release and as a debug build, with the warnings of `master` and no new one, and draws the same picture.
+- **Release build** of the final commits, cross-built here in 6.5 minutes: it starts under Wine with an empty profile, its first run stands on the screen after a second, minimized it takes no CPU time, and the window comes back whole.
+
+### Note on the harness
+
+- Until this pass the app under test was not wholly offline: pictures are fetched without a proxy (`fetch::guarded`), so the dead one did not stop their requests to Steam's public art. They failed, nothing was downloaded, and no WeMod or Wand host is in any log. The app now runs in an empty network namespace (`start.sh`).
+- `effects.hlsl` and `morph.hlsl` can be compiled here now (`tools/perf/pour/hlslc.c`), so the snow and the lights, which the older report had to leave out, can be seen and counted.
+
+## The report of 22 and 23 December
+
+`perf/audit` held 17 commits on Impulse's `master` (`906a648`) and 18 on tweak-ui's (`ef4d801`), both the refactored ones. They came to `master` squashed; the hashes below are in the history of `perf/audit-tools`. The first pass ran on the `master` of the 22nd's morning; the second took in what that report had left as "Found but not shipped" and checked the refactoring.
+
+### 1. Result
 
 On the same generated data the main thread now spends 16 ms a second on the open map instead of 134, 64 instead of 204 on the open overlay and 9 instead of 19 on the minimap; a window that is minimized or wholly under the game draws nothing. At rest under the game the live heap is 11.1 MB instead of 14.0, and 15.5 MB instead of 28.1 once the overlay has been open. What the first report left as "found but not shipped" is shipped or decided (section 4), and two defects of `master` went with it: under Wine no window came up at the first start after an update, and the open overlay's minimap stood still. The refactoring of both repositories is checked: I found no regression, and the largest difference I measured is 3% more allocations in one state.
 
 All of it is measured under Wine 11 with a software GPU and generated data. Nothing here is a claim about private working set, FPS or GPU time on Windows: section 3 has the checks.
 
-## 2. Shipped
+### 2. Shipped
 
-### Whole states
+#### Whole states
 
 The refactored `master` against the whole branch: an optimized build with the same counters, 8 s a state, one run a build, 60 Hz, the ordinary look (`hud`, the seasonal one off). 15 games, 70 mods, 6,649 records in the catalog, a map of 5,000 pins and 12 regions of 60 corners, the player walks 5 m/s. A wakeup is a voluntary context switch of any of our threads, the software GPU's among them, so on a real one there are fewer on both sides. "Main thread" is draws times the CPU time of one. The CPU of the whole process includes the software GPU's threads, on a real one those are gone. The counter's own 5 wakeups and 144 allocations a second are taken off; 0 allocations stands for under 50.
 
@@ -37,7 +119,7 @@ The refactored `master` against the whole branch: an optimized build with the sa
 - One of 24 runs with the map open under the game drew on, exactly like the map beside the game. I could not make it happen again, on a busy machine either. Most likely the harness failed to move the window under the game (inferred); the row is a repeated run.
 - Live heap at rest, MB, twice each: in front 15.5 -> 15.5, under the game 17.2 -> 13.7, the same after the overlay was opened and closed 28.1 -> 15.5, in front again 28.2 -> 18.2. The minimap is on in these, so they start higher than the table's.
 
-### Impulse
+#### Impulse
 
 Each row is from when its commit was made and can differ a little from the table above, which is the final build. "Debug" marks a row measured in the first pass: the `master` of the 22nd's morning, a debug build, the counts carry over and the CPU time does not.
 
@@ -65,7 +147,7 @@ Each row is from when its commit was made and can differ a little from the table
 | `dcf9494` of Wand's store only the keys that are read are kept | generated store of 4.2 MB, native release | 51-101 MB peak heap, 85-142 ms | 14-59 MB, 18-60 ms | What fills the 4 MB is a guess |
 | `6a6c150` a library over 1 MiB reaches the phone | 12,000 games (debug) | the socket is reset, the phone asks again each second | arrives | A socket may hold 16 MiB unsent, not 1 |
 
-### tweak-ui (the kit and the GPUI fork)
+#### tweak-ui (the kit and the GPUI fork)
 
 | Commit | Scenario | Before | After | Cost or risk |
 |---|---|---|---|---|
@@ -85,7 +167,7 @@ Each row is from when its commit was made and can differ a little from the table
 | `a50aafb` a touchpad scroll past an edge draws nothing (upstream #384) | | | | No touchpad here: its test only |
 | `ee19ea8`, `d1c51b9` a cached view is drawn again when its prepaint is retried (upstream #559); a notify of a released entity leaves no entry (upstream #799) | | | | Correctness, each with its test. #799: a picture that landed after its view was gone left an entry for good |
 
-### The mods list
+#### The mods list
 
 It was the largest cost left: every hover, and the clock once a second, built all rows in sight again. GPUI could keep only a view of a fixed size, and a mod's row is as tall as its text. The fork now has `ViewElement::cached_tall` (a view kept at its last height while what it drew holds), the kit `Row::memo`, and the list uses it in one line. A hover draws the row under the pointer; whatever notifies the list still draws all of them.
 
@@ -101,14 +183,14 @@ The risk: a hover or the clock used to bring a row up to date even when nothing 
 
 Before is the branch without this change. Scrolling pays for it, about 5% a draw, and stays under `master`'s 5.1 ms. While the pointer is over the list the live heap is 1 MB higher (a second chunk of the element arena, inferred), at rest it is the same. 75 pictures of every control in the list, the table and the overlay - hover, tips, typing, sliders, menus, hotkeys, folds, pins, filter, Tab, scrolling - are the same on `master` and the branch to the pixel.
 
-### What behaves differently
+#### What behaves differently
 
 - Alt+Tab, the taskbar's preview and a capture of Impulse show its last frame while the game covers it.
 - A relative hotkey reads its value first. If the table cannot be read at that moment, the press is dropped instead of using an old value.
 - The overlay's minimap follows the player while the overlay is open.
 - At fractional scales the dots of Clean and Noisy are all the same size.
 
-### The refactoring, checked
+#### The refactoring, checked
 
 I read the whole difference from the morning's `master` to `906a648` and `ef4d801` and found no regression. What I measured before and after it: a live run 2,337 and 2,355 allocations a draw, the open map 28.0 and 28.0 draws/s, a trainer that logs 6,466 and 6,474 allocations/s, the live heap 13.9 and 13.9 MB. The largest difference is the overlay under the pointer, 5,705 and 5,891 allocations a draw, 3%, one run each. The menus, settings, map and overlay all work. A walk through 37 states of `master` and the branch gives the same pictures but for the clock, the log's times and the walking player, and both guided tours, taken step by step from the top of the page and from the end of the mods, are the same to the pixel.
 
@@ -117,7 +199,7 @@ Two things I saw and left alone:
 - If two of WebView2's processes die at the same moment, a request sent between the two `Cmd::Died` in `crates/wand/src/transport/bridge.rs` could get the wrong answer. From the code only, I could not make it happen.
 - Start the guided tour with the mods scrolled down, and its hotkey step frames an empty spot: the key cap it means is scrolled under the page's fixed header (`hero::pinned`). It is older than the refactoring.
 
-### Gates
+#### Gates
 
 On the final commits.
 
@@ -125,7 +207,7 @@ On the final commits.
 - **Impulse**: fmt, clippy for Windows, clippy with `--no-default-features`: clean. Under Wine 1,078 tests pass and 39 fail, name by name the 39 that fail on the refactored `master` (1,072 pass there): `plugins` 24, `agent` 9, `checks` 2, `launchers` 2, `disk` 1, `pe` 1. `the_installer_is_streamed_into_place` is left out, it hangs on `master` too. `checks` on Linux: 20 pass. `web/panel` `pnpm verify`: clean.
 - **Release build** of the final commits: `cargo build --release`, cross-built here in 10 minutes. It starts under Wine with an empty profile, the window is up after 1.5 s; the first notices, the set-up, the guided tour, the settings, a change of look, minimize and restore all work. Minimized it wakes 2.2 times a second; idle in front, in the ordinary look, it uses 0.07% of a core and as many wakeups of its own (30 more are Wine's mouse tracking).
 
-## 3. To check on Windows
+### 3. To check on Windows
 
 Build both with `cargo build --release`. `$go` below is `scripts\ui.ps1 -Exe target\release\Impulse.exe -Steps`.
 
@@ -141,7 +223,7 @@ Build both with `cargo build --release`. `$go` below is `scripts\ui.ps1 -Exe tar
 10. **Smoothness.** Walk and drive with the minimap on a 144 Hz display. If the walk looks stepped, `STEP` in `map/stage/motion.rs` from 0.5 to 0.25 doubles its frames at walking pace. PresentMon's `msBetweenDisplayChange` beside `msBetweenPresents` tells whether the frames are spread evenly.
 11. **Looks.** `scripts\smoke.ps1 before` on `master`, `after` on the branch: no difference but the clock. At 125% look at the dots of Clean and Noisy.
 
-## 4. Found but not shipped
+### 4. Found but not shipped
 
 Everything the first report listed is now shipped, or is here with the reason.
 
@@ -162,7 +244,7 @@ Everything the first report listed is now shipped, or is here with the reason.
 - **The mirrored window also presents where nobody sees it.** Needs the overlay DLL.
 - **Frame pacing**, a guess: draws start from `DwmFlush` through a `WM_PAINT`, the lowest priority message, and present with interval 0. That alone could spread the times between presents while the display stays even. Check 10 tells whether there is anything to fix.
 
-## 5. Disproved
+### 5. Disproved
 
 - **The minimap redraws at the display's rate**: no, inactive windows stop at 30 fps. The waste was the wakes in between and frames that showed nothing.
 - **Group grids are built eagerly**: outdated, they are windowed.
@@ -172,7 +254,7 @@ Everything the first report listed is now shipped, or is here with the reason.
 - **A kept row makes scrolling cheaper**: no. A row that moved is drawn again, and keeping it costs a little on top.
 - **Leaks**: none in 12 openings of a 5,000 pin map and 30 game switches.
 
-## 6. Not covered
+### 6. Not covered
 
 - Windows itself: private memory, GPU, presents, DWM, DirectWrite, video, WebView2.
 - The seasonal look's snow and lights. Their shader cannot be built here, so they were invisible and their cost is not measured. By their code they present up to 75 frames a second in the active window without drawing a view, and stand still during a run, with the map open and in the overlay. Measured with the look on: minimized nothing is presented, and the window comes back whole.

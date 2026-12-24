@@ -7,7 +7,16 @@ def read(line):
 s = t1 - t0
 keep = ('requests', 'draws', 'presents', 'allocs', 'positions', 'reads')
 print(f'over {s:.0f} s: ' + '  '.join(f'{k}/s={(b[k] - a[k]) / s:.1f}' for k in keep if k in b) + f"  MB/s={(b['bytes'] - a['bytes']) / s / 1048576:.2f}  {(b.get('drawn', 0) - a.get('drawn', 0)) / 1000 / max(b['draws'] - a['draws'], 1):.2f} ms and {(b['allocs'] - a['allocs']) / max(b['draws'] - a['draws'], 1):.0f} allocs per draw  live={b['live']:.1f} MB peak={b['peak']:.1f} MB")
-views = {k: (b[k] - a.get(k, 0)) / s for k in b if '|' not in k and k not in keep + ('live', 'peak', 'bytes', 'catalog', 'drawn')}
+took = sorted((int(k.split('|')[1]), b[k] - a.get(k, 0)) for k in b if k.startswith('took|'))
+def within(share):
+    seen, all = 0, sum(n for _, n in took)
+    for step, n in took:
+        seen += n
+        if seen >= share * all: return (step + 1) / 4
+if sum(n for _, n in took):
+    over = sum(n for step, n in took if step >= 33)
+    print(f"a draw within: p50={within(.5)} p95={within(.95)} p99={within(.99)} longest={within(1)} ms, over 8.33 ms: {over:.0f} of {sum(n for _, n in took):.0f}; textures={(b.get('textures', 0) - a.get('textures', 0)) / 1048576:.1f} MB poured={(b.get('poured', 0) - a.get('poured', 0)) / 1e6:.1f} Mpx")
+views = {k: (b[k] - a.get(k, 0)) / s for k in b if '|' not in k and k not in keep + ('live', 'peak', 'bytes', 'catalog', 'drawn', 'textures', 'poured')}
 print('views/s: ' + '  '.join(f'{k}={v:.1f}' for k, v in sorted(views.items(), key=lambda x: -x[1]) if v > 0.04))
 
 # What each view and component costs a draw itself: per phase, then in all.
@@ -18,7 +27,7 @@ notes = {k[1:]: v for k, v in causes.items() if k[:1] == '@'}; causes = {k: v fo
 if notes: print('notifies/s: ' + '  '.join(f'{k}={v:.1f}' for k, v in sorted(notes.items(), key=lambda x: -x[1])[:14] if v > 0.05))
 if causes: print('draws/s by what asked: ' + '  '.join(f'{k or "nothing"}={v:.1f}' for k, v in sorted(causes.items(), key=lambda x: -x[1])[:12] if v > 0.05))
 for k in b:
-    if '|' in k and not k.startswith('cause|'):
+    if '|' in k and not k.startswith(('cause|', 'took|')):
         name, phase, what = k.rsplit('|', 2); d = (b[k] - a.get(k, 0)) / n
         cost[name][phase + what] += d; cost[name][what] += d
 if cost:

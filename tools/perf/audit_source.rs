@@ -164,19 +164,30 @@ pub fn count() {
     });
 }
 
-pub fn slot() -> Slot {
+/// The generated engine; `IMPULSE_AUDIT_ENGINES=2`: one more, with the trainer of a record past the catalog.
+pub fn slots() -> Vec<Slot> {
+    let mut slots = vec![slot("audit", "Audit")];
+    if number("IMPULSE_AUDIT_ENGINES", 1) > 1 {
+        let capabilities = || Capabilities { trainers: Some(Arc::new(Generated("second"))), ..Capabilities::default() };
+        let make = Box::new(move || Built { capabilities: capabilities(), retire: None });
+        slots.push(Slot { make, ..slot("second", "Second") });
+    }
+    slots
+}
+
+fn slot(engine: &str, name: &str) -> Slot {
     let plain = |text: &str| Text::Plain(text.into());
     let engine = Engine {
-        id: EngineId::new("audit").unwrap(),
-        source: id(),
-        name: plain("Audit"),
-        tag: plain("AUDIT"),
+        id: EngineId::new(engine).unwrap(),
+        source: SourceId::new(engine).unwrap(),
+        name: plain(name),
+        tag: plain(name),
         hint: plain("Generated"),
         about: plain("Generated"),
         needs: Vec::new(),
     };
     let make = || {
-        let source = Arc::new(Generated);
+        let source = Arc::new(Generated("audit"));
         let capabilities =
             Capabilities { games: Some(source.clone()), trainers: Some(source.clone()), maps: Some(source), ..Capabilities::default() };
         Built { capabilities, retire: None }
@@ -188,11 +199,12 @@ fn id() -> SourceId {
     SourceId::new("audit").unwrap()
 }
 
-struct Generated;
+/// With the id of its source.
+struct Generated(&'static str);
 
 impl Source for Generated {
     fn id(&self) -> SourceId {
-        id()
+        SourceId::new(self.0).unwrap()
     }
 }
 
@@ -220,13 +232,21 @@ fn game(n: usize) -> Game {
         thumbnail: Some(format!("https://127.0.0.1:9/thumb/{n}.jpg")),
         maps: if n % 3 == 0 { vec![map] } else { Vec::new() },
         trainer: Some(offer),
+        edition: None,
     }
 }
 
 impl Games for Generated {
     fn games(&self) -> BoxStream<'static, Snapshot<Vec<Game>>> {
         let before = LIVE.load(Relaxed);
-        let games = (0..number("IMPULSE_AUDIT_CATALOG", 6_649)).map(game).collect();
+        let count = number("IMPULSE_AUDIT_CATALOG", 6_649);
+        // Chained, not pushed: a push would double the list's room, 2.7 MB the app does not hold.
+        let second = (number("IMPULSE_AUDIT_ENGINES", 1) > 1).then(|| {
+            let mut second = game(count);
+            second.trainer.as_mut().unwrap().engine = EngineId::new("second").unwrap();
+            second
+        });
+        let games = (0..count).map(game).chain(second).collect();
         CATALOG.store(LIVE.load(Relaxed) - before, Relaxed);
         stream::iter([Snapshot::Cached(Some(games))]).boxed()
     }
