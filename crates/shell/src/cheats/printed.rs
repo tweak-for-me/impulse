@@ -15,7 +15,7 @@ use crate::{
     run::RunId,
     ui::{
         key,
-        text::{number, text, tf},
+        text::{number, t, text, tf},
     },
 };
 
@@ -309,6 +309,15 @@ pub fn section(cheat: &Cheat, cx: &App) -> SharedString {
         (Some((_, name)), _) => name.clone().into(),
         (None, Some(name)) => text(cx, name),
         (None, None) => cheat.category.clone().into(),
+    }
+}
+
+/// What a mod at `value` is at, as shown; a selection's as `option` names it.
+pub fn worded(cheat: &Cheat, value: f64, option: impl FnOnce(usize) -> SharedString, cx: &App) -> SharedString {
+    match cheat.kind {
+        Kind::Toggle => t(cx, if value == 0. { key::OFF } else { key::ON }),
+        Kind::Selection => cheat.args.option_index(value).map(option).unwrap_or_default(),
+        _ => number(value).into(),
     }
 }
 

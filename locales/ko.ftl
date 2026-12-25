@@ -922,8 +922,15 @@ overlay-ready = 오버레이 준비됨
 overlay-ready-open = 눌러서 열기
 overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = 핀 저장됨
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = 표시 시간
 overlay-toasts-sample-map = 예시 맵
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = 번호 표시
 overlay-mods-hotkeys = 단축키 표시
 overlay-mode = 모드

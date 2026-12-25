@@ -911,8 +911,15 @@ overlay-ready = オーバーレイ準備完了
 overlay-ready-open = 押して開く
 overlay-found-detail = { $group }、{ $name }
 overlay-pin-saved = ピンを保存しました
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = 表示時間
 overlay-toasts-sample-map = サンプルマップ
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = 番号を表示
 overlay-mods-hotkeys = ホットキーを表示
 overlay-mode = モード

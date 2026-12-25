@@ -856,8 +856,12 @@ overlay-ready 704fb8449d6c0419
 overlay-ready-open 61b112df772241af
 overlay-found-detail 501e80207dbf0e9f
 overlay-pin-saved b73a1a908c15d8b2
+overlay-mod-changed cefb91de741c7c2e
+overlay-mod-refused 23fae3660270c52a
+overlay-collection-on 812cbdd398010e1a
 overlay-toasts-show-for 56741f75f2493ddd
 overlay-toasts-sample-map cfe7814199a9e909
+overlay-toasts-sample-mod fb927afe165f87a9
 overlay-mods-numbers c104b1939fd5f240
 overlay-mods-hotkeys c04c7347105bdd32
 overlay-mode cbf24a15f8999b8d

@@ -925,8 +925,15 @@ overlay-ready = โอเวอร์เลย์พร้อมแล้ว
 overlay-ready-open = กดเพื่อเปิด
 overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = บันทึกหมุดแล้ว
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = แสดงนาน
 overlay-toasts-sample-map = แผนที่ตัวอย่าง
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = แสดงหมายเลข
 overlay-mods-hotkeys = แสดงปุ่มลัด
 overlay-mode = โหมด

@@ -212,7 +212,7 @@ pub(super) fn step(cheat: &Cheat, value: f64, slot: usize) -> Option<Step> {
             let at = match (args.option_index(value), up) {
                 (Some(i), true) if i < last => i + 1,
                 (Some(i), false) if i > 0 => i - 1,
-                (Some(_), _) if !args.presets.is_empty() => return None,
+                (Some(_), _) if !args.presets.is_empty() => return Some(Step::Stay(value)),
                 (_, true) => 0,
                 (_, false) => last,
             };
@@ -220,5 +220,5 @@ pub(super) fn step(cheat: &Cheat, value: f64, slot: usize) -> Option<Step> {
         }
         Kind::Readout | Kind::Text | Kind::Unknown => return None,
     };
-    (next != value || cheat.args.once).then_some(Step::Set(next))
+    Some(if next != value || args.once { Step::Set(next) } else { Step::Stay(value) })
 }

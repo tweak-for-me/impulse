@@ -12,6 +12,8 @@ pub const SHOW_FOR: [u8; 4] = [3, 5, 8, 12];
 pub struct ToastChoices {
     /// The overlay can open, once per run.
     pub ready: bool,
+    /// A mod changed while the game is in front.
+    pub mods: bool,
     pub teleported: bool,
     pub found: bool,
     pub pinned: bool,
@@ -21,7 +23,7 @@ pub struct ToastChoices {
 
 impl Default for ToastChoices {
     fn default() -> Self {
-        Self { ready: true, teleported: true, found: true, pinned: true, seconds: 5 }
+        Self { ready: true, mods: true, teleported: true, found: true, pinned: true, seconds: 5 }
     }
 }
 

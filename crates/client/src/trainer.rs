@@ -104,6 +104,8 @@ pub type Keys = (Vec<Vec<Option<Chord>>>, Vec<Vec<ValueKey>>);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Step {
     Set(f64),
+    /// At this value already, the last that way: nothing to send.
+    Stay(f64),
     /// A button's press: sent, kept nowhere.
     Press,
 }
@@ -298,6 +300,11 @@ impl Sheet {
         false
     }
 
+    /// Whether a write of it still waits for its answer.
+    pub fn answering(&self, index: usize) -> bool {
+        self.pending[index]
+    }
+
     /// The last value of a one-time cheat the run's session took: the game owns it from then on.
     pub fn sent(&self, index: usize) -> Option<f64> {
         (self.cheats[index].args.once && self.sent[index]).then_some(self.taken[index])
@@ -334,9 +341,14 @@ impl Span {
         Self { min, max: args.max.filter(|max| *max > min).unwrap_or(min + 100.), step: args.stride() }
     }
 
+    /// Where `value` sits, 0 at the start to 1 at the end.
+    pub fn share(self, value: f64) -> f64 {
+        (value - self.min) / (self.max - self.min)
+    }
+
     /// Where `value` sits among the `stops`, 0 to the last: a slider's own f32 would round a large value.
     pub fn position(self, value: f64) -> f32 {
-        ((value - self.min) / (self.max - self.min) * f64::from(self.stops() - 1)) as f32
+        (self.share(value) * f64::from(self.stops() - 1)) as f32
     }
 
     /// The value at a position among the `stops`, snapped; endpoints stay exact even when `max - min` is not a multiple of `step`.

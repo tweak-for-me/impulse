@@ -233,6 +233,11 @@ impl Layer {
         matches!(self.mode, Mode::Over { .. })
     }
 
+    /// The game's window is in front, the overlay not over it.
+    pub fn in_front(&self) -> bool {
+        matches!(self.playing, Playing::Front(_))
+    }
+
     /// Over the live game, in front or brought forward; back if over it.
     pub fn toggle(&self) {
         let _ = self.asks.unbounded_send(Ask::Toggle);

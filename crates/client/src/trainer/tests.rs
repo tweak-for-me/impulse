@@ -51,8 +51,8 @@ fn a_pair_steps_by_its_step_and_stops_at_the_ends() {
     let speed = cheat("speed", Kind::Slider, Args { min: Some(0.5), max: Some(2.5), step: Some(1.), ..Args::default() });
     assert_eq!(step(&speed, 0.5, 1), Some(Step::Set(1.5)));
     assert_eq!(step(&speed, 1.5, 0), Some(Step::Set(0.5)));
-    assert_eq!(step(&speed, 2.5, 1), None);
-    assert_eq!(step(&speed, 0.5, 0), None);
+    assert_eq!(step(&speed, 2.5, 1), Some(Step::Stay(2.5)));
+    assert_eq!(step(&speed, 0.5, 0), Some(Step::Stay(0.5)));
     let unstepped = cheat("gold", Kind::Number, Args { step: Some(0.), ..Args::default() });
     assert_eq!(step(&unstepped, 3., 1), Some(Step::Set(4.)));
 }
@@ -347,7 +347,9 @@ fn a_refused_value_goes_back_to_the_last_taken_unless_written_since() {
     let (off, on) = (sheet.set(0, 0.).unwrap(), sheet.set(0, 1.).unwrap());
     sheet.answered(0, off, 0., false);
     assert_eq!(sheet.values[0], 1., "written since: kept");
+    assert!(sheet.answering(0), "and the newer one still waits");
     sheet.answered(0, on, 1., true);
+    assert!(!sheet.answering(0));
     assert_eq!(sheet.left(), Values::from([("god".to_owned(), 1.)]), "a run leaves what was taken");
 }
 

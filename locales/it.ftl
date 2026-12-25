@@ -1001,8 +1001,15 @@ overlay-ready = Overlay pronto
 overlay-ready-open = Premi per aprire
 overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = Pin salvato
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = Mostra per
 overlay-toasts-sample-map = Mappa di esempio
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = Mostra numeri
 overlay-mods-hotkeys = Mostra hotkey
 overlay-mode = Modalità

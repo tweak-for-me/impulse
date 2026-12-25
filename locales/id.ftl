@@ -922,8 +922,15 @@ overlay-ready = Overlay siap
 overlay-ready-open = Tekan untuk membuka
 overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = Pin tersimpan
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = Tampilkan selama
 overlay-toasts-sample-map = Contoh peta
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = Tampilkan nomor
 overlay-mods-hotkeys = Tampilkan hotkey
 overlay-mode = Mode

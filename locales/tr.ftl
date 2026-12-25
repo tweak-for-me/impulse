@@ -965,8 +965,15 @@ overlay-ready = Overlay hazır
 overlay-ready-open = Açmak için bas
 overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = İşaret kaydedildi
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = Görünme süresi
 overlay-toasts-sample-map = Örnek harita
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = Numaraları göster
 overlay-mods-hotkeys = Kısayolları göster
 overlay-mode = Mod

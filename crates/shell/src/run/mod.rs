@@ -65,13 +65,25 @@ pub enum RunEvent {
     Ended,
     Pressed(RunId, usize),
     Written(RunId, usize, Arc<str>),
+    /// A mod asked for by itself, not in a batch, is at this value now: also when it was there already.
+    Set(RunId, usize, f64),
+    /// The newest write of a mod asked for by itself did not reach the game.
+    Refused(RunId, usize),
+    /// A collection came on with this many of its mods on, or went off.
+    Collection {
+        name: Arc<str>,
+        on: Option<usize>,
+    },
     Seen,
-    Refusals { run: RunId, rejected: bool },
+    Refusals {
+        run: RunId,
+        rejected: bool,
+    },
 }
 
 impl RunEvent {
     pub fn changes_state(&self) -> bool {
-        !matches!(self, Self::Pressed(..) | Self::Written(..) | Self::Seen | Self::Refusals { .. })
+        matches!(self, Self::Starting | Self::Failed | Self::Live | Self::Stopping | Self::Ended)
     }
 }
 

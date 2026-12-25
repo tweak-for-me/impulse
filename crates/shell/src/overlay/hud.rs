@@ -122,7 +122,7 @@ impl Hud {
     ) -> Self {
         let docks = cx.new(|_| Docks::load(paths, &DOCKS));
         let live_map = maps.read(cx).live_map().clone();
-        let notes = cx.new(|cx| Notes::new(&layer, &docks, &TOASTS_DOCK, &maps, settings, cx));
+        let notes = cx.new(|cx| Notes::new(&layer, &docks, &TOASTS_DOCK, &maps, &runs, settings, cx));
         let glance = cx.new(|cx| Glance::new(&layer, in_game.clone(), docks.clone(), maps.clone(), notes, settings, cx));
         let minimap = cx.new(|cx| Minimap::new(live_map.clone(), cx));
         let nearby = cx.new(|cx| NearbyToast::new(maps.clone(), layer.clone(), true, cx));

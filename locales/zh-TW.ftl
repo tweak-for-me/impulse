@@ -911,8 +911,15 @@ overlay-ready = 重疊介面已就緒
 overlay-ready-open = 按下以開啟
 overlay-found-detail = { $group }，{ $name }
 overlay-pin-saved = 已儲存標記
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = 顯示時間
 overlay-toasts-sample-map = 範例地圖
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = 顯示編號
 overlay-mods-hotkeys = 顯示快捷鍵
 overlay-mode = 模式

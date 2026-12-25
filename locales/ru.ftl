@@ -1030,8 +1030,15 @@ overlay-ready = Оверлей готов
 overlay-ready-open = Нажмите, чтобы открыть
 overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = Точка сохранена
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = Показывать
 overlay-toasts-sample-map = Пример карты
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = Показывать номера
 overlay-mods-hotkeys = Показывать хоткеи
 overlay-mode = Режим

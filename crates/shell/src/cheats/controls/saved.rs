@@ -1,29 +1,17 @@
 //! The saved bar over the rows, the game's save switch and the reset, and a row's value on the Saved tab.
 
 use client::library::GameId;
-use gpui_kit::{AnyElement, App, Context, IntoElement, SharedString, component::h_flex, div, prelude::*};
-use model::{Cheat, Kind};
+use gpui_kit::{AnyElement, Context, IntoElement, component::h_flex, div, prelude::*};
+use model::Kind;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Press, Size, Variant, WithTip, button, clipped, icon, icon_button, separator, switch, text, tip},
 };
 
 use crate::{
-    cheats::{CheatList, printed::Row, row::Draw},
-    ui::{
-        assets::Icon,
-        key,
-        text::{number, t},
-    },
+    cheats::{CheatList, printed::worded, row::Draw},
+    ui::{assets::Icon, key, text::t},
 };
-
-fn label(cheat: &Cheat, row: &Row, value: f64, cx: &App) -> SharedString {
-    match cheat.kind {
-        Kind::Toggle => t(cx, if value == 0. { key::OFF } else { key::ON }),
-        Kind::Selection => cheat.args.option_index(value).map(|at| row.options[at].clone()).unwrap_or_default(),
-        _ => number(value).into(),
-    }
-}
 
 impl CheatList {
     fn reset_mods(&mut self, cx: &mut Context<Self>) {
@@ -84,7 +72,8 @@ impl CheatList {
     /// What it comes back with, and the way out. A value whose freeze alone is saved has the way out only.
     pub(in crate::cheats) fn saved_value(&self, draw: &Draw, index: usize, cx: &Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
-        let said = draw.kept.get(&index).map(|&value| label(&draw.sheet.cheats()[index], &draw.printed.rows[index], value, cx));
+        let (cheat, row) = (&draw.sheet.cheats()[index], &draw.printed.rows[index]);
+        let said = draw.kept.get(&index).map(|&value| worded(cheat, value, |at| row.options[at].clone(), cx));
         let said = said.map(|said| clipped(("saved", index), Text::Name, said).min_w_0().text_color(tk.color.accent.ink));
         let leave = icon_button(("unsave", index), t(cx, key::CHEATS_UNSAVE), icon(Icon::Close.path(), 13., tk.color.text_3), 24., cx)
             .on_press(self.action(cx, move |list, _, _, cx| list.to_trainer(cx, |trainers, game, cx| trainers.unsave(game, &[index], cx))))

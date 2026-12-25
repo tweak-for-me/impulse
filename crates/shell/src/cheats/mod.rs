@@ -35,7 +35,7 @@ use crate::{
 };
 use collections::{Chosen, form::Form};
 use printed::Printed;
-pub use printed::{kinds_of, section};
+pub use printed::{kinds_of, section, worded};
 
 /// Only the open hotkeys menu owns a value-key draft.
 #[derive(PartialEq)]

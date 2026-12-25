@@ -18,6 +18,10 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - Add game shows each store's icon, and GOG too without GOG Galaxy: it opens the game's search on gog.com.
 - Change trainer lists the trainer of your game's own store first. If you use another store's instead, the game's page marks it with a warning. (#123)
 
+### Overlay
+
+- Press a mod's hotkey or change it from the phone, and a small note at the edge of the screen says what it is at now: on, off, its value, or that the game did not take it. Turn it off in the settings of Notifications.
+
 ### Linux
 
 - Impulse stays when a game opens a launcher first, like the Paradox one in Hearts of Iron IV, and attaches once you press Play there.

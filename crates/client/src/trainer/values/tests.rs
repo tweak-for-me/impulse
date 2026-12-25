@@ -30,9 +30,9 @@ fn presets_keep_order_precision_and_actual_values_across_every_input() {
     assert_eq!(settle_key(row, 0.1, Some(1.)), Some((0.1, Some(1.))));
     assert_eq!(settle(row, 2.), None);
     assert_eq!(sheet.values, [1.]);
-    assert_eq!(sheet.step(0, 0, None), None);
+    assert_eq!(sheet.step(0, 0, None), Some(Step::Stay(1.)));
     assert_eq!(sheet.step(0, 1, Some(0.75)), Some(Step::Set(0.1)));
-    assert_eq!(sheet.step(0, 1, Some(0.1)), None);
+    assert_eq!(sheet.step(0, 1, Some(0.1)), Some(Step::Stay(0.1)));
     assert_eq!(sheet.set(0, 0.2), None);
     accept(&mut sheet, 0, 0.1);
     assert_eq!(sheet.left(), Values::from([("speed".into(), 0.1)]));

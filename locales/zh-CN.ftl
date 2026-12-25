@@ -911,8 +911,15 @@ overlay-ready = 悬浮窗已就绪
 overlay-ready-open = 按下即可打开
 overlay-found-detail = { $group } · { $name }
 overlay-pin-saved = 标记已保存
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = 显示时长
 overlay-toasts-sample-map = 示例地图
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = 显示编号
 overlay-mods-hotkeys = 显示快捷键
 overlay-mode = 模式

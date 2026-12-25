@@ -1022,8 +1022,15 @@ overlay-ready = Оверлей готовий
 overlay-ready-open = Натисніть, щоб відкрити
 overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = Мітку збережено
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = Показувати
 overlay-toasts-sample-map = Приклад карти
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = Показувати номери
 overlay-mods-hotkeys = Показувати гарячі клавіші
 overlay-mode = Режим

@@ -966,8 +966,15 @@ overlay-ready = ओवरले तैयार है
 overlay-ready-open = खोलने के लिए दबाएँ
 overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = पिन सेव हो गया
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = दिखाने का समय
 overlay-toasts-sample-map = सैंपल मैप
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = क्रमांक दिखाएँ
 overlay-mods-hotkeys = हॉटकी दिखाएँ
 overlay-mode = मोड

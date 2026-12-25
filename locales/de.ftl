@@ -983,8 +983,15 @@ overlay-ready = Overlay bereit
 overlay-ready-open = Drücken zum Öffnen
 overlay-found-detail = { $group }, { $name }
 overlay-pin-saved = Marker gespeichert
+# overlay-mod-changed = Mod changed
+# overlay-mod-refused = Not applied
+# overlay-collection-on = { $count ->
+#     [one] { $count } mod on
+#    *[other] { $count } mods on
+# }
 overlay-toasts-show-for = Anzeigedauer
 overlay-toasts-sample-map = Beispielkarte
+# overlay-toasts-sample-mod = Sample mod
 overlay-mods-numbers = Nummern anzeigen
 overlay-mods-hotkeys = Hotkeys anzeigen
 overlay-mode = Modus
