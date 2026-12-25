@@ -18,6 +18,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - Add game shows each store's icon, and GOG too without GOG Galaxy: it opens the game's search on gog.com.
 - Change trainer lists the trainer of your game's own store first. If you use another store's instead, the game's page marks it with a warning. (#123)
 - A mod with several hotkeys shows how many it has. Point at the number to see them all, and which ones clash.
+- Row numbers are one setting for all games, in the app and in the overlay: the # button above the mods, now in the overlay too.
 - Scrolling the mods no longer changes a slider under the pointer. The wheel moves a slider only in the mod you selected.
 - A collection can have a hotkey: click the collection, then Hotkey next to Edit. A note over the game says whether it is on.
 - With Save on, right-click a mod and pick Never save to keep it out of the next start.
@@ -30,7 +31,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 ### Linux
 
 - Impulse stays when a game opens a launcher first, like the Paradox one in Hearts of Iron IV, and attaches once you press Play there.
-- Opened beside a running game in its Proton prefix, Impulse attaches to that game. (#118)
+- Impulse attaches to a game you started without it: open Impulse from the app menu, or run `impulse-proton attach`. It finds the game by itself and closes with it. Run the install command again to get both. (#118)
 - A game that does not run there says how to attach to it: quit Impulse, start the game, then open Impulse beside it.
 - A trainer that has to launch the game itself says that this does not work on Linux. Its launch failed there and asked to close the game first.
 - Clips on maps play instead of showing colour bars: the installer asks Steam to turn on H.264 video. Installed before? Run it again, or `steam steam://unlockh264/`, then restart Steam.

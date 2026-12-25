@@ -3,6 +3,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/tweak-for-me/impulse/master/scripts/linux/impulse-proton | sh
 #     installs this script as ~/.local/bin/impulse-proton, Impulse.exe, WebView2's installer and the Steam
 #     compatibility tool "Impulse", and has Steam turn on H.264 video; run it again to update.
+#   impulse-proton attach
+#     opens Impulse beside the game that runs under Proton, as "Impulse" in the app menu does.
 #   The tool (a game's Properties > Compatibility, or Steam Play's default) runs the game with Proton through this
 #   script; so does the launch option `impulse-proton %command%`.
 #     Impulse takes the game's place in Proton's command: it starts the game in the same Wine session, attaches the
@@ -125,11 +127,21 @@ install() {
     # Impulse runs it in each game's prefix on its first start there.
     installer="$data/Local/Impulse/webview2/MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
     [ -f "$installer" ] || fetch 'https://go.microsoft.com/fwlink/?linkid=2124701' "$installer"
+    menu
     # Called alone: under `||` a failed write inside would not stop it.
     install_tool
     printf '\nDone. Restart Steam, then pick "Impulse" as the compatibility tool:\n'
     printf '  one game: its Properties > Compatibility > Force the use of a specific Steam Play compatibility tool\n'
     printf '  all games: Settings > Compatibility > Default compatibility tool\n'
+    printf 'Or start a game as always, then open "Impulse" from the app menu.\n'
+}
+
+menu() {
+    apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    mkdir -p "$apps"
+    fetch "https://raw.githubusercontent.com/$repo/master/crates/app/assets/logo.svg" "$data/logo.svg"
+    printf '[Desktop Entry]\nType=Application\nName=Impulse\nComment=Trainers for the game that is running\nExec="%s" attach\nIcon=%s\nCategories=Game;\n' \
+        "$bin/impulse-proton" "$data/logo.svg" > "$apps/impulse.desktop"
 }
 
 # Proton cannot make a prefix on a Windows drive (its `c:` link): one never made there moves to the home folder,
@@ -145,6 +157,49 @@ relocate() {
         rm -f "$compat.$$"
     fi
     say "this game's Proton prefix is on a Windows drive, where Proton cannot make it: move the game to a Linux drive"
+}
+
+# The game under Proton that started last, as the folder in /proc of its `python3 <Proton>/proton waitforexitandrun <game>`.
+running() {
+    grep -ls /proton /proc/[0-9]*/cmdline | while read -r file; do
+        case $(tr '\0' '\n' 2>/dev/null < "$file" | sed -n '2,3p' | tr '\n' ' ') in
+            */proton' waitforexitandrun ') echo "$(cut -d ' ' -f 22 "${file%/cmdline}/stat") ${file%/cmdline}" ;;
+        esac
+    done | sort -n | tail -n 1 | cut -d ' ' -f 2
+}
+
+# A program of the game's still runs: beside $1, its Proton, but Wine's own and ours.
+playing() {
+    ps -o args= --ppid "$(cut -d ' ' -f 4 "$1/stat")" | grep -i '\.exe' |
+        grep -Eqiv '^(/|python|"?c:\\windows\\)|xalia\.exe|impulse\.exe|msedgewebview2'
+}
+
+attach() {
+    game=$(running)
+    [ -n "$game" ] || { say "no game runs under Proton: start one, then open Impulse again"; exit 1; }
+    [ -f "$impulse" ] || { say "$impulse is missing: run the installer again"; exit 1; }
+    proton=$(tr '\0' '\n' < "$game/cmdline" | sed -n '2s|/proton$||p')
+    # What Steam told the game: its prefix, its libraries. Its screen too where we have none, as in Gaming Mode.
+    names="STEAM_COMPAT_DATA_PATH STEAM_COMPAT_CLIENT_INSTALL_PATH STEAM_COMPAT_INSTALL_PATH STEAM_COMPAT_LIBRARY_PATHS"
+    names="$names STEAM_COMPAT_MOUNTS STEAM_COMPAT_TOOL_PATHS SteamAppId SteamGameId"
+    [ -n "${DISPLAY:-}" ] || names="$names DISPLAY"
+    for name in $names; do
+        value=$(tr '\0' '\n' < "$game/environ" | sed -n "s/^$name=//p" | head -n 1)
+        [ -z "$value" ] || export "$name=$value"
+    done
+    slr=$(runtime "$proton") || exit 1
+    launcher="${slr:+$(quote "$slr") --verb=run -- }$(quote "$proton/proton") runinprefix"
+    # `runinprefix` leaves DXVK out, and without it there is no overlay.
+    export WINEDLLOVERRIDES="d3d11,dxgi=n"
+    appdata="$STEAM_COMPAT_DATA_PATH/pfx/drive_c/users/steamuser/AppData"
+    [ -L "$appdata/Local/Impulse" ] || prepare || say "setting the prefix up failed, tried again at the next start"
+    in_prefix "$impulse" &
+    # Proton waits for every program in the prefix: with Impulse open Steam shows the game as running, and the next start waits.
+    # So Impulse goes with the game, a moment after it: it writes down what the run left.
+    while kill -0 $! 2>/dev/null; do
+        sleep 3
+        playing "$game" || { sleep 3; playing "$game" || { in_prefix taskkill /f /im Impulse.exe; break; }; }
+    done
 }
 
 # Runs a Windows program in the game's prefix.
@@ -212,6 +267,8 @@ if [ $# -eq 0 ]; then
 elif [ "$1" = --steam-tool ]; then
     shift
     tool "$@"
+elif [ "$1" = attach ]; then
+    attach
 else
     launch "$@"
 fi
