@@ -67,21 +67,23 @@ impl CheatList {
             let cap = shown.caps.then(|| collection_cap(&self.hotkeys, trainer, collection, cx).flex_none());
             return Some(bar.child(tile(collection, cx)).child(title).children(cap).child(edit).child(self.power(collection, shown, cx)));
         };
-        let count = collection.members().count();
-        let said = tf(cx, key::CHEATS_EDITED, &[("count", Arg::Num(count as f64))]);
         let live = self.sheet(cx).is_some_and(|sheet| shown.running && sheet.active() > 0);
         let take = button("collection-take", t(cx, key::CHEATS_TAKE), Variant::Outline, Role::Neutral, Size::Sm, cx)
             .on_press_unless(!live, self.action(cx, |list, _, _, cx| list.to_edited(cx, |sheet, collection| sheet.take_live(collection))))
             .tip(tip(t(cx, if shown.running { key::CHEATS_TAKE_TIP } else { key::CHEATS_START_FIRST })));
         let done = button("collection-done", t(cx, key::CHEATS_DONE), Variant::Solid, Role::Accent, Size::Sm, cx)
             .on_press(self.action(cx, |list, _, _, cx| _ = list.leave_edit(cx)));
-        Some(
-            bar.child(self.look(collection, cx))
-                .child(text_field(&name, t(cx, key::CHEATS_NAME)).w(px(190.)).h(px(30.)))
-                .child(div().flex_1().min_w_0().child(text(Text::Meta, said, cx).text_color(tk.color.text_3)))
-                .child(take)
-                .child(done),
-        )
+        let name = text_field(&name, t(cx, key::CHEATS_NAME)).h(px(30.));
+        let bar = bar.child(self.look(collection, cx));
+        let bar = match self.narrow_depth {
+            Some(_) => bar.child(name.flex_1().min_w(px(100.))),
+            None => {
+                let said = tf(cx, key::CHEATS_EDITED, &[("count", Arg::Num(collection.members().count() as f64))]);
+                let said = text(Text::Meta, said, cx).text_color(tk.color.text_3);
+                bar.child(name.w(px(190.))).child(div().flex_1().min_w_0().child(said))
+            }
+        };
+        Some(bar.child(take).child(done))
     }
 
     fn power(&self, collection: &Collection, shown: &Shown, cx: &Context<Self>) -> AnyElement {

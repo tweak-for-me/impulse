@@ -10,7 +10,7 @@ use client::{
     profile::{COLLECTIONS_LIMIT, Collection},
 };
 use gpui_kit::{
-    App, Context, Div, Entity, Hsla, IntoElement, Subscription, Window,
+    AnyElement, App, Context, Div, Entity, Hsla, IntoElement, Stateful, Subscription, Window,
     component::{h_flex, input::InputState},
     div,
     prelude::*,
@@ -19,7 +19,7 @@ use gpui_kit::{
 use model::Ref;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{ContextMenu, Item, Press, Size, Variant, badge, button_with_icon, icon, popover, pressable, text},
+    widgets::{ContextMenu, Item, Press, Size, Variant, WithTip, badge, button_with_icon, icon, popover, pressable, text},
 };
 
 use super::{CheatList, EditorClosed, owner::Owner, shown::Shown, view::Scope};
@@ -174,45 +174,40 @@ impl CheatList {
         ask(words, &name, delete, window, cx);
     }
 
-    pub(super) fn collections_bar(&self, shown: &Shown, collections: &[Collection], cx: &Context<Self>) -> Div {
+    pub(super) fn collections_bar(&self, shown: &Shown, collections: &[Collection], cx: &Context<Self>) -> Stateful<Div> {
         let tk = tokens(cx);
         let label = t(cx, key::CHEATS_COLLECTION);
-        let add = button_with_icon("collection-add", label, Icon::Plus.path(), Variant::Outline, Role::Neutral, Size::Sm, cx)
-            .gap(tk.u(1.5))
-            .px(tk.u(2.));
-        let bar = h_flex().mr_auto();
+        // Beside the chips the plus says it alone, where room is short.
+        let bare = self.narrow_depth.is_some() && !collections.is_empty();
+        let add = match bare {
+            true => {
+                let plus = pressable("collection-add", t(cx, key::CHEATS_NEW_COLLECTION), Variant::Outline, Role::Neutral, Size::Sm, cx);
+                plus.px(tk.u(2.)).child(icon(Icon::Plus.path(), 13., tk.color.text_2))
+            }
+            false => button_with_icon("collection-add", label, Icon::Plus.path(), Variant::Outline, Role::Neutral, Size::Sm, cx)
+                .gap(tk.u(1.5))
+                .px(tk.u(2.)),
+        };
+        let bar =
+            h_flex().id("collections").flex_1().min_w_0().h(px(32.)).gap(tk.u(1.5)).overflow_x_scroll().track_scroll(&self.chips_scroll);
         let bar = match collections.len() < COLLECTIONS_LIMIT {
-            true => bar.child(self.form_popover(add, cx)),
+            true => bar.child(self.form_popover(add, bare, cx)),
             false => bar.child(add.unavailable()),
         };
-        if collections.is_empty() {
-            return bar;
-        }
-        let chips = collections.iter().map(|collection| self.chip(collection, shown, cx));
         let scroll = self.chips_scroll.clone();
-        bar.flex_1().min_w(px(216.)).gap(tk.u(2.)).child(
-            h_flex()
-                .id("collections")
-                .flex_1()
-                .min_w_0()
-                .h(px(32.))
-                .gap(tk.u(1.5))
-                .overflow_x_scroll()
-                .track_scroll(&self.chips_scroll)
-                // Wider than its place, the wheel moves the chips alone, as the game's bar.
-                .on_scroll(move |_, _, cx| {
-                    if scroll.max_offset().x > px(0.) {
-                        cx.stop_propagation();
-                    }
-                })
-                .children(chips),
-        )
+        // Wider than its place, the wheel moves the chips alone, as the game's bar.
+        bar.on_scroll(move |_, _, cx| {
+            if scroll.max_offset().x > px(0.) {
+                cx.stop_propagation();
+            }
+        })
+        .children(collections.iter().map(|collection| self.chip(collection, shown, cx)))
     }
 
-    fn form_popover(&self, add: gpui_kit::Stateful<Div>, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn form_popover(&self, add: Stateful<Div>, tipped: bool, cx: &Context<Self>) -> AnyElement {
         let (form, owner) = (self.form(false, cx), self.owner(cx));
         let open = form.is_some();
-        popover(t(cx, key::CHEATS_NEW_COLLECTION), add, move |_, _, _| div().children(form))
+        let form = popover(t(cx, key::CHEATS_NEW_COLLECTION), add, move |_, _, _| div().children(form))
             .align(gpui_kit::base::Align::Start)
             .width(px(form::WIDTH))
             .open(open)
@@ -221,7 +216,8 @@ impl CheatList {
                     true => list.open_form(None, window, cx),
                     false => _ = list.close_menu(cx),
                 });
-            })
+            });
+        if tipped { form.tipped().into_any_element() } else { form.into_any_element() }
     }
 
     fn chip(&self, collection: &Collection, shown: &Shown, cx: &Context<Self>) -> impl IntoElement + use<> {

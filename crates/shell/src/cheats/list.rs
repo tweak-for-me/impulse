@@ -141,17 +141,9 @@ impl CheatList {
             .min_h(px(40.))
             .p(tk.u(3.))
             .gap(tk.u(2.))
-            .flex_wrap()
-            .justify_end()
             .child(self.collections_bar(projection, &self.trainers.read(cx).trainer_profile(&game.id).collections, cx))
-            .child(
-                h_flex()
-                    .flex_wrap()
-                    .justify_end()
-                    .gap(tk.u(2.))
-                    .child(self.view_tools(projection, cx))
-                    .child(self.saved_bar(&game.id, projection, cx)),
-            );
+            .child(self.view_tools(projection, cx))
+            .child(self.saved_bar(&game.id, projection, cx));
         let search = text_field(&self.filter, t(cx, key::CHEATS_FILTER))
             .leading(icon(Icon::Search.path(), 14., tk.color.accent.ink))
             .flex_1()

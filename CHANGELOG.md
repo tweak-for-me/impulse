@@ -24,6 +24,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 ### Overlay
 
 - Press a mod's hotkey or change it from the phone, and a small note at the edge of the screen says what it is at now: on, off, its value, or that the game did not take it. Turn it off in the settings of Notifications.
+- A narrow Mods window keeps its toolbar on one line, leaves more room for collections, and still shows which mods belong to which.
 
 ### Linux
 

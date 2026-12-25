@@ -157,7 +157,12 @@ impl CheatList {
                 let ink = if live { tk.color.accent.ink } else { tk.color.text_3 };
                 face.child(text(Text::Meta, number, cx).w(view.gutter(cx)).flex_none().text_color(ink))
             })
-            .when(!draw.list(), |face| face.children(Rows::guides(depth, cx)));
+            .when(!draw.list(), |face| {
+                // Too narrow to move in as far as it is nested: the last line takes the empty place of a chevron.
+                let squeezed = draw.trail.is_none() && printed.nested && sheet.branch(index).is_none() && level >= depth;
+                let last = Rows::guides(usize::from(squeezed), cx).map(|line| line.mr(-indent(1, cx)));
+                face.children(Rows::guides(depth, cx)).children(last)
+            });
         let mut body = h_flex().flex_1().min_w_0().gap(px(view.gap())).map(|body| {
             // A table keeps one line: its badge clips the name instead.
             if view.narrow_depth.is_some() && draw.list() { body.child(name.children(report)) } else { body.child(name).children(report) }

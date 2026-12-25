@@ -33,6 +33,8 @@ pub(super) struct View {
 }
 
 const MAX_DEPTH: usize = 7;
+/// The levels of a list with no room for its toolbar's words, under some 520 px.
+const WORDLESS: usize = 5;
 
 /// Keep room for the name, its actions and the value as the dock narrows.
 pub(super) fn narrow_depth(width: gpui_kit::Pixels, cx: &App) -> Option<usize> {
@@ -101,6 +103,10 @@ impl CheatList {
         } else {
             Scope::All
         }
+    }
+
+    pub(super) fn wordless(&self) -> bool {
+        self.narrow_depth.is_some_and(|levels| levels <= WORDLESS)
     }
 
     /// Goes to a tab; a collection is `choose_collection`'s.
