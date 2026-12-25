@@ -1,6 +1,6 @@
 ---
 paths:
-  - "crates/{keyhook,logo,topmost,tray,video,sound,capture,firewall,hidden,journal,disk,drive,fetch,pe,updater}/**"
+  - "crates/{keyhook,logo,foreground,tray,video,sound,capture,firewall,hidden,journal,disk,drive,fetch,pe,updater}/**"
 ---
 
 # Platform leaves
@@ -9,7 +9,7 @@ Small Windows and I/O crates; what each may name is `GRAPH`'s. Each is data in, 
 
 ## Invariants
 - `keyhook`: the hook runs on its own time-critical thread, never the tao/WebView2 one, and its handler returns at once: Windows removes a hook that stalls, and every app's keys wait for it. The mouse hook is on only while asked (`set_mouse`): it runs on every move.
-- `topmost`: raw-HWND calls are made outside GPUI updates.
+- `foreground`: raw-HWND calls are made outside GPUI updates.
 - `disk`: every app file is written through `replace` (a temp file, then a rename) or `stage`. A `Stored<T>` of another `VERSION` is never written; missing means the defaults. `write_sealed` files open for this Windows user only (DPAPI).
 - `fetch`: public CDNs only, https only (plain http to this machine for a test feed, never after an https hop), buffered bodies capped at `MAX_BODY`, a stream (`open`, `save`) by its caller; an error names the host, never the URL. `guarded` (plugins): every hop `allowed`, public addresses only, no proxy, no headers but the user agent. Every other agent, `drive`'s too, is a `Proxied`: the proxy in force (the user's, the environment's, Windows'), this machine direct; an error never quotes a proxy address (it may hold a password).
 - `drive`: scope `drive.appdata` (no file of the user's in reach); only the refresh token is kept, sealed. The client secret comes with a release build (`IMPULSE_GOOGLE_CLIENT_SECRET`) and never lives in Git. An error's detail is the status and Google's reason code, never a body. `shell` never names `drive`; `app` composes it.

@@ -10,6 +10,7 @@ mod tests;
 use std::{cell::RefCell, mem, pin::pin, rc::Rc, time::Duration};
 
 use anyhow::Result;
+use foreground::Away;
 use futures::{
     StreamExt,
     channel::mpsc,
@@ -18,7 +19,6 @@ use futures::{
 use gpui_kit::{App, AsyncApp, Context, Entity, WeakEntity, px, size};
 use model::CanvasEvent;
 use overlay_window::{Area, HWND, ID3D11Device, place};
-use topmost::Away;
 
 use super::{
     Layer, Playing,
@@ -353,7 +353,7 @@ async fn calls(glance: WeakEntity<Glance>, mut woken: mpsc::UnboundedReceiver<()
                 }
                 Call::Capture(over) => over.borrow().hide_from_capture(glance.read_with(cx, |glance, _| glance.hidden)?),
                 Call::Pack { game, hwnd, layout, route } => {
-                    topmost::restore(hwnd);
+                    foreground::restore(hwnd);
                     let scale = |window| place::monitor(window).map(|monitor| monitor.scale);
                     let fits = fill(hwnd, layout.host) && scale(hwnd) == scale(game);
                     glance.update(cx, |glance, cx| {
@@ -367,7 +367,7 @@ async fn calls(glance: WeakEntity<Glance>, mut woken: mpsc::UnboundedReceiver<()
                         }
                     })?;
                 }
-                Call::Hide(hwnd) => topmost::put_away(hwnd, Away::Hidden),
+                Call::Hide(hwnd) => foreground::put_away(hwnd, Away::Hidden),
             }
         }
         let over = glance.read_with(cx, |glance, _| glance.over.clone())?;

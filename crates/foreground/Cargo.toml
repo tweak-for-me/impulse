@@ -1,5 +1,5 @@
 [package]
-name = "topmost"
+name = "foreground"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

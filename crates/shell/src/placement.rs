@@ -5,13 +5,13 @@ use std::{path::Path, pin::pin, time::Duration};
 
 use anyhow::Result;
 use client::storage::{Paths, Stored};
+use foreground::Away;
 use futures::{channel::oneshot, future};
 use gpui_kit::{
     App, AsyncWindowContext, Bounds, Context, DisplayId, Entity, Pixels, Size, Subscription, Task, Window, WindowBounds, point, px, size,
 };
 use overlay_window::{Area, HWND, place};
 use serde::{Deserialize, Serialize};
-use topmost::Away;
 use tweak_ui::{Picked, Stage};
 
 /// A move or a resize is a burst of changes: the file is written once the window settles.
@@ -109,7 +109,7 @@ pub async fn put_back(hwnd: HWND, away: Away, cx: &mut AsyncWindowContext) -> Re
     if away == Away::Shown {
         return reveal(hwnd, cx).await;
     }
-    topmost::put_away(hwnd, away);
+    foreground::put_away(hwnd, away);
     place::cloak(hwnd, false);
     Ok(())
 }
@@ -143,7 +143,7 @@ impl Keeper {
 
     fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A minimized window reports its restored bounds as windowed, a maximized one's too.
-        if crate::hwnd(window).is_some_and(topmost::is_minimized) {
+        if crate::hwnd(window).is_some_and(foreground::is_minimized) {
             return;
         }
         let display = window.display(cx).and_then(|display| display.uuid().ok()).map(|uuid| uuid.to_string());

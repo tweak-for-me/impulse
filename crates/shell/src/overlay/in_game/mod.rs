@@ -438,7 +438,7 @@ impl InGame {
 /// The window the overlay would bind to, the game's in front, else its first visible one, is of a game's size: not a
 /// splash screen nor the hidden window an Unreal game holds in front while it loads.
 fn main_window(pid: u32) -> bool {
-    let window = topmost::foreground().filter(|&window| topmost::owner(window) == pid).or_else(|| topmost::first_window_of(pid));
+    let window = foreground::window().filter(|&window| foreground::owner(window) == pid).or_else(|| foreground::first_window_of(pid));
     window.and_then(place::area).is_some_and(|area| area.width >= 640 && area.height >= 480)
 }
 

@@ -86,7 +86,7 @@ async fn hud(rails: &[Entity<EdgeToasts>], frames: Rc<Frames>, cx: &mut AsyncApp
     let rect = Area { left: 0, top: 0, width: 1920, height: 1080 };
     place::passive(hwnd, true);
     ensure!(place::cloak(hwnd, true), "no application cloak");
-    topmost::restore(hwnd);
+    foreground::restore(hwnd);
     ensure!(fill(hwnd, rect), "the window resized");
     window.update(cx, |_, window, cx| {
         window.hold_active(true, cx);
@@ -98,7 +98,7 @@ async fn hud(rails: &[Entity<EdgeToasts>], frames: Rc<Frames>, cx: &mut AsyncApp
 async fn packed(rails: &[Entity<EdgeToasts>], frames: Rc<Frames>, cx: &mut AsyncApp) -> Result<()> {
     let atlas = Atlas::open(cx).await?;
     let layout = Layout::pack(KINDS.map(|kind| Some(rect(kind))), (1920, 1080), (0, 0), 0).unwrap();
-    topmost::restore(atlas.hwnd);
+    foreground::restore(atlas.hwnd);
     ensure!(fill(atlas.hwnd, layout.host), "atlas resized");
     atlas.window.update(cx, |sheet, window, cx| {
         let mut rails = rails.iter();

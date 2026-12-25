@@ -3,11 +3,11 @@
 //! takes over it is posted to the window, the keys come from our hook (`Input`) as keystrokes.
 
 use anyhow::Result;
+use foreground::Away;
 use futures::{StreamExt, channel::mpsc};
 use gpui_kit::{AsyncWindowContext, Modifiers, WeakEntity};
 use model::CanvasEvent;
 use overlay_window::{Area, HWND, place};
-use topmost::Away;
 
 use crate::{
     input::HudKey,
@@ -50,7 +50,7 @@ impl Layer {
         match event {
             InGameEvent::Canvas(CanvasEvent::Input { layer: HUD_LAYER, message, wparam, lparam }) => {
                 if let Some(hwnd) = self.hwnd {
-                    topmost::post_input(hwnd, message, wparam, lparam);
+                    foreground::post_input(hwnd, message, wparam, lparam);
                 }
             }
             InGameEvent::Canvas(CanvasEvent::Resized { .. }) => self.ask(Ask::Refit),
@@ -74,9 +74,9 @@ pub(in crate::overlay) fn mirror(window: &gpui_kit::Window, mut send: Box<dyn Fn
 pub(super) async fn enter(layer: &WeakEntity<Layer>, hwnd: HWND, game: HWND, size: (u32, u32), cx: &mut AsyncWindowContext) -> Result<()> {
     place::cloak(hwnd, true);
     // Impulse's window is the HUD now, and its preview would show it.
-    topmost::icon_in_previews(hwnd, true);
+    foreground::icon_in_previews(hwnd, true);
     // A hidden or minimized window neither draws nor turns fullscreen; it is put back on the way out.
-    let away = topmost::restore(hwnd);
+    let away = foreground::restore(hwnd);
     update_layer(layer, cx, |layer, window, cx| {
         layer.exclusive = false;
         layer.turn(Mode::Over { game, inside: true, away }, window, cx);
@@ -133,7 +133,7 @@ pub(in crate::overlay) async fn leave(
     // A capture or a question made inside ends here, as with any window going inactive.
     cx.update(|window, cx| window.hold_active(false, cx))?;
     fullscreen(false, cx).await?;
-    topmost::icon_in_previews(hwnd, false);
+    foreground::icon_in_previews(hwnd, false);
     if away.is_some() {
         place::behind(hwnd, Some(game));
     }
@@ -151,7 +151,8 @@ pub(in crate::overlay) async fn type_keys(
         // A key queued before the HUD was ready or after it began to leave goes nowhere.
         let Some(game) = layer.read_with(cx, |layer, _| layer.typing_into())? else { continue };
         let modifiers = Modifiers { control: held.control, alt: held.alt, shift: held.shift, ..Modifiers::default() };
-        let keystroke = gpui_platform_windows::keystroke_in(vk.into(), scan, modifiers, topmost::key_state(held), topmost::layout(game));
+        let keystroke =
+            gpui_platform_windows::keystroke_in(vk.into(), scan, modifiers, foreground::key_state(held), foreground::layout(game));
         let Some(keystroke) = keystroke else { continue };
         cx.update(|window, cx| window.dispatch_keystroke(keystroke, cx))?;
     }
@@ -179,7 +180,7 @@ mod tests {
     #[test]
     fn a_key_typed_in_the_game_is_named_as_gpui_names_it_and_a_modifier_is_no_key() {
         let key = |vk: u16| {
-            gpui_platform_windows::keystroke_in(vk, 0, Modifiers::default(), [0; 256], topmost::layout(HWND::default()))
+            gpui_platform_windows::keystroke_in(vk, 0, Modifiers::default(), [0; 256], foreground::layout(HWND::default()))
                 .map(|stroke| stroke.key)
         };
         assert_eq!((key(0x0D).as_deref(), key(0x7B).as_deref()), (Some("enter"), Some("f12")));

@@ -19,9 +19,7 @@ use windows::Win32::{
 };
 
 pub use typed::{Held, key_state, layout};
-pub use window::{
-    Away, first_window_of, foreground, icon_in_previews, is_minimized, is_window, open, owner, post_input, put_away, restore,
-};
+pub use window::{Away, first_window_of, icon_in_previews, is_minimized, is_window, open, owner, post_input, put_away, restore, window};
 
 type Sink = Box<dyn FnMut()>;
 
@@ -54,10 +52,10 @@ pub struct Watch {
 
 impl Watch {
     /// Watches the foreground window. `on_change` runs on the watch's thread on every change: forward it to a
-    /// channel, and read which window with `foreground`, as the event may be late.
+    /// channel, and read which window with `window`, as the event may be late.
     pub fn start(on_change: impl FnMut() + Send + 'static) -> io::Result<Self> {
         let (ready, started) = mpsc::sync_channel(1);
-        thread::Builder::new().name("topmost".into()).spawn(move || {
+        thread::Builder::new().name("foreground".into()).spawn(move || {
             SINK.set(Some(Box::new(on_change)));
             let mut msg = MSG::default();
             // Creates the queue `Drop` posts to.
@@ -73,7 +71,7 @@ impl Watch {
             // SAFETY: `msg` outlives the calls.
             while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {}
         })?;
-        let thread = started.recv().map_err(|_| io::Error::other("the topmost thread ended"))??;
+        let thread = started.recv().map_err(|_| io::Error::other("the foreground thread ended"))??;
         Ok(Self { thread })
     }
 }

@@ -6,11 +6,11 @@ mod wine;
 use std::time::Duration;
 
 use anyhow::Result;
+use foreground::Away;
 use gpui_kit::{
     App, AsyncWindowContext, Context, Styled, WeakEntity, Window, WindowBackgroundAppearance, base::Root as Surface, transparent_black,
 };
 use overlay_window::{Area, Game, HWND, place};
-use topmost::Away;
 
 use super::{Layer, Mode};
 use crate::placement::{fill, put_back, reveal};
@@ -52,7 +52,7 @@ pub(super) async fn enter(
     let area = area.filter(|_| !exclusive);
     place::cloak(hwnd, true);
     // Fullscreen saves the window's rect for the way back, and a minimized or hidden one has none: put back on the way out.
-    let away = topmost::restore(hwnd);
+    let away = foreground::restore(hwnd);
     update_layer(layer, cx, |layer, window, cx| {
         layer.exclusive = exclusive;
         layer.turn(Mode::Over { game, inside: false, away }, window, cx);
@@ -85,7 +85,7 @@ fn cover(hwnd: HWND, game: HWND, area: Option<Area>) -> bool {
 // A fullscreen transition yields long enough for the game to close.
 fn owns_window(layer: &WeakEntity<Layer>, game: HWND, cx: &mut AsyncWindowContext) -> Result<bool> {
     let live = layer.read_with(cx, |layer, cx| layer.live(cx))?;
-    Ok(live.is_some_and(|pid| topmost::owner(game) == pid))
+    Ok(live.is_some_and(|pid| foreground::owner(game) == pid))
 }
 
 /// `below` is the game or the window in front of it. After the game leaves, neither gets focus from us.

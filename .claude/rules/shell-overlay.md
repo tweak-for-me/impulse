@@ -21,13 +21,13 @@ paths:
 ## Traps
 - Raise only after GPUI's fullscreen switch, or the layer's rect is saved for the way back. Restore first: a minimized or hidden window has no rect. The switch is set, never toggled blind.
 - The game's area is read before the focus goes: it may minimize itself without it. Out of exclusive fullscreen the screen may take another size: the monitor's is read after.
-- Never read the foreground from a foreground event, it may be late: `switch` reads `topmost::foreground()`.
+- Never read the foreground from a foreground event, it may be late: `switch` reads `foreground::window()`.
 - `exclusive` is read once per entry, before our window covers the game: Windows answers for the whole session, seconds late.
 - Windows skips our keyboard hook while we are in front if we registered raw input: tao's raw input stays off (`DeviceEventFilter::Always` in `wand`'s webview).
 - Over the game the window is transparent and the kit's `Surface` paints a background too: `see_through` clears both.
 - GPUI's `update_in` and `*_in` callbacks run in the window that drew the entity last, not the task's: `Layer` is updated through `update_layer`.
 - The first canvas ask waits (60 s at most) for a window of a game's size: an Unreal game holds a hidden window in front while it loads.
-- Posted mouse input (`topmost::post_input`) carries no modifiers; typed keys bring no key-ups, IME or dead keys.
+- Posted mouse input (`foreground::post_input`) carries no modifiers; typed keys bring no key-ups, IME or dead keys.
 - The window stays cloaked until a frame of the new layout shows (`reveal`, 500 ms at most).
 
 ## Decisions

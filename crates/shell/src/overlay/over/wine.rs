@@ -14,7 +14,7 @@ pub(super) async fn enter(layer: &WeakEntity<Layer>, hwnd: HWND, cx: &mut AsyncW
             layer.waiting = false;
             layer.unavailable.update(cx, |unavailable, cx| unavailable.show(window, cx));
         })?;
-        topmost::open(hwnd);
+        foreground::open(hwnd);
         place::focus(hwnd);
         return Ok(());
     }

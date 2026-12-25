@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
+use foreground::Away;
 use futures::{StreamExt, channel::mpsc};
 use gpui_kit::{App, Context, Entity, Window, component::Theme};
 use overlay_window::HWND;
-use topmost::Away;
 use tray::{Event, Menu, Tray, WindowIcon, Words};
 use tweak_ui::look;
 
@@ -77,7 +77,7 @@ impl TrayIcon {
             while let Some(event) = received.next().await {
                 // Outside an update: showing the window runs GPUI's callbacks at once, and an update refuses them.
                 if matches!(event, Event::Open) {
-                    topmost::open(hwnd);
+                    foreground::open(hwnd);
                     continue;
                 }
                 icon.update(cx, |icon, cx| icon.clicked(event, hwnd, cx)).ok();
@@ -111,7 +111,7 @@ impl TrayIcon {
             return cx.quit();
         }
         self.quitting = true;
-        topmost::put_away(hwnd, Away::Hidden);
+        foreground::put_away(hwnd, Away::Hidden);
         cx.spawn(async move |_, cx| {
             cx.background_executor().timer(STOP_WAIT).await;
             cx.update(|cx| cx.quit());
@@ -130,7 +130,7 @@ impl TrayIcon {
         }
         match self.layer.read(cx).is_over() {
             true => self.layer.read(cx).leave(),
-            false => topmost::put_away(hwnd, Away::Hidden),
+            false => foreground::put_away(hwnd, Away::Hidden),
         }
         false
     }

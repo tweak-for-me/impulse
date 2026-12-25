@@ -41,7 +41,7 @@ pub(super) async fn switch(
 ) -> Result<()> {
     while let Some(ask) = asked.next().await {
         answer(&layer, hwnd, ask, cx).await?;
-        let front = topmost::foreground();
+        let front = foreground::window();
         update_layer(&layer, cx, |layer, window, cx| layer.seen(front, window, cx))?;
     }
     Ok(())
@@ -53,16 +53,16 @@ async fn answer(layer: &WeakEntity<Layer>, hwnd: HWND, ask: Ask, cx: &mut AsyncW
         (layer.mode, layer.live(cx), in_game.size(), in_game.off())
     })?;
     // Read here, not told by the ask: a foreground event may be late.
-    let front = topmost::foreground();
+    let front = foreground::window();
     // The overlay goes over the live game only, never the desktop or another app.
-    let of_live = |window: HWND| live.is_some_and(|pid| topmost::owner(window) == pid);
+    let of_live = |window: HWND| live.is_some_and(|pid| foreground::owner(window) == pid);
     match (mode, ask) {
         (_, Ask::Extra(global)) => layer.update(cx, |_, cx| cx.emit(Pressed(global))),
         // OFF: no ask brings the overlay, the tray's neither.
         (Mode::Window { .. }, Ask::Toggle | Ask::Enter) if off => Ok(()),
         (Mode::Window { armed }, Ask::Toggle | Ask::Enter) => {
             let in_front = front.filter(|&front| of_live(front));
-            let armed = armed.filter(|&game| topmost::is_window(game) && of_live(game));
+            let armed = armed.filter(|&game| foreground::is_window(game) && of_live(game));
             let Some(game) = in_front.or(armed).or_else(|| live.and_then(window_of)) else { return Ok(()) };
             // From Impulse or the tray: the game comes forward under the layer.
             if in_front.is_none() {
@@ -71,7 +71,7 @@ async fn answer(layer: &WeakEntity<Layer>, hwnd: HWND, ask: Ask, cx: &mut AsyncW
             enter(layer, hwnd, game, size, cx).await
         }
         (Mode::Window { armed: Some(_) }, Ask::Left) => disarm(layer, cx),
-        (Mode::Window { armed: Some(game) }, Ask::Foreground) if !topmost::is_window(game) || !of_live(game) => disarm(layer, cx),
+        (Mode::Window { armed: Some(game) }, Ask::Foreground) if !foreground::is_window(game) || !of_live(game) => disarm(layer, cx),
         (Mode::Window { armed: Some(game) }, Ask::Foreground) if front == Some(game) => enter(layer, hwnd, game, size, cx).await,
         // A loss asked before an earlier leave finds another mode and is dropped.
         (Mode::Over { game, inside: true, away }, Ask::Toggle | Ask::Leave | Ask::Lost | Ask::Left) => {

@@ -143,14 +143,14 @@ async fn routes(paths: Paths, cx: &mut AsyncApp) -> Result<()> {
         glance.wake();
     });
     until("a new window shows the note", cx, |cx| over(cx).is_some_and(|new| new != window) && shows(cx)).await?;
-    ensure!(!topmost::is_window(window), "the window over the last one stays");
+    ensure!(!foreground::is_window(window), "the window over the last one stays");
     let window = cx.update(|cx| over(cx)).context("no window over the game")?;
 
     let shown = Rc::new(Shown::default());
     let canvas = (shown.clone() as Rc<dyn Layers>, (area.width, area.height));
     in_game.update(cx, |in_game, cx| in_game.stand_in(Some(canvas), cx));
     until("the note is in the game", cx, |cx| shown.0.get().is_some() && over(cx).is_none()).await?;
-    ensure!(!topmost::is_window(window), "the window over the game stays");
+    ensure!(!foreground::is_window(window), "the window over the game stays");
     let rect = shown.0.get().context("no layer")?;
     ensure!((rect.x, rect.y, rect.width, rect.height) == (note.left, note.top, note.width, note.height), "elsewhere in the game");
 
@@ -160,6 +160,6 @@ async fn routes(paths: Paths, cx: &mut AsyncApp) -> Result<()> {
 
     layer.update(cx, |_, cx| cx.emit(Playing::Away));
     until("nothing is left", cx, |cx| over(cx).is_none() && glance.read(cx).atlas.is_none()).await?;
-    ensure!(!topmost::is_window(window), "the second window stays");
+    ensure!(!foreground::is_window(window), "the second window stays");
     Ok(())
 }

@@ -22,11 +22,11 @@ use std::{iter, sync::Arc};
 
 use blocking::unblock;
 use client::bindings::Global;
+use foreground::{Away, Watch};
 use futures::channel::mpsc;
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task, WeakEntity, Window};
 use model::{Key, Trigger};
 use overlay_window::{HWND, place};
-use topmost::{Away, Watch};
 
 use crate::{
     hotkeys::{GlobalsChanged, Hotkeys},
@@ -319,7 +319,7 @@ impl Layer {
             None => Playing::Idle,
             // Without the foreground hook the HUD would stay over whatever comes in front next.
             Some(pid) => match front {
-                Some(front) if self.watch.is_some() && !self.is_over() && topmost::owner(front) == pid => Playing::Front(front),
+                Some(front) if self.watch.is_some() && !self.is_over() && foreground::owner(front) == pid => Playing::Front(front),
                 _ => Playing::Away,
             },
         };

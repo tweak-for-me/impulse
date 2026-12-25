@@ -19,7 +19,7 @@ use windows::{
     core::BOOL,
 };
 
-pub fn foreground() -> Option<HWND> {
+pub fn window() -> Option<HWND> {
     // SAFETY: no arguments.
     let window = unsafe { GetForegroundWindow() };
     (!window.is_invalid()).then_some(window)

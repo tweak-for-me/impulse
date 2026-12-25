@@ -6,10 +6,10 @@ use std::{
     sync::{Arc, atomic::Ordering::Relaxed, mpsc::Receiver},
 };
 
+use foreground::Held;
 use futures::channel::mpsc;
 use keyhook::{Capture, Matcher, Step, Stroke};
 use model::{Modifiers, mouse};
-use topmost::Held;
 
 use super::{Action, Bound, Config, Hud, HudKey, Scope, Shared};
 

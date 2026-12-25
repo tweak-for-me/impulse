@@ -13,6 +13,7 @@ client.workspace = true
 disk.workspace = true
 fetch.workspace = true
 firewall.workspace = true
+foreground.workspace = true
 i18n.workspace = true
 journal.workspace = true
 keyhook.workspace = true
@@ -20,7 +21,6 @@ logo.workspace = true
 model.workspace = true
 overlay-window.workspace = true
 sound.workspace = true
-topmost.workspace = true
 tray.workspace = true
 tweak-theme.workspace = true
 tweak-ui = { workspace = true, features = ["video"] }
