@@ -3,7 +3,7 @@
 use model::StoreId;
 
 use crate::{
-    ea, epic, gog,
+    amazon, ea, epic, gog,
     registry::{self, CLASSES_ROOT, View},
     rockstar, steam, ubisoft, xbox,
 };
@@ -36,8 +36,18 @@ const ITCH: Store = store!("itch", "ITCH");
 const BATTLENET: Store = store!("battlenet", "BATTLENET");
 
 /// In the order they are listed.
-static STORES: [&Store; 9] =
-    [&steam::STORE, &epic::STORE, &gog::STORE, &xbox::STORE, &ubisoft::STORE, &ea::STORE, &rockstar::STORE, &BATTLENET, &ITCH];
+static STORES: [&Store; 10] = [
+    &steam::STORE,
+    &epic::STORE,
+    &gog::STORE,
+    &xbox::STORE,
+    &ubisoft::STORE,
+    &ea::STORE,
+    &rockstar::STORE,
+    &BATTLENET,
+    &amazon::STORE,
+    &ITCH,
+];
 
 /// The store apps' page routes; any other app link is refused: the links come from a remote catalog.
 const APP_PAGES: [(&str, &Store); 5] = [

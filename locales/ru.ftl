@@ -237,6 +237,7 @@ library-scanning = Поиск установленных игр
 library-scanning-body = Сверяем игры из ваших лаунчеров с каталогом.
 library-empty-tag = [ Нет игр ]
 library-empty = Установленные игры не найдены
+# outdated, English now: Impulse looks in Steam, Epic, GOG, Ubisoft, Xbox, Rockstar, EA and Amazon Games for games it has trainers for.
 library-empty-body = Impulse ищет в Steam, Epic, GOG, Ubisoft, Xbox, Rockstar и EA только игры с трейнерами.
 # library-source-own = Own .exe
 # library-source-show = Show in folder

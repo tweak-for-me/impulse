@@ -38,6 +38,12 @@ impl Installs {
     }
 }
 
+/// Whether the launchers' installs, or the builds of the games there, are no longer the last scan's (blocking: reads
+/// them all).
+pub fn changed(all: &[model::Game], paths: &Paths) -> bool {
+    !installs::unchanged(paths, &launchers::scan(all))
+}
+
 /// Reads the launchers and the picked executables now (blocking; minutes on a cold disk with hundreds of games). The
 /// installs to keep come only with a catalog: kept without one, they would lose the records they match.
 pub fn scan(all: &Arc<Vec<model::Game>>, picked: &PickedSnapshot, paths: &Paths) -> (Library, Option<Installs>) {

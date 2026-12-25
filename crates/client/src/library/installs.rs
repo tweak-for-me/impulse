@@ -7,7 +7,7 @@ use std::{
 };
 
 use launchers::Found;
-use model::{AntiCheat, AppKind, Art, Image, Install, Match, Origin, Ref, StoreId};
+use model::{AntiCheat, AppKind, Art, Image, Install, Match, Origin, Ref, StoreId, normalize_folder};
 use serde::{Deserialize, Serialize};
 
 use super::GameId;
@@ -93,6 +93,10 @@ struct KeptMatch {
 }
 
 impl Kept {
+    fn all(found: &[Found]) -> Vec<Self> {
+        found.iter().filter_map(Self::of).collect()
+    }
+
     fn of(found: &Found) -> Option<Self> {
         let install = &found.install;
         let matches = found.matches.iter().map(|m| KeptMatch {
@@ -142,26 +146,32 @@ pub(super) fn kept(paths: &Paths) -> Option<(Vec<Found>, BTreeSet<GameId>)> {
     Some((scan.found.as_ref()?.iter().filter_map(Kept::found).collect(), scan.members.clone()))
 }
 
-/// The last scan's installs gone from their folder, each with the one install of its launcher app new in `now`, its
-/// folder there: moved, or installed again elsewhere (blocking: a folder check per install new or gone). A folder whose
-/// parent is not there either (a drive or volume unplugged) moves nothing, nor two candidates either way.
+/// The last scan's installs gone from the list, each with the one install new in `now` that it is: the same record's in
+/// its folder, under another id of its launcher, or its app's in another folder that is there, moved or installed again
+/// (blocking: a folder check per install new or gone). A folder whose parent is not there either (a drive or volume
+/// unplugged) moves nothing, nor two candidates either way.
 pub(super) fn moved(before: &[Found], now: &[Found]) -> Vec<(GameId, GameId)> {
     let ids = |list: &[Found]| list.iter().map(|found| GameId::of(&found.install)).collect::<HashSet<_>>();
     let (was, is) = (ids(before), ids(now));
-    let mut new = HashMap::<GameId, &Install>::new();
-    for install in now.iter().map(|found| &found.install).filter(|install| !was.contains(&GameId::of(install))) {
+    let mut new = HashMap::<GameId, &Found>::new();
+    for found in now.iter().filter(|found| !was.contains(&GameId::of(&found.install))) {
         // A launcher may list a folder it no longer has.
-        if matches!(install.location.try_exists(), Ok(true)) {
-            new.entry(GameId::of(install)).or_insert(install);
+        if matches!(found.install.location.try_exists(), Ok(true)) {
+            new.entry(GameId::of(&found.install)).or_insert(found);
         }
     }
     let mut pairs = Vec::new();
-    for old in before.iter().map(|found| &found.install) {
-        let id = GameId::of(old);
-        if is.contains(&id) || !left(&old.location) {
+    for old in before {
+        let id = GameId::of(&old.install);
+        if is.contains(&id) {
             continue;
         }
-        let mut same = new.iter().filter(|(_, install)| install.origin.store_id() == old.origin.store_id());
+        let gone = left(&old.install.location);
+        let same = |found: &Found| match normalize_folder(&found.install.location) == normalize_folder(&old.install.location) {
+            true => found.matches.iter().any(|new| old.matches.iter().any(|had| had.record == new.record)),
+            false => gone && found.install.origin.store_id() == old.install.origin.store_id(),
+        };
+        let mut same = new.iter().filter(|(_, found)| same(found));
         if let (Some((to, _)), None) = (same.next(), same.next()) {
             pairs.push((id, to.clone()));
         }
@@ -176,9 +186,14 @@ fn left(location: &Path) -> bool {
     matches!(location.try_exists(), Ok(false)) && parent.is_some_and(|parent| matches!(parent.try_exists(), Ok(true)))
 }
 
+/// Whether `found` is what the last scan kept (blocking).
+pub(super) fn unchanged(paths: &Paths, found: &[Found]) -> bool {
+    Stored::<Installs>::load(paths.installs()).found == Some(Kept::all(found))
+}
+
 /// Keeps `found` for the next start; an unchanged list is not written again (blocking).
 pub(super) fn keep(paths: &Paths, found: &[Found], members: &BTreeSet<GameId>) {
-    let found: Vec<Kept> = found.iter().filter_map(Kept::of).collect();
+    let found = Kept::all(found);
     let mut file = Stored::<Installs>::load(paths.installs());
     if file.found.as_ref() != Some(&found) || file.members != *members {
         file.edit(|file| {

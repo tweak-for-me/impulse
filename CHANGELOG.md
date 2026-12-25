@@ -9,6 +9,10 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 
 - Impulse waits 3 minutes for a game to start, not 45 seconds: time to press Play in a launcher of its own, like REDlauncher in Cyberpunk 2077. (#123)
 - Impulse can't find the game? Pick its process yourself: Choose process while it waits, or Process in ⋯. It is remembered for the game, and Auto takes it back. (#123)
+- Games of the new Epic Games Launcher are listed: it keeps them in another place than the old one.
+- Every installed EA game is listed, also one with no trainer yet, and Impulse starts it through the EA app.
+- Games from Amazon Games are listed too.
+- A game you installed, removed or updated while Impulse was open shows up when you come back to it.
 - Game source in ⋯ lists where the game can run from: every launcher that has it installed, then your own .exe. Point at a row to open its folder or remove your .exe.
 - Add game shows each store's icon, and GOG too without GOG Galaxy: it opens the game's search on gog.com.
 - Change trainer lists the trainer of your game's own store first. If you use another store's instead, the game's page marks it with a warning. (#123)

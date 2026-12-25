@@ -222,6 +222,7 @@ library-scanning = กำลังค้นหาเกมที่ติดต�
 library-scanning-body = กำลังอ่านแคตตาล็อกเกมและตัวเปิดเกมของคุณ
 library-empty-tag = [ ไม่มีเกม ]
 library-empty = ไม่พบเกมที่ติดตั้ง
+# outdated, English now: Impulse looks in Steam, Epic, GOG, Ubisoft, Xbox, Rockstar, EA and Amazon Games for games it has trainers for.
 library-empty-body = Impulse ค้นหาใน Steam, Epic, GOG, Ubisoft, Xbox, Rockstar และ EA เพื่อหาเกมที่มีเทรนเนอร์
 # library-source-own = Own .exe
 # library-source-show = Show in folder

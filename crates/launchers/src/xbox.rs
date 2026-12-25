@@ -1,7 +1,7 @@
 use std::{
     cell::OnceCell,
     cmp::Reverse,
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs, iter,
     path::{Path, PathBuf},
 };
@@ -40,7 +40,7 @@ struct Package {
 pub(crate) struct Packages {
     /// By `uwp:<package family name>`: the family's packages, best first, and whether one is a Gaming Services (GDK)
     /// game's.
-    families: HashMap<String, (Vec<Package>, bool)>,
+    families: BTreeMap<String, (Vec<Package>, bool)>,
     games: HashSet<String>,
     /// Every package's other folders, read when a family is first taken.
     folders: OnceCell<HashMap<String, Vec<PathBuf>>>,
@@ -52,7 +52,7 @@ impl Packages {
         let games = gaming_packages();
         let packages = registry::open(CLASSES_ROOT, PACKAGES, View::Wow64);
         let names = packages.as_ref().and_then(|packages| packages.keys().ok());
-        let mut families = HashMap::<String, (Vec<Package>, bool)>::new();
+        let mut families = BTreeMap::<String, (Vec<Package>, bool)>::new();
         for full in names.into_iter().flatten() {
             let Some((family, arch, resource)) = parse(&full) else {
                 continue;

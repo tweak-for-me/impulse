@@ -404,6 +404,15 @@ fn an_install_gone_from_its_folder_moved_to_the_one_new_install_of_its_app() {
     assert!(moved(&paths, &[at(&dir.join("listed only"))]).is_empty(), "a new install its folder is not");
     installs::keep(&paths, &[at(&here)], &Default::default());
     assert!(moved(&paths, &[at(&new)]).is_empty(), "its folder is still there: a second copy");
+    let ea = |id: &str, record: &Ref| found(Origin::Launcher(StoreId::parse(id).unwrap()), &here.to_string_lossy(), &[(record, None)]);
+    let (old, content) = (ea("Origin:Origin.OFR.1", &all[0].id), ea("origin:198196", &all[0].id));
+    installs::keep(&paths, std::slice::from_ref(&old), &Default::default());
+    assert_eq!(
+        moved(&paths, std::slice::from_ref(&content)),
+        [(GameId::of(&old.install), GameId::of(&content.install))],
+        "another id of it"
+    );
+    assert!(moved(&paths, &[ea("origin:198196", &all[1].id)]).is_empty(), "another game in its folder");
     installs::keep(&paths, &[at(&unplugged)], &Default::default());
     assert!(moved(&paths, &[at(&new)]).is_empty(), "its drive is not there");
 

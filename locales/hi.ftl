@@ -222,6 +222,7 @@ library-scanning = इंस्टॉल किए गए गेम खोजे
 library-scanning-body = गेम कैटलॉग और आपके लॉन्चर पढ़े जा रहे हैं।
 library-empty-tag = [ कोई गेम नहीं ]
 library-empty = कोई इंस्टॉल किया गया गेम नहीं मिला
+# outdated, English now: Impulse looks in Steam, Epic, GOG, Ubisoft, Xbox, Rockstar, EA and Amazon Games for games it has trainers for.
 library-empty-body = Impulse उन गेम को Steam, Epic, GOG, Ubisoft, Xbox, Rockstar और EA में ढूँढता है जिनके लिए ट्रेनर मौजूद हैं।
 # library-source-own = Own .exe
 # library-source-show = Show in folder

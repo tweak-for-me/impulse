@@ -1,6 +1,6 @@
 //! Listing the games: with each copy of the catalog, or without one.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 use blocking::unblock;
 use client::{Registry, library as listing};
@@ -131,6 +131,7 @@ pub(super) async fn rescan(library: &WeakEntity<Library>, mut games: Arc<Vec<mod
     loop {
         let Ok((picked, version, seq, paths, registry, first)) = library.update(cx, |library, _| {
             library.scan_seq += 1;
+            library.looked = None;
             let first = library.list.is_none();
             (library.picked.snapshot(), library.picked.version(), library.scan_seq, library.paths.clone(), library.registry.clone(), first)
         }) else {
@@ -159,6 +160,7 @@ pub(super) async fn rescan(library: &WeakEntity<Library>, mut games: Arc<Vec<mod
             let current = library.picked.version() == version;
             if current {
                 library.scanned = true;
+                library.looked = Some(Instant::now());
                 library.set(list, cx);
                 library.landed(cx);
             }

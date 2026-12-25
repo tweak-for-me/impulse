@@ -32,7 +32,7 @@ pub use land::Landing;
 pub use launchers::{Store, store_icon};
 pub use links::Links;
 pub use picked::{Picked, PickedSnapshot};
-pub use rows::{Installs, browse, kept, scan};
+pub use rows::{Installs, browse, changed, kept, scan};
 pub use selection::{Chosen, Removed, Selections};
 
 #[cfg(test)]

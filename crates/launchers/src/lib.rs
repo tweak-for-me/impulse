@@ -1,5 +1,6 @@
 //! Installed games, found through each launcher's own records.
 
+mod amazon;
 mod anti_cheat;
 mod command;
 mod custom;
@@ -39,7 +40,6 @@ struct Discovery {
     installs: Vec<Install>,
     /// Kept for a catalog's probe: one snapshot, so a family is either discovered or probed.
     packages: xbox::Packages,
-    ea_folders: Vec<PathBuf>,
     epic_listed: Vec<Install>,
 }
 
@@ -56,10 +56,12 @@ fn discover() -> Discovery {
         timed("ubisoft", ubisoft::apps),
         timed("xbox", || packages.apps(|_, gaming| gaming)),
         timed("rockstar", rockstar::apps),
+        timed("amazon", amazon::apps),
+        // Last: another launcher's copy of an EA game starts through that launcher.
+        timed("ea", || ea::apps(&locations)),
     ];
     let installs = installs.into_iter().flatten().filter(installed).collect();
-    let ea_folders = timed("ea folders", || ea::install_folders(&locations));
-    Discovery { installs, packages, ea_folders, epic_listed }
+    Discovery { installs, packages, epic_listed }
 }
 
 // Uninstall records and manifests can outlive the folder.
@@ -72,12 +74,11 @@ fn installed(install: &Install) -> bool {
     present
 }
 
-/// Installs that need a catalog record: non-Gaming Services packages, EA, standalone and unclassified Epic apps.
+/// Installs that need a catalog record: non-Gaming Services packages, standalone and unclassified Epic apps.
 fn probe(found: &Discovery, games: &[Game], by_store_id: &ByStoreId) -> Vec<Install> {
     let listed = |id: &str| by_store_id.contains_key(store_key(id).as_ref());
     let probed = [
         timed("xbox, listed", || found.packages.apps(|id, gaming| !gaming && listed(id))),
-        timed("ea", || ea::apps(games, &found.ea_folders)),
         timed("standalone", || standalone::apps(games)),
         timed("epic, listed", || found.epic_listed.iter().filter(|app| store_ids(app).any(|id| listed(id.as_str()))).cloned().collect()),
     ];
@@ -110,8 +111,8 @@ fn percent(text: &str) -> String {
 }
 
 /// A name as compared: its words of letters and digits, in lower case.
-fn words(name: &str) -> Vec<String> {
-    name.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_lowercase).collect()
+fn words(name: &str) -> impl Iterator<Item = String> {
+    name.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_lowercase)
 }
 
 /// Whether `record` is one install with `game` under `store_id`: it lists the store id and has the same version file.
@@ -162,7 +163,7 @@ pub fn scan(games: &[Game]) -> Vec<Found> {
 /// catalog, is one only with a record.
 fn launched(games: &[Game], by_store_id: &ByStoreId, discovered: &[Install], probed: &[Install]) -> Vec<Found> {
     let installs: Vec<&Install> = discovered.iter().chain(probed).collect();
-    let mut best = best(&installs, by_store_id);
+    let mut best = best(games, &installs, by_store_id);
     let mut first_at = HashMap::new();
     let lead: Vec<usize> = installs
         .iter()
@@ -178,7 +179,9 @@ fn launched(games: &[Game], by_store_id: &ByStoreId, discovered: &[Install], pro
     for game in games {
         if let Some(Best { at, mut matched, .. }) = best.remove(&game.id) {
             let own = installs[lead[at]].origin.store_id();
-            matched.via = installs[at].origin.store_id().filter(|&id| Some(id) != own && start::starts(id.store())).cloned();
+            // EA's installer records its games in other launchers' copies too: those are not the EA app's to start.
+            let starts = |id: &StoreId| id.store() != ea::STORE.prefix && start::starts(id.store());
+            matched.via = installs[at].origin.store_id().filter(|&id| Some(id) != own && starts(id)).cloned();
             matches[lead[at]].push((game, matched));
         }
     }
@@ -207,30 +210,46 @@ struct Best {
     matched: Match,
 }
 
-fn best<'a>(installs: &[&Install], by_store_id: &ByStoreId<'a>) -> HashMap<&'a Ref, Best> {
+fn best<'a>(games: &'a [Game], installs: &[&Install], by_store_id: &ByStoreId<'a>) -> HashMap<&'a Ref, Best> {
     let mut best = HashMap::<&Ref, Best>::new();
     for (at, install) in installs.iter().enumerate() {
         // The launcher's own name for the game: which of the records sharing its store id it is.
-        let label = install.label.as_deref().map(words).unwrap_or_default();
-        let names = |game: &Game| !label.is_empty() && words(&game.name) == label;
+        let label: Vec<String> = install.label.as_deref().map(words).into_iter().flatten().collect();
+        let names = |game: &Game| !label.is_empty() && words(&game.name).eq(label.iter().cloned());
+        let mut offer = |game: &'a Game, rank: usize| {
+            if best.get(&game.id).is_some_and(|had| had.rank <= rank) {
+                return;
+            }
+            let matched = matched(game, install);
+            // A record naming no version file stays: another release of its title may have the trainer.
+            let protected = || {
+                let package = install.origin.store_id().is_some_and(|id| id.store() == "uwp");
+                package && game.exe.as_deref().is_some_and(|exe| present(&install.location.join(exe)))
+            };
+            if matched.build.is_some() || game.exe.is_none() || protected() {
+                best.insert(&game.id, Best { rank, at, matched });
+            } else {
+                log::debug!("{} {:?} @ {}: no build of its version file", game.id, install.origin, install.location.display());
+            }
+        };
         for id in store_ids(install) {
             let editions = by_store_id.get(store_key(id.as_str()).as_ref()).map_or(&[][..], Vec::as_slice);
             // A collection's games share a store id too: only a record with the same files gives way.
             let renamed = |game: &Game| !names(game) && editions.iter().any(|other| names(other) && same_install(other, game, id));
             for game in editions.iter().filter(|game| !renamed(game)) {
                 let rank = game.store_ids.iter().position(|own| own.as_str().eq_ignore_ascii_case(id.as_str())).unwrap_or(usize::MAX);
-                if best.get(&game.id).is_some_and(|had| had.rank <= rank) {
-                    continue;
-                }
-                let matched = matched(game, install);
-                // A record naming no version file stays: another release of its title may have the trainer.
-                let protected = || id.store() == "uwp" && game.exe.as_deref().is_some_and(|exe| present(&install.location.join(exe)));
-                if matched.build.is_some() || game.exe.is_none() || protected() {
-                    best.insert(&game.id, Best { rank, at, matched });
-                } else {
-                    log::debug!("{} {id} @ {}: no build of its version file", game.id, install.location.display());
-                }
+                offer(game, rank);
             }
+        }
+        // Launchers whose ids no record has: a game is known by its version file there.
+        let known: &dyn Fn(&Game) -> bool = match install.origin.store_id().map(StoreId::store) {
+            Some("origin") => &ea::recognises,
+            Some("amazon") => &names,
+            _ => continue,
+        };
+        let there = |exe: &str| present(&install.location.join(exe));
+        for game in games.iter().filter(|game| known(game) && game.exe.as_deref().is_some_and(there)) {
+            offer(game, usize::MAX);
         }
     }
     best

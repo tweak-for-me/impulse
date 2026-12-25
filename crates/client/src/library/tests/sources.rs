@@ -52,14 +52,14 @@ fn a_titles_installs_are_each_others_sources_in_one_order_and_open_their_own_row
 fn games_no_catalog_knows_are_one_title_by_name_whatever_the_launcher() {
     let founds = vec![
         installed("origin:x", "c:/ea", "Lone Game", None),
-        installed("amazon:y", "c:/amazon", "LONE GAME", None),
+        installed("legacy:y", "c:/legacy", "LONE GAME", None),
         installed("epic:z", "c:/epic", "Lone Game 2", None),
     ];
     let list = list(&Arc::new(Vec::new()), founds, Vec::new(), Vec::new(), &paths());
     let ea = list.games().iter().find(|game| game.store.as_deref() == Some("EA")).unwrap();
     let mut sources: Vec<_> = list.sources(ea).into_iter().map(|row| (row.name, row.icon)).collect();
     sources.sort();
-    assert_eq!(sources, [("AMAZON".into(), None), ("EA".into(), Some("stores/origin.svg"))]);
+    assert_eq!(sources, [("EA".into(), Some("stores/origin.svg")), ("LEGACY".into(), None)]);
 }
 
 #[test]

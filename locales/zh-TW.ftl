@@ -209,6 +209,7 @@ library-scanning = 正在尋找已安裝的遊戲
 library-scanning-body = 正在讀取遊戲目錄與您的各平台啟動器。
 library-empty-tag = [ 無遊戲 ]
 library-empty = 找不到已安裝的遊戲
+# outdated, English now: Impulse looks in Steam, Epic, GOG, Ubisoft, Xbox, Rockstar, EA and Amazon Games for games it has trainers for.
 library-empty-body = Impulse 會掃描 Steam、Epic、GOG、Ubisoft、Xbox、Rockstar 與 EA 中支援修改器的遊戲。
 # library-source-own = Own .exe
 # library-source-show = Show in folder

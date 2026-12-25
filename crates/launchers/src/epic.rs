@@ -1,3 +1,5 @@
+mod newer;
+
 use std::{
     collections::HashSet,
     env, fs,
@@ -17,49 +19,65 @@ use super::{
 };
 
 pub const STORE: Store = store!("epic", "EPIC");
+/// The namespace of Unreal Engine and what is made for it.
+const ENGINE: &str = "ue";
 
 pub fn apps() -> Vec<Install> {
     let registered = |view| value(LOCAL_MACHINE, r"SOFTWARE\Epic Games\EpicGamesLauncher", "AppDataPath", view).map(PathBuf::from);
-    let data = env::var_os("ProgramData").map(PathBuf::from);
-    let default = data.as_ref().map(|dir| dir.join(r"Epic\EpicGamesLauncher\Data"));
-    let dirs = [registered(View::Wow32), registered(View::Wow64), default].into_iter().flatten();
-    let installed = data.map(|dir| dir.join(r"Epic\UnrealEngineLauncher\LauncherInstalled.dat"));
-    read(dirs, installed.as_deref(), ubisoft::location)
+    let data = env::var_os("ProgramData").map(|dir| PathBuf::from(dir).join("Epic"));
+    let default = data.as_ref().map(|dir| dir.join(r"EpicGamesLauncher\Data"));
+    let mut records = manifests([registered(View::Wow32), registered(View::Wow64), default].into_iter().flatten());
+    if let Some(data) = &data {
+        // A manifest also says what an app is: the helper's record of one only repeats it.
+        let place = |record: &Value| (normalize_folder(Path::new(text(record, "InstallLocation"))), text(record, "AppName").to_owned());
+        let known: HashSet<_> = records.iter().map(place).collect();
+        let helper = newer::helper(&data.join(r"EpicOnlineServicesShared\InstallHelper\InstalledItems"));
+        records.extend(helper.into_iter().filter(|record| !known.contains(&place(record))));
+    }
+    if let Some(local) = env::var_os("LOCALAPPDATA") {
+        records.extend(newer::log(&Path::new(&local).join("com.epicgames.eglv2")));
+    }
+    let installed = data.map(|dir| dir.join(r"UnrealEngineLauncher\LauncherInstalled.dat"));
+    read(&records, installed.as_deref(), ubisoft::location)
 }
 
-fn read(dirs: impl IntoIterator<Item = PathBuf>, installed: Option<&Path>, uplay: impl Fn(&str) -> Option<PathBuf>) -> Vec<Install> {
+/// Every manifest of the classic launcher's data folders, each folder once.
+fn manifests(dirs: impl IntoIterator<Item = PathBuf>) -> Vec<Value> {
     let mut seen = HashSet::new();
-    let mut covered = HashSet::new();
-    let mut claimed = HashSet::new();
-    let mut installs = Vec::new();
+    let mut manifests = Vec::new();
     for dir in dirs.into_iter().filter(|dir| dir.is_absolute() && seen.insert(normalize_folder(dir))) {
-        let dir = dir.join("Manifests");
-        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        let Ok(entries) = fs::read_dir(dir.join("Manifests")) else { continue };
         let mut files: Vec<_> =
             entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("item"))).collect();
         files.sort();
-        let before = installs.len();
-        for path in &files {
-            let Some(item) = json(path) else { continue };
-            let location = Path::new(text(&item, "InstallLocation"));
-            // A rejected DLC can share the missing base game's folder.
-            if let Some(install) = manifest(&item, location, &uplay) {
-                covered.insert(normalize_folder(location));
-                covered.insert(normalize_folder(&install.location));
-                installs.push(install);
-            } else {
-                claimed.insert((normalize_folder(location), text(&item, "AppName").to_ascii_lowercase()));
-            }
-        }
-        log::debug!("epic: {} installs of {} manifests in {}", installs.len() - before, files.len(), dir.display());
+        manifests.extend(files.iter().filter_map(|path| json(path)));
     }
-    // Prefer the copy that identifies the game and its full ID, then the one with a start icon.
-    installs.sort_by_key(|i| (i.kind != AppKind::Game, i.aliases.is_empty(), i.exe.is_none()));
+    manifests
+}
+
+fn read(records: &[Value], installed: Option<&Path>, uplay: impl Fn(&str) -> Option<PathBuf>) -> Vec<Install> {
+    let mut covered = HashSet::new();
+    let mut claimed = HashSet::new();
+    let mut installs = Vec::new();
+    for item in records {
+        let location = Path::new(text(item, "InstallLocation"));
+        // A rejected DLC can share the missing base game's folder.
+        if let Some(install) = manifest(item, location, &uplay) {
+            covered.insert(normalize_folder(location));
+            covered.insert(normalize_folder(&install.location));
+            installs.push(install);
+        } else {
+            claimed.insert((normalize_folder(location), text(item, "AppName").to_ascii_lowercase()));
+        }
+    }
+    log::debug!("epic: {} installs of {} records", installs.len(), records.len());
+    // Prefer the copy that identifies the game and its full ID, then the one with a start icon and a name.
+    installs.sort_by_key(|i| (i.kind != AppKind::Game, i.aliases.is_empty(), i.exe.is_none(), i.label.is_none()));
     if let Some(list) = installed.and_then(json) {
         for entry in list["InstallationList"].as_array().into_iter().flatten() {
             let dir = Path::new(text(entry, "InstallLocation"));
             let (app, namespace, id) = (text(entry, "AppName"), text(entry, "NamespaceId"), text(entry, "ItemId"));
-            if [app, namespace, id].contains(&"") || namespace.eq_ignore_ascii_case("ue") || !dir.is_absolute() {
+            if [app, namespace, id].contains(&"") || namespace.eq_ignore_ascii_case(ENGINE) || !dir.is_absolute() {
                 continue;
             }
             // This list mixes games, tools and add-ons. Only a catalog match makes a row.
@@ -103,6 +121,7 @@ fn manifest(item: &Value, location: &Path, uplay: &impl Fn(&str) -> Option<PathB
         || !location.is_absolute()
         || item["bIsIncompleteInstall"] == true
         || (!main.is_empty() && !main.eq_ignore_ascii_case(app))
+        || text(item, "CatalogNamespace").eq_ignore_ascii_case(ENGINE)
     {
         return None;
     }

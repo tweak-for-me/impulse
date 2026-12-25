@@ -238,6 +238,37 @@ fn installs_at_one_location_are_the_first_launchers_and_a_record_starts_through_
 }
 
 #[test]
+fn a_launcher_whose_ids_no_record_has_is_matched_by_the_version_file() {
+    let base = std::env::temp_dir().join(format!("impulse-by-file-{}", std::process::id()));
+    for folder in ["ea", "steam", "amazon", "gog"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+        fs::write(base.join(folder).join("v.jar"), b"PK\x03\x04\0\0\0\0\0\0\0\0\x84\x52").unwrap();
+    }
+    let named = |id, name: &str, exe, store_id: &str| Game { name: name.into(), ..game(id, Some(exe), &[store_id]) };
+    let games = [
+        named("1", "Mass Effect", "v.jar", "origin:Origin.OFR.1"),
+        named("2", "Mass Effect", "v.jar", "steam:5"),
+        named("3", "Darksiders II", "v.jar", "steam:6"),
+        named("4", "Darksiders II", "other.jar", "gog:7"),
+        named("5", "Darksiders", "v.jar", "steam:8"),
+    ];
+    let by_store_id = index_by_store_id(&games);
+    let app = |id: &str, folder: &str, label: &str| Install { label: Some(label.into()), ..found(id, base.join(folder)).unwrap() };
+    let apps = [
+        app("steam:5", "steam", "Mass Effect"),
+        app("gog:9", "gog", "Darksiders II"),
+        app("amazon:a", "amazon", "DARKSIDERS® II"),
+        app("origin:198196", "steam", "Mass Effect"),
+        app("origin:198196", "ea", "Mass Effect"),
+    ];
+    let found = launched(&games, &by_store_id, &apps, &[]);
+    assert_eq!(records(&found), ["steam:5 1 2", "gog:9 ", "amazon:a 3", "origin:198196 "], "a record is one install's: the first");
+    assert!(found[0].matches.iter().all(|matched| matched.via.is_none()), "Steam's copy starts through Steam");
+    assert_eq!(records(&launched(&games, &by_store_id, &apps[4..], &[])), ["origin:198196 1"]);
+    fs::remove_dir_all(&base).unwrap();
+}
+
+#[test]
 fn a_lead_without_art_takes_the_art_of_the_others_at_its_location() {
     let games = [game("1", None, &["epic:x"])];
     let by_store_id = index_by_store_id(&games);

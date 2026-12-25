@@ -222,6 +222,7 @@ library-scanning = Kurulu oyunlar aranıyor
 library-scanning-body = Oyun kataloğu ve başlatıcıların taranıyor.
 library-empty-tag = [ Oyun yok ]
 library-empty = Kurulu oyun bulunamadı
+# outdated, English now: Impulse looks in Steam, Epic, GOG, Ubisoft, Xbox, Rockstar, EA and Amazon Games for games it has trainers for.
 library-empty-body = Impulse, trainerı olan oyunları Steam, Epic, GOG, Ubisoft, Xbox, Rockstar ve EA'da arar.
 # library-source-own = Own .exe
 # library-source-show = Show in folder
