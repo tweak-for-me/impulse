@@ -114,29 +114,41 @@ impl CheatList {
         if rows.is_empty() {
             return Vec::new();
         }
-        let several = |label: SharedString| match rows.len() {
+        let several = |label: SharedString, count: usize| match count {
             1 => label,
             n => tf(cx, key::CHEATS_SEVERAL, &[("name", Arg::Str(&label)), ("count", Arg::Num(n as f64))]),
         };
         let mut items = Vec::new();
         let leaving = rows.clone();
-        if let Some(collection) = self.collection(cx).filter(|_| !self.only_refused) {
+        if let Some(collection) = self.on_strip(cx) {
             let (id, label) = (collection.id, tf(cx, key::CHEATS_LEAVE, &[("name", Arg::Str(&collection.name))]));
-            items.push(owner.picks(Item::new(several(label)).icon(Icon::Minus.path()), move |list, _, cx| {
+            items.push(owner.picks(Item::new(several(label, rows.len())).icon(Icon::Minus.path()), move |list, _, cx| {
                 list.to_collection(id, cx, |sheet, collection| sheet.drop_members(&leaving, collection));
             }));
         } else if shown.leaves {
-            items.push(owner.picks(Item::new(several(t(cx, key::CHEATS_UNSAVE))).icon(Icon::Minus.path()), move |list, _, cx| {
-                list.to_trainer(cx, |trainers, game, cx| trainers.unsave(game, &leaving, cx));
-            }));
+            items.push(owner.picks(
+                Item::new(several(t(cx, key::CHEATS_UNSAVE), rows.len())).icon(Icon::Minus.path()),
+                move |list, _, cx| {
+                    list.to_trainer(cx, |trainers, game, cx| trainers.unsave(game, &leaving, cx));
+                },
+            ));
         }
         let pinned = rows.iter().all(|row| sheet.pinned.contains(row));
-        let pin = Item::new(several(t(cx, if pinned { key::CHEATS_UNPIN } else { key::CHEATS_PIN }))).icon(Icon::Pin.path());
+        let pin = Item::new(several(t(cx, if pinned { key::CHEATS_UNPIN } else { key::CHEATS_PIN }), rows.len())).icon(Icon::Pin.path());
         let pinning = rows.clone();
         items.push(owner.picks(pin.rule(), move |list, _, cx| {
             list.to_trainer(cx, |trainers, game, cx| trainers.toggle_pins(game, &pinning, cx));
         }));
-        let label = several(t(cx, key::CHEATS_COLLECTIONS));
+        let saved: Vec<usize> = rows.iter().copied().filter(|&row| shown.saves && sheet.savable(row)).collect();
+        if !saved.is_empty() {
+            let label = t(cx, key::CHEATS_NEVER_SAVE);
+            let never = Item::new(several(label, saved.len())).icon(Icon::SaveOff.path());
+            let never = never.checked(saved.iter().all(|row| shown.never_saved.contains(row)));
+            items.push(owner.picks(never, move |list, _, cx| {
+                list.to_trainer(cx, |trainers, game, cx| trainers.toggle_never_saved(game, &saved, cx));
+            }));
+        }
+        let label = several(t(cx, key::CHEATS_COLLECTIONS), rows.len());
         items.push(Item::new(label).icon(Icon::Layers.path()).branch(self.memberships(rows, owner, cx)));
         items
     }

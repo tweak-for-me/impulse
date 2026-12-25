@@ -51,6 +51,12 @@ pub enum TrainerEvent {
     },
     /// A collection was edited: apart, as a dragged value does it on every move.
     Collected(GameId),
+    /// A collection was deleted, one with a hotkey (`keyed`) or not: a new one may take its id.
+    Uncollected {
+        trainer: Ref,
+        id: u32,
+        keyed: bool,
+    },
     /// Anything else of the game's trainer that shows: its load, pins, collections, star, values at rest.
     Changed(GameId),
 }

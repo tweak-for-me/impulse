@@ -35,6 +35,8 @@ pub(super) struct Draw<'a> {
     pub first_cap: bool,
     /// The Save switch is on.
     pub saves: bool,
+    /// Save passes over the row by the user's choice.
+    pub never_saved: bool,
     /// Values shown in place of the game's (`Shown::kept`).
     pub kept: &'a HashMap<usize, f64>,
     /// The collections of a row (`Shown::members`).
@@ -232,11 +234,14 @@ impl CheatList {
                     .tipped(),
             );
         }
-        let unsaved = (draw.saves && sheet.unsaved(index)).then(|| t(cx, key::CHEATS_UNSAVED));
+        let (unsaved, unsaved_ink) = match draw.never_saved {
+            true => (Some(t(cx, key::CHEATS_NEVER_SAVED)), tk.color.accent.ink),
+            false => ((draw.saves && sheet.unsaved(index)).then(|| t(cx, key::CHEATS_UNSAVED)), tk.color.text_3),
+        };
         for (id, said, glyph, ink) in [
             ("note", &row.tip, Icon::Info, note),
             ("reason", &row.unsupported, Icon::Info, tk.color.warning.ink),
-            ("unsaved", &unsaved, Icon::SaveOff, tk.color.text_3),
+            ("unsaved", &unsaved, Icon::SaveOff, unsaved_ink),
         ] {
             if let Some(said) = said {
                 line = line.child(div().id((id, index)).flex_none().child(icon(glyph.path(), 13., ink)).tip(tip(said.clone())));

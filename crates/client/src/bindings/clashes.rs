@@ -32,18 +32,28 @@ impl Clashes {
     }
 }
 
+/// A sheet's keys, as laid on it.
+pub struct Bound<'a> {
+    pub trainer: &'a Ref,
+    pub cheats: &'a [Cheat],
+    pub slots: &'a [Vec<Option<Chord>>],
+    pub values: &'a [Vec<ValueKey>],
+    /// Its collections' keys, by their ids.
+    pub collections: Vec<(u32, Chord)>,
+    pub live: bool,
+}
+
 impl Store {
     /// A sheet clashes with itself and the app. Only live sheets also clash with one another.
-    pub fn clashes<'a>(
-        &self,
-        sheets: impl IntoIterator<Item = (&'a Ref, &'a [Cheat], &'a [Vec<Option<Chord>>], &'a [Vec<ValueKey>], bool)>,
-    ) -> Clashes {
+    pub fn clashes<'a>(&self, sheets: impl IntoIterator<Item = Bound<'a>>) -> Clashes {
         let globals: Vec<_> =
             Global::ALL.into_iter().filter_map(|global| Some((Target::Global(global), Trigger::Key(self.global(global)?)))).collect();
         let mut clashes = Clashes::default();
         clashes.among(&globals, &globals, true);
         let mut armed = Vec::new();
-        for (trainer, cheats, slots, values, live) in sheets {
+        for Bound { trainer, cheats, slots, values, collections, live } in sheets {
+            let collections =
+                collections.into_iter().map(|(id, chord)| (Target::Collection { trainer: trainer.clone(), id }, Trigger::Chord(chord)));
             let bound: Vec<_> = cheats
                 .iter()
                 .zip(slots.iter().zip(values))
@@ -58,6 +68,7 @@ impl Store {
                     });
                     slots.chain(values)
                 })
+                .chain(collections)
                 .collect();
             clashes.among(&bound, &bound, true);
             clashes.among(&bound, &globals, false);

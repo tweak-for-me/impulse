@@ -22,6 +22,7 @@ use tweak_ui::{
 use super::{Editing, form, hue, listed};
 use crate::{
     cheats::{CheatList, Menu, shown::Shown},
+    hotkeys::collection_cap,
     ui::{
         key,
         text::{t, tf},
@@ -47,7 +48,7 @@ impl CheatList {
     }
 
     pub(in crate::cheats) fn strip(&self, shown: &Shown, cx: &Context<Self>) -> Option<Div> {
-        let collection = self.collection(cx).filter(|_| !self.only_refused)?;
+        let collection = self.on_strip(cx)?;
         let tk = tokens(cx);
         let bar = h_flex()
             .flex_wrap()
@@ -62,7 +63,9 @@ impl CheatList {
             let edit = button("collection-edit", t(cx, key::CHEATS_EDIT), Variant::Outline, Role::Neutral, Size::Sm, cx)
                 .on_press(self.action(cx, move |list, _, window, cx| list.edit_collection(id, window, cx)));
             let title = clipped("collection-name", Text::Name, collection.name.clone()).flex_1().min_w_0().text_color(tk.color.text_1);
-            return Some(bar.child(tile(collection, cx)).child(title).child(edit).child(self.power(collection, shown, cx)));
+            let trainer = &self.sheet(cx)?.trainer;
+            let cap = shown.caps.then(|| collection_cap(&self.hotkeys, trainer, collection, cx).flex_none());
+            return Some(bar.child(tile(collection, cx)).child(title).children(cap).child(edit).child(self.power(collection, shown, cx)));
         };
         let count = collection.members().count();
         let said = tf(cx, key::CHEATS_EDITED, &[("count", Arg::Num(count as f64))]);
@@ -87,9 +90,10 @@ impl CheatList {
             true => (key::CHEATS_TURN_OFF, Variant::Outline, Role::Neutral),
             false => (key::CHEATS_ACTIVATE, Variant::Solid, Role::Accent),
         };
-        let ready = shown.running && (on || !collection.mods.is_empty());
-        let power = button("collection-power", t(cx, label), variant, role, Size::Sm, cx)
-            .on_press_unless(!ready, self.action(cx, move |list, _, _, cx| list.toggle_collection(id, cx)));
+        let power = button("collection-power", t(cx, label), variant, role, Size::Sm, cx).on_press_unless(
+            !self.can_switch(collection, shown, cx),
+            self.action(cx, move |list, _, _, cx| list.toggle_collection(id, cx)),
+        );
         match shown.running {
             true => power.into_any_element(),
             false => power.tip(tip(t(cx, key::CHEATS_START_FIRST))).into_any_element(),

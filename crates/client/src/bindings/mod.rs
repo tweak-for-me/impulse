@@ -10,7 +10,7 @@ mod wire;
 
 use model::{Cheat, Chord, Key, Kind, Ref};
 
-pub use clashes::Clashes;
+pub use clashes::{Bound, Clashes};
 pub use global::Global;
 pub use layer::Flags;
 pub use numpad::Adapted;
@@ -35,14 +35,19 @@ pub enum Target {
         cheat: String,
         id: u64,
     },
+    /// A collection's, kept with it (`profile::Collection`).
+    Collection {
+        trainer: Ref,
+        id: u32,
+    },
 }
 
 impl Target {
-    /// The trainer of a cheat's key.
+    /// The trainer whose key it is.
     pub fn trainer(&self) -> Option<&Ref> {
         match self {
             Self::Global(_) => None,
-            Self::Cheat { trainer, .. } | Self::Value { trainer, .. } => Some(trainer),
+            Self::Cheat { trainer, .. } | Self::Value { trainer, .. } | Self::Collection { trainer, .. } => Some(trainer),
         }
     }
 }
@@ -178,7 +183,7 @@ impl Store {
         match target {
             Target::Cheat { trainer, cheat, slot } => self.set_flags(trainer, cheat, *slot, |flags| flags.block = block),
             Target::Value { .. } => drop(self.edit_value(target, |valued| valued.block = block)),
-            Target::Global(_) => {}
+            Target::Global(_) | Target::Collection { .. } => {}
         }
     }
 
@@ -202,8 +207,8 @@ impl Store {
         });
     }
 
-    /// Binds `choice` to `target`; `false` when refused: an app's key takes a modifier and one key, and the overlay's
-    /// own is never unbound.
+    /// Binds `choice` to `target`; `false` when refused: an app's key takes a modifier and one key, the overlay's own is
+    /// never unbound, and a collection keeps its own.
     /// A value key has no default: `Default` unbinds it too.
     pub fn choose(&mut self, target: &Target, choice: Choice) -> bool {
         let vks = |vks: &mut dyn Iterator<Item = u8>| Kept::Bound(vks.map(u16::from).collect());
@@ -215,6 +220,7 @@ impl Store {
             return self.edit_value(target, |valued| valued.keys = keys);
         }
         let keys = match (target, choice) {
+            (Target::Collection { .. }, _) => return false,
             (_, Choice::Default) => Kept::Base,
             (Target::Global(global), Choice::Unbound) if global.required() => return false,
             (_, Choice::Unbound) => Kept::Unbound,
@@ -229,7 +235,7 @@ impl Store {
             let (layer, slot) = match target {
                 Target::Global(global) => (&mut saved.global, global.name().to_owned()),
                 Target::Cheat { trainer, cheat, slot } => (saved.trainers.entry(trainer.clone()).or_default(), slot_key(cheat, *slot)),
-                Target::Value { .. } => return,
+                Target::Value { .. } | Target::Collection { .. } => return,
             };
             layer.slots.insert(slot, Record { keys, at });
         });

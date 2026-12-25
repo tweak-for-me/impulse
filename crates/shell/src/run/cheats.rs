@@ -199,10 +199,16 @@ impl Runs {
 
     /// Turns the collection on in the game's run, in place of the one that is on; that one is turned off.
     pub fn toggle_collection(&mut self, game: &GameId, collection: u32, cx: &mut Context<Self>) {
-        let Some(id) = self.live_id(game, cx) else { return };
+        if let Some(id) = self.live_id(game, cx) {
+            self.flip_collection(id, collection, cx);
+        }
+    }
+
+    /// `toggle_collection`, in the run a hotkey was bound for. One that would set nothing is not turned on.
+    pub fn flip_collection(&mut self, id: RunId, collection: u32, cx: &mut Context<Self>) {
         let Some(sheet) = self.live_sheet(id, cx) else { return };
         let on = sheet.activated().is_some_and(|active| active.collection == collection);
-        let to = self.trainers.read(cx).profiles().trainer(&sheet.trainer).collection(collection);
+        let to = self.trainers.read(cx).profiles().trainer(&sheet.trainer).collection(collection).filter(|to| sheet.applies(to));
         if on || to.is_some() {
             self.switch(id, sheet.id, sheet.switched(to.filter(|_| !on)), cx);
             self.send(id, Job::Switched(collection));

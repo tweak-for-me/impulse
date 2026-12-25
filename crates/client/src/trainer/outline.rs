@@ -89,9 +89,14 @@ impl Sheet {
         self.outline.actions[index].iter().copied()
     }
 
+    /// The row's own cheat and the actions on it.
+    pub(super) fn on_row(&self, row: usize) -> impl Iterator<Item = usize> + '_ {
+        std::iter::once(row).chain(self.actions(row))
+    }
+
     /// The cheats on the `rows` and what needs them on.
     pub(super) fn with_dependents(&self, rows: &[usize]) -> impl Iterator<Item = usize> + '_ {
-        let on_rows: HashSet<usize> = rows.iter().flat_map(|&row| self.actions(row).chain([row])).collect();
+        let on_rows: HashSet<usize> = rows.iter().flat_map(|&row| self.on_row(row)).collect();
         (0..self.cheats.len()).filter(move |&at| self.with_parents(at).any(|at| on_rows.contains(&at)))
     }
 

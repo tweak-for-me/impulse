@@ -312,7 +312,7 @@ impl ResourcesView {
     /// The hotkeys' size, and RESET while the user changed some.
     fn hotkeys_row(&self, light: &Light, cx: &Context<Self>) -> impl IntoElement {
         let (name, about) = HOTKEYS.texts(cx);
-        let row = entry(None, name, about, sized(cx, light.hotkeys), cx).when(self.hotkeys.read(cx).customized(), |row| {
+        let row = entry(None, name, about, sized(cx, light.hotkeys), cx).when(self.hotkeys.read(cx).customized(cx), |row| {
             row.child(
                 action("hotkeys-reset", key::RESOURCES_RESET, cx).on_press(cx.listener(|view, _, window, cx| view.ask_reset(window, cx))),
             )

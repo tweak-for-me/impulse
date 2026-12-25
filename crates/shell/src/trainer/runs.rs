@@ -113,7 +113,7 @@ impl Trainers {
     /// Keeps what a run of `sheet` leaves on, when its trainer saves mods; nothing if the sheet is gone.
     pub fn trainer_closed(&mut self, sheet: SheetId, cx: &mut Context<Self>) {
         let Some(sheet) = self.shelf.exact(sheet) else { return };
-        self.profiles.edit_trainer(&sheet.trainer, |trainer| trainer.keep(|| (sheet.left(), sheet.activated().cloned())));
+        self.profiles.edit_trainer(&sheet.trainer, |trainer| trainer.keep(|never| (sheet.kept(never), sheet.activated().cloned())));
         cx.notify();
     }
 

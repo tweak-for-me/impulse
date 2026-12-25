@@ -5,7 +5,10 @@ pub(super) mod form;
 pub(super) mod marks;
 mod strip;
 
-use client::profile::{COLLECTIONS_LIMIT, Collection};
+use client::{
+    bindings::Target,
+    profile::{COLLECTIONS_LIMIT, Collection},
+};
 use gpui_kit::{
     App, Context, Div, Entity, Hsla, IntoElement, Subscription, Window,
     component::{h_flex, input::InputState},
@@ -70,6 +73,15 @@ impl CheatList {
     pub(super) fn collection<'a>(&self, cx: &'a App) -> Option<&'a Collection> {
         let (chosen, sheet) = (self.chosen.as_ref()?, self.sheet(cx)?);
         self.trainers.read(cx).profiles().trainer(&sheet.trainer).collection(chosen.id).filter(|_| chosen.trainer == sheet.trainer)
+    }
+
+    /// The one the strip is of.
+    pub(super) fn on_strip<'a>(&self, cx: &'a App) -> Option<&'a Collection> {
+        self.collection(cx).filter(|_| !self.only_refused)
+    }
+
+    fn can_switch(&self, collection: &Collection, shown: &Shown, cx: &App) -> bool {
+        shown.running && (shown.on == Some(collection.id) || self.sheet(cx).is_some_and(|sheet| sheet.applies(collection)))
     }
 
     /// The collection whose members and values the rows show and set, in place of the game's.
@@ -216,6 +228,12 @@ impl CheatList {
         let tk = tokens(cx);
         let (id, hue) = (collection.id, hue(collection.color, cx));
         let chosen = shown.scope == Scope::Collection(id);
+        let hotkey = collection.chord().filter(|_| self.shows_keys()).map(|chord| {
+            let trainer = self.sheet(cx).map(|sheet| sheet.trainer.clone());
+            let clashes = trainer.is_some_and(|trainer| self.hotkeys.read(cx).clash(&Target::Collection { trainer, id }).is_some());
+            let ink = if clashes { tk.color.warning.ink } else { tk.color.text_3 };
+            text(Text::Tag, chord.to_string(), cx).text_color(ink)
+        });
         let chip = pressable(("collection", id), collection.name.clone(), Variant::Outline, Role::Neutral, Size::Sm, cx)
             .px(tk.u(2.25))
             .gap(tk.u(1.75))
@@ -225,6 +243,7 @@ impl CheatList {
             .on_press(self.action(cx, move |list, _, _, cx| list.choose_collection((!chosen).then_some(id), cx)))
             .child(icon(listed(&collection.icon).1.path(), 13., hue))
             .child(text(Text::Tag, collection.name.clone(), cx))
+            .children(hotkey)
             .when(shown.on == Some(id), |chip| chip.child(badge(t(cx, key::ON), Role::Accent).small()));
         let owner = self.owner(cx);
         let items = move |cx: &App| owner.current(cx).map(|list| list.read(cx).chip_items(id, &owner, cx)).unwrap_or_default();
@@ -232,13 +251,14 @@ impl CheatList {
     }
 
     fn chip_items(&self, id: u32, owner: &Owner, cx: &App) -> Vec<Item> {
-        let Some(shown) = &self.shown else { return Vec::new() };
+        let (Some(shown), Some(sheet)) = (&self.shown, self.sheet(cx)) else { return Vec::new() };
+        let Some(collection) = self.trainers.read(cx).profiles().trainer(&sheet.trainer).collection(id) else { return Vec::new() };
         let on = shown.on == Some(id);
         let power = Item::new(t(cx, if on { key::CHEATS_TURN_OFF } else { key::CHEATS_ACTIVATE })).icon(Icon::Zap.path());
         let edit = Item::new(t(cx, key::CHEATS_EDIT)).icon(Icon::Edit.path());
         let delete = Item::new(t(cx, key::CHEATS_DELETE)).icon(Icon::Trash.path()).danger().rule();
         vec![
-            owner.picks(power, move |list, _, cx| list.toggle_collection(id, cx)).disabled(!shown.running),
+            owner.picks(power, move |list, _, cx| list.toggle_collection(id, cx)).disabled(!self.can_switch(collection, shown, cx)),
             owner.picks(edit, move |list, window, cx| list.edit_collection(id, window, cx)),
             owner.picks(delete, move |list, window, cx| list.ask_delete(id, window, cx)),
         ]

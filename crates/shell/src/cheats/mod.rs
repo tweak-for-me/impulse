@@ -332,7 +332,7 @@ impl CheatList {
                     self.sent(*index, *value, window, cx);
                 }
             }
-            TrainerEvent::HotkeysSwitched(_) => {}
+            TrainerEvent::HotkeysSwitched(_) | TrainerEvent::Uncollected { .. } => {}
             TrainerEvent::Changed(game) | TrainerEvent::Collected(game) => {
                 if self.chosen_is_gone(cx) {
                     self.choose_collection(None, cx);

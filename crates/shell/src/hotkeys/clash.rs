@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use client::{
-    bindings::{Global, Store, Target},
+    bindings::{Bound, Global, Store, Target},
+    profile::Profiles,
     trainer::Sheet,
 };
 use gpui_kit::{App, SharedString};
@@ -22,10 +23,14 @@ pub struct Clash {
     pub with: Vec<(Target, SharedString)>,
 }
 
-pub(super) fn relate(store: &Store, sheets: &[&Sheet], live: &[&Sheet], cx: &App) -> HashMap<Target, Clash> {
-    let held = sheets.iter().map(|sheet| {
-        let armed = live.iter().any(|other| other.id == sheet.id);
-        (&sheet.trainer, sheet.cheats(), &sheet.hotkeys[..], &sheet.value_keys[..], armed)
+pub(super) fn relate(store: &Store, profiles: &Profiles, sheets: &[&Sheet], live: &[&Sheet], cx: &App) -> HashMap<Target, Clash> {
+    let held = sheets.iter().map(|sheet| Bound {
+        trainer: &sheet.trainer,
+        cheats: sheet.cheats(),
+        slots: &sheet.hotkeys,
+        values: &sheet.value_keys,
+        collections: profiles.trainer(&sheet.trainer).keyed().map(|(collection, chord)| (collection.id, chord)).collect(),
+        live: live.iter().any(|other| other.id == sheet.id),
     });
     let name = |target: &Target| match target {
         Target::Global(Global::Overlay) => t(cx, key::SETTINGS_OVERLAY),
@@ -34,6 +39,9 @@ pub(super) fn relate(store: &Store, sheets: &[&Sheet], live: &[&Sheet], cx: &App
             let sheet = sheets.iter().find(|sheet| sheet.trainer == *trainer);
             let cheat = sheet.and_then(|sheet| sheet.cheats().iter().find(|found| found.id == *cheat));
             cheat.map(|cheat| SharedString::from(cheat.name.clone())).unwrap_or_default()
+        }
+        Target::Collection { trainer, id } => {
+            profiles.trainer(trainer).collection(*id).map(|of| SharedString::from(of.name.clone())).unwrap_or_default()
         }
     };
     store

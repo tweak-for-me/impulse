@@ -1,6 +1,9 @@
 //! The list's logical projection is independent of scrolling and game readouts.
 
-use std::{collections::HashMap, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 use client::{
     bindings::Target,
@@ -37,12 +40,16 @@ pub(super) struct Shown {
     pub saved_rows: usize,
     /// The collections of the rows in one, by id: less the chosen one, which its rows tell by themselves.
     pub members: HashMap<usize, Vec<u32>>,
+    /// The rows Save passes over by the user's choice, while it is on.
+    pub never_saved: HashSet<usize>,
     /// The chosen collection's members are picked, among all the rows.
     pub editing: bool,
     /// The collection that is on in the run.
     pub on: Option<u32>,
     /// On the Saved tab: its rows are only taken out.
     pub leaves: bool,
+    /// The Save switch is on.
+    pub saves: bool,
     pub can_save: bool,
     pub can_reset: bool,
     pub caps: bool,
@@ -67,7 +74,7 @@ impl Shown {
         self.cap = target.filter(|_| self.caps).and_then(|target| {
             let id = match target {
                 Target::Cheat { cheat, .. } | Target::Value { cheat, .. } => cheat,
-                Target::Global(_) => return None,
+                Target::Global(_) | Target::Collection { .. } => return None,
             };
             let i = sheet.cheats().iter().position(|c| c.id == *id)?;
             Some((target.clone(), self.positions[i]?))
@@ -76,6 +83,10 @@ impl Shown {
 }
 
 impl CheatList {
+    pub(super) fn shows_keys(&self) -> bool {
+        self.docked.is_none_or(|dock| dock.hotkeys)
+    }
+
     pub(super) fn prepare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let running = self.is_running(cx);
         let Some(sheet) = self.sheet(cx) else { return };
@@ -85,20 +96,23 @@ impl CheatList {
             printed.filter(sheet, self.filter.read(cx).value());
         }
         let printed = self.printed.as_ref().expect("printed above");
-        let caps = self.docked.is_none_or(|dock| dock.hotkeys)
-            && self.edited(cx).is_none()
-            && busy(self.runs.read(cx), &printed.game, cx).is_none();
+        let caps = self.shows_keys() && self.edited(cx).is_none() && busy(self.runs.read(cx), &printed.game, cx).is_none();
         let stale = self.shown.as_ref().is_none_or(|shown| (shown.running, shown.caps) != (running, caps));
         if stale {
             self.shown = Some(self.project(sheet, printed, running, caps, cx));
         }
+        let strip = self.on_strip(cx).map(|collection| collection.id);
         let shown = self.shown.as_mut().expect("prepared above");
         shown.view.narrow_depth = self.narrow_depth;
         self.picked.take_if(|picked| stale && !picked.keep(|row| shown.contains(row)));
         self.reveal = self.reveal.filter(|&i| shown.contains(i));
         let cap = self.hotkeys.read(cx).active_cap().filter(|target| target.trainer() == Some(&sheet.trainer));
         shown.follow_cap(cap, sheet);
-        let lost_cap = cap.is_some() && shown.cap.is_none();
+        let lost_cap = match cap {
+            Some(&Target::Collection { id, .. }) => !caps || !strip.is_some_and(|strip| strip == id),
+            Some(_) => shown.cap.is_none(),
+            None => false,
+        };
         let lost_menu = match self.menu {
             Some(Menu::Cheat(i)) => !(if shown.editing { shown.kept.contains_key(&i) } else { running }) || !shown.contains(i),
             Some(Menu::Keys(i, _)) => !caps || !shown.contains(i),
@@ -173,6 +187,8 @@ impl CheatList {
                 Line::Group { id, .. } => ("group", gpui_kit::hash(id)).into(),
             })
             .collect();
+        let saves = profile.save_mods && sheet.can_save();
+        let never = |&i: &usize| saves && sheet.primary(i) && sheet.never_saved(i, profile);
         let active = running && (listing.active > 0 || (listing.hidden > 0 && sheet.active() > 0));
         let saved_rows = (0..printed.rows.len()).filter(|&i| sheet.primary(i) && comes_back(i)).count();
         let tabs = (0..keys.len()).collect();
@@ -185,9 +201,11 @@ impl CheatList {
             kept,
             saved_rows,
             members,
+            never_saved: (0..printed.rows.len()).filter(never).collect(),
             editing,
             on: sheet.activated().filter(|_| running).map(|active| active.collection),
             leaves: !running && scope == Scope::Active,
+            saves,
             can_save: sheet.can_save(),
             can_reset: active && sheet.can_reset(),
             caps,
@@ -261,7 +279,6 @@ impl CheatList {
                 };
                 let trainers = self.trainers.read(cx);
                 let sheet = trainers.sheet(&printed.game).unwrap();
-                let profile = trainers.trainer_profile(&printed.game);
                 let game = self.reading.as_ref().filter(|_| !shown.editing).map(|(readout, ..)| readout.read(cx));
                 let draw = Draw {
                     sheet,
@@ -269,7 +286,8 @@ impl CheatList {
                     live: shown.running && !shown.editing,
                     caps: shown.caps,
                     first_cap: shown.first_cap == Some(at),
-                    saves: profile.save_mods && shown.can_save,
+                    saves: shown.saves,
+                    never_saved: shown.never_saved.contains(index),
                     kept: &shown.kept,
                     members: &shown.members,
                     leaves: shown.leaves,

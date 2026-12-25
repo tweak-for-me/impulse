@@ -20,7 +20,7 @@ pub fn settle_key(cheat: &Cheat, value: f64, alternate: Option<f64>) -> Option<(
 impl Sheet {
     /// The keys bound for the cheat's row: its own, its actions' and its value keys.
     pub fn keys_bound(&self, index: usize) -> usize {
-        let slots = self.actions(index).chain([index]).flat_map(|at| &self.hotkeys[at]).flatten().count();
+        let slots = self.on_row(index).flat_map(|at| &self.hotkeys[at]).flatten().count();
         slots + self.value_keys[index].iter().filter(|key| key.chord.is_some()).count()
     }
 

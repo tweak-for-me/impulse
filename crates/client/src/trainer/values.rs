@@ -1,11 +1,12 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use model::{Apply, Cheat, Kind};
 
 use super::{Outline, Sheet, Step, Values, in_options, round_to, settle};
+use crate::profile::TrainerProfile;
 
 /// Where the control starts. Not necessarily a value that may be written.
 pub fn initial(cheat: &Cheat) -> f64 {
@@ -142,6 +143,38 @@ impl Sheet {
     pub fn unsave(&self, rows: &[usize], values: &mut Values) {
         for at in self.with_dependents(rows) {
             values.remove(&self.cheats[at].id);
+        }
+    }
+
+    /// Whether Save can keep the row: its value or an action on it.
+    pub fn savable(&self, row: usize) -> bool {
+        self.on_row(row).any(|at| self.restores(at))
+    }
+
+    /// Whether the user told Save to pass over the row.
+    pub fn never_saved(&self, row: usize, profile: &TrainerProfile) -> bool {
+        profile.never_saved.contains(&self.cheats[row].id)
+    }
+
+    /// `left`, less the rows Save passes over (`never`), with the actions on them.
+    pub fn kept(&self, never: &BTreeSet<String>) -> Values {
+        let mut left = self.left();
+        for (index, cheat) in self.cheats.iter().enumerate() {
+            if never.contains(&self.cheats[self.outline.host(index)].id) {
+                left.remove(&cheat.id);
+            }
+        }
+        left
+    }
+
+    /// Save passes over the `rows`, and forgets what it kept of them; once it does over all, it keeps them again.
+    pub fn toggle_never_saved(&self, rows: &[usize], profile: &mut TrainerProfile) {
+        let ids = || rows.iter().map(|&row| &self.cheats[row].id);
+        if rows.iter().all(|&row| self.never_saved(row, profile)) {
+            ids().for_each(|id| _ = profile.never_saved.remove(id));
+        } else {
+            profile.never_saved.extend(ids().cloned());
+            self.unsave(rows, &mut profile.values);
         }
     }
 

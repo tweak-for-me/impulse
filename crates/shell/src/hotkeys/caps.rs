@@ -2,10 +2,12 @@
 
 use client::{
     bindings::{Flags, Target, ValueKey, cap},
+    profile::Collection,
     trainer::Sheet,
 };
 use gpui_kit::{App, Div, ElementId, Entity, SharedString, component::h_flex, prelude::*};
 use i18n::Key;
+use model::Ref;
 use tweak_ui::{
     Role, tokens,
     widgets::{Press, WithTip, keycap_button, tip},
@@ -33,6 +35,15 @@ pub fn value_cap(hotkeys: &Entity<Hotkeys>, target: Target, key: &ValueKey, labe
     let ids = (("value-cap", key.id).into(), ("value-slot", key.id).into());
     let face = Face { ids, label, unbound: key.chord.is_none(), hint: key::HOTKEYS_BIND_HINT_VALUE };
     key_cap(hotkeys, target, face, str::to_owned, cx)
+}
+
+/// The cap of a collection's hotkey; it says what it is while it has none.
+pub fn collection_cap(hotkeys: &Entity<Hotkeys>, trainer: &Ref, collection: &Collection, cx: &App) -> Div {
+    let (id, chord) = (collection.id, collection.chord());
+    let label = chord.map_or_else(|| t(cx, key::HOTKEYS_MENU), |chord| chord.to_string().into());
+    let ids = (("collection-cap", id).into(), ("collection-slot", id).into());
+    let face = Face { ids, label: &label, unbound: chord.is_none(), hint: key::HOTKEYS_BIND_HINT_VALUE };
+    key_cap(hotkeys, Target::Collection { trainer: trainer.clone(), id }, face, str::to_owned, cx)
 }
 
 /// What a key says of itself where it is only read: the keys it clashes with, else its block or hold.

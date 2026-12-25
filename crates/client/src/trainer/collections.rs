@@ -29,6 +29,11 @@ impl Sheet {
         (active, self.changes(&values))
     }
 
+    /// Whether turning `collection` on would set a mod.
+    pub fn applies(&self, collection: &Collection) -> bool {
+        self.wanted(&collection.mods).next().is_some()
+    }
+
     /// The mods still on because the active collection turned them on.
     fn turned_on(&self) -> Values {
         let Some(active) = &self.active else { return Values::new() };
@@ -104,7 +109,7 @@ impl Sheet {
 
     /// Whether the row, or an action on it, is in `collection`.
     pub fn has_row(&self, row: usize, collection: &Collection) -> bool {
-        std::iter::once(row).chain(self.actions(row)).any(|at| collection.has(&self.cheats[at].id))
+        self.on_row(row).any(|at| collection.has(&self.cheats[at].id))
     }
 
     /// With its value in the run; at rest a switch joins as on, and a number with none.
