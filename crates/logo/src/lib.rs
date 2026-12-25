@@ -32,20 +32,34 @@ pub fn draw(size: u32, rgb: u32) -> Vec<u8> {
         .collect()
 }
 
-/// The executable's icon file: every size Windows asks for, lime, each a PNG.
+/// The executable's icon file: every size Windows asks for, lime.
 pub fn ico() -> Vec<u8> {
-    let images: Vec<Vec<u8>> = SIZES.map(|size| paint(size, LIME).encode_png().expect("a pixmap encodes")).into();
+    let images = SIZES.map(image);
     let mut file = [0u16, 1, SIZES.len() as u16].iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
     let mut offset = 6 + 16 * images.len();
-    for (size, png) in SIZES.iter().zip(&images) {
+    for (size, image) in SIZES.iter().zip(&images) {
         // 0 stands for 256.
         let side = *size as u8;
         file.extend([side, side, 0, 0]);
         file.extend([1u16, 32].iter().flat_map(|word| word.to_le_bytes()));
-        file.extend([png.len() as u32, offset as u32].iter().flat_map(|word| word.to_le_bytes()));
-        offset += png.len();
+        file.extend([image.len() as u32, offset as u32].iter().flat_map(|word| word.to_le_bytes()));
+        offset += image.len();
     }
-    images.iter().for_each(|png| file.extend(png));
+    images.iter().for_each(|image| file.extend(image));
+    file
+}
+
+/// Plain bitmaps, only the largest a PNG: a packed resource section looks like a hidden payload to some antiviruses.
+fn image(size: u32) -> Vec<u8> {
+    if size == 256 {
+        return paint(size, LIME).encode_png().expect("a pixmap encodes");
+    }
+    // The header counts the mask as a second half: a bit per pixel, rows of whole words, left empty as alpha does its job.
+    let mut file = [40, size, size * 2, 1 | 32 << 16, 0, 0, 0, 0, 0, 0].map(u32::to_le_bytes).concat();
+    for row in draw(size, LIME).chunks(size as usize * 4).rev() {
+        file.extend(row.chunks(4).flat_map(|pixel| [pixel[2], pixel[1], pixel[0], pixel[3]]));
+    }
+    file.resize(file.len() + (size.div_ceil(32) * 4 * size) as usize, 0);
     file
 }
 
