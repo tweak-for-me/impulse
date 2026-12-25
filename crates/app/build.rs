@@ -1,3 +1,5 @@
 fn main() {
-    embed_resource::compile("assets/impulse.rc", embed_resource::NONE).manifest_required().unwrap();
+    let version = [env!("CARGO_PKG_VERSION_MAJOR"), env!("CARGO_PKG_VERSION_MINOR"), env!("CARGO_PKG_VERSION_PATCH")];
+    let macros = [format!("VERSION={},0", version.join(",")), format!("VERSION_TEXT=\"{}\"", env!("CARGO_PKG_VERSION"))];
+    embed_resource::compile("assets/impulse.rc", macros).manifest_required().unwrap();
 }
