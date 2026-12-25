@@ -871,6 +871,8 @@ overlay-mode cbf24a15f8999b8d
 overlay-mode-hint 04f2a95321d30190
 overlay-mode-over aa36d861bb3e24f2
 overlay-mode-in-game 711ea29febfb866b
+overlay-own e84e24281643eaf1
+overlay-own-hint 88c1c52660b819ce
 overlay-unavailable bd7ad4df90d3915d
 overlay-unavailable-body 8ab8e9b78e40eaef
 overlay-unavailable-off 8a6787e7e6ca3df4

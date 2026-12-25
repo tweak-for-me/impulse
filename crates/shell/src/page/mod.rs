@@ -34,7 +34,7 @@ use crate::{
     library::{Sidebar, sidebar_edge},
     log_view::LogView,
     map::MapView,
-    overlay::{Hud, Layer},
+    overlay::{Enter, Hud, Layer},
     remote::{RemoteView, Serve},
     run::Elevation,
     search::Search,
@@ -81,6 +81,8 @@ pub struct Provided {
     pub engines: Arc<Engines>,
     /// Loaded before the engines were composed.
     pub prefs: PrefsFile,
+    /// Our own overlay in the game, in a build with it.
+    pub overlay: Option<Enter>,
 }
 
 impl Page {

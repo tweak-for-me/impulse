@@ -8,7 +8,7 @@ use super::*;
 
 const GAME: u32 = 4242;
 const RECT: Rect = Rect { x: 10, y: 20, width: 300, height: 200 };
-const FRAME: Texture = Texture { handle: 77, width: 300, height: 200, adapter: 10370 };
+const FRAME: Texture = Texture { handle: 77, width: 300, height: 200, adapter: 10370, ready: None };
 
 fn process(created: u64) -> Process {
     Process { pid: GAME, path: "game.exe".into(), created }

@@ -6,7 +6,7 @@ use anyhow::{Context as _, Result};
 use blocking::unblock;
 use gpui_kit::{App, Entity};
 
-use super::in_game::InGame;
+use super::{in_game::InGame, over::window_of};
 
 // The game presents a few frames without the layers first.
 const SETTLE: Duration = Duration::from_millis(120);
@@ -28,7 +28,7 @@ pub(super) fn shot(pid: u32, in_game: &Entity<InGame>, cx: &App) -> impl Future<
 
 /// Its window in front, else its largest.
 fn jpeg_of(pid: u32) -> Result<Vec<u8>> {
-    let window = topmost::foreground().filter(|&window| topmost::owner(window) == pid).or_else(|| topmost::window_of(pid));
-    let shot = capture::window(window.context("the game has no window")?, FIRST_FRAME_WITHIN)?;
+    let window = topmost::foreground().filter(|&window| topmost::owner(window) == pid).or_else(|| window_of(pid));
+    let shot = capture::window(window.context("the game has no window")?.0 as isize, FIRST_FRAME_WITHIN)?;
     client::map::media::jpeg(shot.width, shot.height, &shot.bgra)
 }

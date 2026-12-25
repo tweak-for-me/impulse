@@ -23,6 +23,10 @@ keyhook = { path = "crates/keyhook" }
 launchers = { path = "crates/launchers" }
 logo = { path = "crates/logo" }
 model = { path = "crates/model" }
+overlay = { path = "crates/overlay" }
+# Our own overlay, in the game and over it: impulse-overlay's repository, checked out beside this one.
+overlay-sdk = { path = "../impulse-overlay/crates/sdk", default-features = false, features = ["inside"] }
+overlay-window = { path = "../impulse-overlay/crates/window" }
 pe = { path = "crates/pe" }
 plugins = { path = "crates/plugins" }
 remote = { path = "crates/remote" }

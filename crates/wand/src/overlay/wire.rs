@@ -128,7 +128,7 @@ impl<'a> ToDll<'a> {
     }
 
     pub fn frame(window_id: u32, frame: Texture) -> Self {
-        let Texture { handle, width, height, adapter } = frame;
+        let Texture { handle, width, height, adapter, .. } = frame;
         let dirty_rect = Area { x: 0, y: 0, width, height };
         Self::OffscreenWindowFrameUpdate { window_id, width, height, dirty_rect, shared_handle: handle, adapter_id: adapter.to_string() }
     }
@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn messages_to_the_dll_have_its_field_names() {
         let rect = Rect { x: 10, y: -2, width: 300, height: 200 };
-        let texture = Texture { handle: 0x4000_2142, width: 300, height: 200, adapter: 10370 };
+        let texture = Texture { handle: 0x4000_2142, width: 300, height: 200, adapter: 10370, ready: None };
         let json: Value = serde_json::from_str(&ToDll::window(1, "o-ab-win-9-1", rect, false).json()).unwrap();
         assert_eq!(json["type"], "offscreen-window-info");
         assert_eq!(json["rect"], serde_json::json!({"x": 10, "y": -2, "width": 300, "height": 200}));

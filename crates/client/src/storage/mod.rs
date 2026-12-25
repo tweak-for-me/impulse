@@ -85,6 +85,8 @@ entries! {
     plugins: "plugins",
     plugin_lock: "plugins.lock",
     plugin_cache: "plugin-cache",
+    // Our overlay DLL's copies, one per build (`overlay`).
+    overlay_dll: "overlay",
     // The cheat tables' source's own folder.
     tables: "tables",
     locales: "locales",

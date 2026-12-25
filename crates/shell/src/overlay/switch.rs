@@ -5,10 +5,11 @@ use anyhow::Result;
 use client::bindings::Global;
 use futures::{StreamExt, channel::mpsc};
 use gpui_kit::{AsyncWindowContext, WeakEntity};
+use overlay_window::{HWND, place};
 
 use super::{
     Layer, Mode, Pressed,
-    over::{enter, inside, leave, update_layer},
+    over::{enter, inside, leave, update_layer, window_of},
 };
 
 /// What the window is asked to do.
@@ -34,7 +35,7 @@ pub(super) enum Ask {
 
 pub(super) async fn switch(
     layer: WeakEntity<Layer>,
-    hwnd: isize,
+    hwnd: HWND,
     mut asked: mpsc::UnboundedReceiver<Ask>,
     cx: &mut AsyncWindowContext,
 ) -> Result<()> {
@@ -46,7 +47,7 @@ pub(super) async fn switch(
     Ok(())
 }
 
-async fn answer(layer: &WeakEntity<Layer>, hwnd: isize, ask: Ask, cx: &mut AsyncWindowContext) -> Result<()> {
+async fn answer(layer: &WeakEntity<Layer>, hwnd: HWND, ask: Ask, cx: &mut AsyncWindowContext) -> Result<()> {
     let (mode, live, size, off) = layer.read_with(cx, |layer, cx| {
         let in_game = layer.in_game.read(cx);
         (layer.mode, layer.live(cx), in_game.size(), in_game.off())
@@ -54,7 +55,7 @@ async fn answer(layer: &WeakEntity<Layer>, hwnd: isize, ask: Ask, cx: &mut Async
     // Read here, not told by the ask: a foreground event may be late.
     let front = topmost::foreground();
     // The overlay goes over the live game only, never the desktop or another app.
-    let of_live = |window: isize| live.is_some_and(|pid| topmost::owner(window) == pid);
+    let of_live = |window: HWND| live.is_some_and(|pid| topmost::owner(window) == pid);
     match (mode, ask) {
         (_, Ask::Extra(global)) => layer.update(cx, |_, cx| cx.emit(Pressed(global))),
         // OFF: no ask brings the overlay, the tray's neither.
@@ -62,10 +63,10 @@ async fn answer(layer: &WeakEntity<Layer>, hwnd: isize, ask: Ask, cx: &mut Async
         (Mode::Window { armed }, Ask::Toggle | Ask::Enter) => {
             let in_front = front.filter(|&front| of_live(front));
             let armed = armed.filter(|&game| topmost::is_window(game) && of_live(game));
-            let Some(game) = in_front.or(armed).or_else(|| live.and_then(topmost::window_of)) else { return Ok(()) };
+            let Some(game) = in_front.or(armed).or_else(|| live.and_then(window_of)) else { return Ok(()) };
             // From Impulse or the tray: the game comes forward under the layer.
             if in_front.is_none() {
-                topmost::give_back(game);
+                place::give_back(game);
             }
             enter(layer, hwnd, game, size, cx).await
         }

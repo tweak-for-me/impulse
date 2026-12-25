@@ -102,7 +102,8 @@ impl Bound {
         let slot = self.layers.entry(layer).or_default();
         // Each show is a new frame: the texture's handle stays.
         slot.dirty |= want.is_some();
-        slot.want = want;
+        // The DLL waits for no fence, and one more value makes no other texture.
+        slot.want = want.map(|(rect, texture)| (rect, Texture { ready: None, ..texture }));
     }
 
     pub fn interact(&mut self, layer: u32, on: bool) {

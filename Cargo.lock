@@ -4316,6 +4316,7 @@ dependencies = [
  "journal",
  "log",
  "model",
+ "overlay",
  "plugins",
  "remote",
  "shell",
@@ -5999,6 +6000,71 @@ dependencies = [
 ]
 
 [[package]]
+name = "overlay"
+version = "0.15.0"
+dependencies = [
+ "agent",
+ "anyhow",
+ "disk",
+ "futures",
+ "log",
+ "model",
+ "overlay-sdk",
+ "parking_lot",
+ "sha2 0.10.9",
+ "tempfile",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "overlay-gpu"
+version = "0.1.0"
+dependencies = [
+ "overlay-types",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "overlay-host"
+version = "0.1.0"
+dependencies = [
+ "overlay-gpu",
+ "overlay-protocol",
+ "overlay-types",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "overlay-protocol"
+version = "0.1.0"
+dependencies = [
+ "overlay-types",
+]
+
+[[package]]
+name = "overlay-sdk"
+version = "0.1.0"
+dependencies = [
+ "overlay-gpu",
+ "overlay-host",
+ "overlay-types",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "overlay-types"
+version = "0.1.0"
+
+[[package]]
+name = "overlay-window"
+version = "0.1.0"
+dependencies = [
+ "overlay-gpu",
+ "overlay-types",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "pango"
 version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7553,6 +7619,7 @@ dependencies = [
  "log",
  "logo",
  "model",
+ "overlay-window",
  "parking_lot",
  "qrcodegen",
  "raw-window-handle",
@@ -8521,7 +8588,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 name = "topmost"
 version = "0.15.0"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows 0.62.2",
 ]
 
 [[package]]

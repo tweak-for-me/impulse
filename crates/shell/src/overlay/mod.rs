@@ -1,5 +1,5 @@
 //! The overlay's window: the hotkey turns Impulse's window into a transparent layer over the game in
-//! front, topmost on its monitor and with the input, and back into the window behind the game. Leaving the
+//! front, over its frame and with the input, and back into the window behind the game. Leaving the
 //! game for another window turns it back too, and the game in front again brings the overlay back. Where the
 //! live game's canvas can draw (IN-GAME), the layer goes inside the game's frame instead (`inside`). It also
 //! tells `Glance` whether the live game is in front, and binds the overlay's keys in `Input`.
@@ -25,19 +25,19 @@ use client::bindings::Global;
 use futures::channel::mpsc;
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task, WeakEntity, Window};
 use model::{Key, Trigger};
+use overlay_window::{HWND, place};
 use topmost::{Away, Watch};
 
 use crate::{
     hotkeys::{GlobalsChanged, Hotkeys},
     input::{self, Action, Bound, Input, Scope},
-    placement::reveal,
     run::{GameEvent, Runs},
     settings::Settings,
 };
 pub use caps::{overlay_hotkey, pin_caps};
 pub use hud::{Entered, Hud, Slices, bind_keys};
 use in_game::InGameEvent;
-pub use in_game::{InGame, modes};
+pub use in_game::{Enter, InGame, modes};
 use over::{fullscreen, inside, see_through, update_layer};
 pub use settings::OverlaySettings;
 use switch::{Ask, switch};
@@ -46,9 +46,9 @@ use unavailable::Unavailable;
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     /// `armed`: the game the overlay was left for another window; it comes back with the game.
-    Window { armed: Option<isize> },
+    Window { armed: Option<HWND> },
     /// Over `game`, with the input, or `inside` its frame; `away`: how the window was before, put back on the way out.
-    Over { game: isize, inside: bool, away: Away },
+    Over { game: HWND, inside: bool, away: Away },
 }
 
 struct Pressed(Global);
@@ -60,7 +60,7 @@ pub(super) enum Playing {
     /// The game runs behind another window, or under the overlay.
     Away,
     /// The game's window is in front.
-    Front(isize),
+    Front(HWND),
 }
 
 pub(super) struct Layer {
@@ -69,7 +69,7 @@ pub(super) struct Layer {
     /// `Hotkeys`' app keys, read again as they change.
     keys: Vec<(Global, Key)>,
     asks: mpsc::UnboundedSender<Ask>,
-    hwnd: Option<isize>,
+    hwnd: Option<HWND>,
     watch: Option<Watch>,
     input: Entity<Input>,
     // Inside and ready for keys: set once the layer takes input in the game, cleared first on the way out.
@@ -150,12 +150,12 @@ impl Layer {
     }
 
     /// Keeps the window out of screen captures while the settings say so.
-    fn hide_from_capture(hwnd: isize, settings: &Entity<Settings>, cx: &mut Context<Self>) {
+    fn hide_from_capture(hwnd: HWND, settings: &Entity<Settings>, cx: &mut Context<Self>) {
         let mut hidden = false;
         let mut apply = move |settings: &Settings| {
             let hide = settings.prefs().hide_from_capture;
             if hide != hidden {
-                topmost::exclude_from_capture(hwnd, hide);
+                place::hide_from_capture(hwnd, hide);
                 hidden = hide;
             }
         };
@@ -314,7 +314,7 @@ impl Layer {
         }
     }
 
-    fn seen(&mut self, front: Option<isize>, window: &Window, cx: &mut Context<Self>) {
+    fn seen(&mut self, front: Option<HWND>, window: &Window, cx: &mut Context<Self>) {
         let playing = match self.live(cx) {
             None => Playing::Idle,
             // Without the foreground hook the HUD would stay over whatever comes in front next.
@@ -327,7 +327,7 @@ impl Layer {
             self.playing = playing;
             // Under the game nothing is drawn.
             window.set_cover(match playing {
-                Playing::Front(game) => Some(game),
+                Playing::Front(game) => Some(game.0 as isize),
                 Playing::Idle | Playing::Away => None,
             });
             cx.emit(playing);

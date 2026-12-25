@@ -38,8 +38,10 @@ use std::{path::Path, sync::Arc};
 
 use client::{Load, Registry, locales::UserFont, media::Media, storage::Paths};
 use gpui_kit::{App, Window};
+use overlay_window::HWND;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
+pub use overlay::Enter;
 pub use page::Provided;
 pub use placement::restore as window_placement;
 pub use remote::Serve;
@@ -62,9 +64,9 @@ pub fn init(data_dir: &Path, registry: Arc<Registry>, fonts: Vec<UserFont>, cx: 
     overlay::bind_keys(cx);
 }
 
-fn hwnd(window: &Window) -> Option<isize> {
+fn hwnd(window: &Window) -> Option<HWND> {
     match HasWindowHandle::window_handle(window).map(|handle| handle.as_raw()) {
-        Ok(RawWindowHandle::Win32(handle)) => Some(handle.hwnd.get()),
+        Ok(RawWindowHandle::Win32(handle)) => Some(HWND(handle.hwnd.get() as _)),
         _ => None,
     }
 }

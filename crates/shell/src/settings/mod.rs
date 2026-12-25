@@ -153,6 +153,9 @@ pub struct Prefs {
     pub skip_unconfirmed_warning: bool,
     #[serde(flatten)]
     overlay: OverlayChoice,
+    /// IN-GAME through our own overlay, in a build with it; off by default, an experiment.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_overlay: bool,
     /// What the HUD's Nearby toast shows and when it goes.
     pub nearby: nearby::Settings,
     /// Which notes the overlay shows over the game, and how long.

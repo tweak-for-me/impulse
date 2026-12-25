@@ -57,7 +57,7 @@ pub enum CanvasEvent {
     Input { layer: u32, message: u32, wparam: usize, lparam: isize },
 }
 
-/// In the game's client area, physical pixels.
+/// In the game's frame, its pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,
@@ -75,4 +75,14 @@ pub struct Texture {
     pub height: u32,
     /// The PCI device id of the adapter it lives on: only a game on the same one can open it.
     pub adapter: u32,
+    /// `None`: complete already, or the system has no fences.
+    pub ready: Option<Fence>,
+}
+
+/// When a frame is complete: who copies it in this process waits for it on the GPU, else it may copy the one before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fence {
+    /// An `ID3D11Fence`'s shared handle.
+    pub handle: usize,
+    pub value: u64,
 }

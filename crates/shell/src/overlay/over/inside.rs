@@ -6,15 +6,17 @@ use anyhow::Result;
 use futures::{StreamExt, channel::mpsc};
 use gpui_kit::{AsyncWindowContext, Modifiers, WeakEntity};
 use model::CanvasEvent;
-use topmost::{Area, Away};
+use overlay_window::{Area, HWND, place};
+use topmost::Away;
 
 use crate::{
     input::HudKey,
     overlay::{
         Ask, Layer, Mode, fullscreen,
         in_game::{HUD_LAYER, InGameEvent},
-        reveal, update_layer,
+        update_layer,
     },
+    placement::{fill, put_back},
 };
 
 impl Layer {
@@ -23,7 +25,7 @@ impl Layer {
     }
 
     /// The game the HUD takes keys in, while it is inside and ready.
-    fn typing_into(&self) -> Option<isize> {
+    fn typing_into(&self) -> Option<HWND> {
         match self.mode {
             Mode::Over { game, inside: true, .. } if self.typing => Some(game),
             _ => None,
@@ -58,14 +60,21 @@ impl Layer {
     }
 }
 
-pub(super) async fn enter(
-    layer: &WeakEntity<Layer>,
-    hwnd: isize,
-    game: isize,
-    size: (u32, u32),
-    cx: &mut AsyncWindowContext,
-) -> Result<()> {
-    topmost::cloak(hwnd, true);
+pub(in crate::overlay) fn mirror(window: &gpui_kit::Window, mut send: Box<dyn FnMut(gpui_kit::MirrorFrame)>) {
+    window.mirror_regions(
+        Vec::new(),
+        Box::new(move |frames| {
+            if let [frame] = frames {
+                send(*frame);
+            }
+        }),
+    );
+}
+
+pub(super) async fn enter(layer: &WeakEntity<Layer>, hwnd: HWND, game: HWND, size: (u32, u32), cx: &mut AsyncWindowContext) -> Result<()> {
+    place::cloak(hwnd, true);
+    // Impulse's window is the HUD now, and its preview would show it.
+    topmost::icon_in_previews(hwnd, true);
     // A hidden or minimized window neither draws nor turns fullscreen; it is put back on the way out.
     let away = topmost::restore(hwnd);
     update_layer(layer, cx, |layer, window, cx| {
@@ -81,7 +90,9 @@ pub(super) async fn enter(
         // Before the first frame, so the layer is described with the input; the block waits for the layer.
         layers.interact(HUD_LAYER, true);
         layers.block(true);
-        window.mirror_frames(in_game.frames(HUD_LAYER, (0, 0), || {}));
+        if let Some(frames) = in_game.frames(HUD_LAYER, (0, 0), || {}) {
+            mirror(window, frames);
+        }
         window.mirror_cursor(in_game.cursors(HUD_LAYER));
         window.refresh();
         layer.typing = true;
@@ -99,8 +110,8 @@ pub(super) async fn enter(
 /// Out of the game's frame: put back as it was, behind the game, or in front where the user asked for it (`away`: `None`).
 pub(in crate::overlay) async fn leave(
     layer: &WeakEntity<Layer>,
-    hwnd: isize,
-    game: isize,
+    hwnd: HWND,
+    game: HWND,
     away: Option<Away>,
     cx: &mut AsyncWindowContext,
 ) -> Result<()> {
@@ -122,16 +133,11 @@ pub(in crate::overlay) async fn leave(
     // A capture or a question made inside ends here, as with any window going inactive.
     cx.update(|window, cx| window.hold_active(false, cx))?;
     fullscreen(false, cx).await?;
-    match away {
-        Some(Away::Shown) => topmost::lower(hwnd, Some(game)),
-        Some(away) => {
-            topmost::put_away(hwnd, away);
-            topmost::cloak(hwnd, false);
-            return Ok(());
-        }
-        None => {}
+    topmost::icon_in_previews(hwnd, false);
+    if away.is_some() {
+        place::behind(hwnd, Some(game));
     }
-    reveal(hwnd, cx).await
+    put_back(hwnd, away.unwrap_or(Away::Shown), cx).await
 }
 
 /// The keys our hook takes for the HUD, as keystrokes in the game's layout. Dispatched outside any entity's update:
@@ -152,16 +158,18 @@ pub(in crate::overlay) async fn type_keys(
     Ok(())
 }
 
-/// The window at the game's client area with the size the overlay draws in, right behind the game.
-pub(in crate::overlay) fn fit(hwnd: isize, game: isize, size: Option<(u32, u32)>) {
-    let (Some(Area { left, top, .. }), Some((width, height))) = (topmost::client_area(game), size) else { return };
-    let area = Area { left, top, width: width as i32, height: height as i32 };
-    topmost::lower(hwnd, Some(game));
-    topmost::resize(hwnd, area);
-    // Moved onto a monitor of another scale, GPUI's fullscreen fills that monitor: once more there.
-    if topmost::client_area(hwnd).is_some_and(|now| (now.width, now.height) != (area.width, area.height)) {
-        topmost::resize(hwnd, area);
-    }
+/// The game's client area on the screen, with the size the overlay draws in once known: a game may draw another than its
+/// window's.
+pub(in crate::overlay) fn frame(game: HWND, size: Option<(u32, u32)>) -> Option<Area> {
+    let area = place::area(game)?;
+    Some(size.map_or(area, |(width, height)| Area { width, height, ..area }))
+}
+
+/// The window at the game's frame, right behind the game.
+pub(in crate::overlay) fn fit(hwnd: HWND, game: HWND, size: Option<(u32, u32)>) {
+    let Some(area) = frame(game, size) else { return };
+    place::behind(hwnd, Some(game));
+    fill(hwnd, area);
 }
 
 #[cfg(test)]
@@ -171,7 +179,8 @@ mod tests {
     #[test]
     fn a_key_typed_in_the_game_is_named_as_gpui_names_it_and_a_modifier_is_no_key() {
         let key = |vk: u16| {
-            gpui_platform_windows::keystroke_in(vk, 0, Modifiers::default(), [0; 256], topmost::layout(0)).map(|stroke| stroke.key)
+            gpui_platform_windows::keystroke_in(vk, 0, Modifiers::default(), [0; 256], topmost::layout(HWND::default()))
+                .map(|stroke| stroke.key)
         };
         assert_eq!((key(0x0D).as_deref(), key(0x7B).as_deref()), (Some("enter"), Some("f12")));
         // Sided too: the hook reports them so.

@@ -9,7 +9,9 @@ use futures::{channel::oneshot, future};
 use gpui_kit::{
     App, AsyncWindowContext, Bounds, Context, DisplayId, Entity, Pixels, Size, Subscription, Task, Window, WindowBounds, point, px, size,
 };
+use overlay_window::{Area, HWND, place};
 use serde::{Deserialize, Serialize};
+use topmost::Away;
 use tweak_ui::{Picked, Stage};
 
 /// A move or a resize is a burst of changes: the file is written once the window settles.
@@ -70,7 +72,7 @@ pub fn restore(data_dir: &Path, default: Size<Pixels>, cx: &App) -> (WindowBound
 /// it flashes an empty window and the bare ground first.
 pub fn show(stage: &Entity<Stage>, window: &mut Window, cx: &mut App) {
     let Some(hwnd) = crate::hwnd(window) else { return window.activate_window() };
-    topmost::cloak(hwnd, true);
+    place::cloak(hwnd, true);
     window.activate_window();
     // The sender drops at the picture's `Picked`, or at once when none is being opened.
     let (picked, landed) = oneshot::channel::<()>();
@@ -87,7 +89,7 @@ pub fn show(stage: &Entity<Stage>, window: &mut Window, cx: &mut App) {
 
 /// Uncloaks once a frame of the new layout is on the screen: a next-frame callback runs before its frame
 /// is drawn, so the second one runs after it.
-pub async fn reveal(hwnd: isize, cx: &mut AsyncWindowContext) -> Result<()> {
+pub async fn reveal(hwnd: HWND, cx: &mut AsyncWindowContext) -> Result<()> {
     let (drawn, done) = oneshot::channel();
     cx.update(|window, _| {
         window.refresh();
@@ -98,8 +100,27 @@ pub async fn reveal(hwnd: isize, cx: &mut AsyncWindowContext) -> Result<()> {
         });
     })?;
     future::select(done, pin!(cx.background_executor().timer(REVEAL))).await;
-    topmost::cloak(hwnd, false);
+    place::cloak(hwnd, false);
     Ok(())
+}
+
+/// Put away again as it was before the overlay, or shown once drawn.
+pub async fn put_back(hwnd: HWND, away: Away, cx: &mut AsyncWindowContext) -> Result<()> {
+    if away == Away::Shown {
+        return reveal(hwnd, cx).await;
+    }
+    topmost::put_away(hwnd, away);
+    place::cloak(hwnd, false);
+    Ok(())
+}
+
+/// Our window at `area`, in the order it is in. Whether it took it.
+pub fn fill(hwnd: HWND, area: Area) -> bool {
+    // Moved onto a monitor of another scale, GPUI sizes it anew for that one: once more there.
+    (0..2).any(|_| {
+        place::at(hwnd, area);
+        place::area(hwnd).is_some_and(|now| (now.width, now.height) == (area.width, area.height))
+    })
 }
 
 /// Saves the window's placement once it settles after a move or a resize, or at quit.

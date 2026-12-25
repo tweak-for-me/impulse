@@ -23,7 +23,6 @@ Small Windows and I/O crates; what each may name is `GRAPH`'s. Each is data in, 
 - `keyhook`: a key the hook hides is gone from raw input too, a button or a notch is not (measured on Windows 11): a game reading raw input still gets a click we hide.
 - `tray::claim` is the single-instance mutex, skipped by `app` in a debug build; an update's restart is waited for, not woken.
 - A `WindowIcon` lives while its window shows it: the next is set before the old drops. The tray keeps its own copy of the picture.
-- `topmost::exclusive` is the session's state and lags; `cloak` falls back to a layered window where DWM cannot be read (Wine).
 - `capture::window` misses a topmost window over the target; a layer drawn into its frame is in it.
 - `firewall::reach`: a rule scoped to a service, package, user, interface or another address than the served one counts for nothing (a VPN's allow-all must not read as open).
 - `fetch`: a 304 from GitHub names an encoding with no body, so a 304's body is left unread; WSAEACCES (10013) is a firewall's or antivirus's block (`Trouble::NetworkBlocked`). ureq's own Windows proxy (`win-system-proxy`) is read once and fails on `http=...;https=...`: the registry is read per request instead. A setup script (PAC) is not read.

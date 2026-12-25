@@ -69,7 +69,7 @@ impl Owners {
         window: &mut Window,
         cx: &mut App,
     ) -> Self {
-        let Provided { serve, elevation, cloud, engines: used, prefs } = provided;
+        let Provided { serve, elevation, cloud, engines: used, prefs, overlay } = provided;
         let sources = cx.new(|cx| Sources::new(&registry, cx));
         let settings = cx.new(|cx| Settings::new(prefs, &paths, registry.clone(), &sources, cx));
         let engines = cx.new(|_| Engines::new(used.clone()));
@@ -93,7 +93,7 @@ impl Owners {
         let sync = cx.new(|cx| Syncer::new(cloud.store, cloud.account, maps.clone(), hotkeys.clone(), settings.clone(), &paths, cx));
         let ask = cx.new(|cx| Ask::new(runs.clone(), settings.clone(), window, cx));
         let picker = cx.new(|_| GamePicker::new(library.clone()));
-        let in_game = cx.new(|cx| InGame::new(registry.clone(), &runs, &settings, &trainers, cx));
+        let in_game = cx.new(|cx| InGame::new(registry.clone(), overlay, &runs, &settings, &trainers, cx));
         let layer = cx.new(|cx| Layer::new(&hotkeys, &runs, &settings, input, in_game.clone(), window, cx));
         let cues = cx.new(|cx| Cues::new(&runs, &trainers, &settings, cx));
         let updates = cx.new(|cx| Updates::new(settings.clone(), runs.clone(), &paths, cx));

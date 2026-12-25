@@ -1,6 +1,10 @@
-//! The live game's overlay in the IN-GAME mode: the canvas its source loads into the game, asked for when a run goes
-//! live and dropped when it ends. The in-game HUD (`Layer`) and `Glance` draw their layers on it; whatever fails
-//! leaves them over the game.
+//! The live game's overlay in the IN-GAME mode: the canvas its source, or our own overlay (`backend`), loads into the
+//! game, asked for when a run goes live and dropped when it ends. The in-game HUD (`Layer`) and `Glance` draw their
+//! layers on it; whatever fails leaves them over the game.
+
+mod backend;
+#[cfg(test)]
+mod tests;
 
 use std::{
     cell::{Cell, RefCell},
@@ -12,9 +16,10 @@ use std::{
 use blocking::unblock;
 use client::{Registry, profile::OverlayMode};
 use futures::StreamExt;
-use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, MirrorFrame, Task, WeakEntity};
+use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, MirrorFence, MirrorFrame, Task, WeakEntity};
 use i18n::Key;
-use model::{Canvas, CanvasEvent, Cursor, Failure, FailureKind, Layers, Process, Rect, Texture};
+use model::{Canvas, CanvasEvent, Cursor, Failure, FailureKind, Fence, Layers, Process, Rect, Texture};
+use overlay_window::place;
 
 use crate::{
     run::{GameEvent, Runs},
@@ -22,6 +27,8 @@ use crate::{
     trainer::{TrainerEvent, Trainers},
     ui::key,
 };
+use backend::Backends;
+pub use backend::Enter;
 
 /// The HUD's layer, the whole game's frame with the input, then Glance's panes'.
 pub(super) const HUD_LAYER: u32 = 0;
@@ -58,7 +65,7 @@ const MODES: [(Key, OverlayMode); 3] =
     [(key::OFF, OverlayMode::Off), (key::OVERLAY_MODE_OVER, OverlayMode::Over), (key::OVERLAY_MODE_IN_GAME, OverlayMode::InGame)];
 
 pub struct InGame {
-    registry: Arc<Registry>,
+    backends: Backends,
     runs: Entity<Runs>,
     settings: Entity<Settings>,
     trainers: Entity<Trainers>,
@@ -73,7 +80,7 @@ pub struct InGame {
     // Frame callbacks hold a `Weak`, so dropping this closes the layers whatever they do.
     layers: Option<Rc<dyn Layers>>,
     ready: bool,
-    // When the canvas came, or `None` refused: what `stalled` judges.
+    // When the canvas came, or `None` refused or ended: what `stalled` judges.
     landed: Option<Option<Instant>>,
     size: Option<(u32, u32)>,
     reader: Option<Task<()>>,
@@ -86,7 +93,7 @@ pub struct InGame {
 struct Veil {
     layers: Weak<dyn Layers>,
     shots: Cell<u32>,
-    last: RefCell<Vec<(u32, Rect, Texture)>>,
+    mirrors: RefCell<[Weak<Mirrored>; LAYERS.len()]>,
 }
 
 /// A shot of the game under way: its canvas's layers show again once the last is dropped, whatever ended it.
@@ -96,32 +103,55 @@ impl Drop for Veiled {
     fn drop(&mut self) {
         let Veiled(veil) = self;
         veil.shots.set(veil.shots.get() - 1);
-        let Some(layers) = veil.layers.upgrade().filter(|_| veil.shots.get() == 0) else { return };
-        for &(layer, rect, texture) in veil.last.borrow().iter() {
-            layers.show(layer, rect, texture);
+        if veil.shots.get() == 0 {
+            for mirror in veil.mirrors.borrow().iter().filter_map(Weak::upgrade) {
+                mirror.show();
+            }
         }
     }
 }
 
-impl Veil {
-    /// Keeps `layer`'s frame: whether it may show now.
-    fn keep(&self, layer: u32, rect: Rect, texture: Texture) -> bool {
-        let mut last = self.last.borrow_mut();
-        last.retain(|(kept, ..)| *kept != layer);
-        last.push((layer, rect, texture));
-        self.shots.get() == 0
-    }
-}
-
-/// Held by a mirror's callback: its layer's last frame goes with it.
+/// The frame and its first-show callback live exactly as long as the active mirror.
 struct Mirrored {
     layer: u32,
     veil: Rc<Veil>,
+    at: Cell<(i32, i32)>,
+    last: Cell<Option<Texture>>,
+    previous: Option<((i32, i32), Texture)>,
+    first: Cell<Option<Box<dyn FnOnce()>>>,
 }
 
-impl Drop for Mirrored {
-    fn drop(&mut self) {
-        self.veil.last.borrow_mut().retain(|(layer, ..)| *layer != self.layer);
+impl Mirrored {
+    fn new(veil: &Rc<Veil>, layer: u32, at: (i32, i32), first: impl FnOnce() + 'static) -> Rc<Self> {
+        // A shot may end after a repack starts but before the first replacement draw.
+        let previous = veil.mirrors.borrow()[layer as usize].upgrade().and_then(|old| old.frame());
+        let mirror = Rc::new(Self {
+            layer,
+            veil: veil.clone(),
+            at: Cell::new(at),
+            last: Cell::new(None),
+            previous,
+            first: Cell::new(Some(Box::new(first))),
+        });
+        veil.mirrors.borrow_mut()[layer as usize] = Rc::downgrade(&mirror);
+        mirror
+    }
+
+    fn frame(&self) -> Option<((i32, i32), Texture)> {
+        self.last.get().map(|texture| (self.at.get(), texture)).or(self.previous)
+    }
+
+    fn show(&self) {
+        if self.veil.shots.get() != 0 || !std::ptr::eq(self.veil.mirrors.borrow()[self.layer as usize].as_ptr(), self) {
+            return;
+        }
+        let (Some(layers), Some(((x, y), frame))) = (self.veil.layers.upgrade(), self.frame()) else { return };
+        layers.show(self.layer, Rect { x, y, width: frame.width, height: frame.height }, frame);
+        if self.last.get().is_some()
+            && let Some(first) = self.first.take()
+        {
+            first();
+        }
     }
 }
 
@@ -130,6 +160,7 @@ impl EventEmitter<InGameEvent> for InGame {}
 impl InGame {
     pub fn new(
         registry: Arc<Registry>,
+        own: Option<Enter>,
         runs: &Entity<Runs>,
         settings: &Entity<Settings>,
         trainers: &Entity<Trainers>,
@@ -153,7 +184,7 @@ impl InGame {
         let (runs, settings, trainers) = (runs.clone(), settings.clone(), trainers.clone());
         let reader = None;
         let mut in_game = Self {
-            registry,
+            backends: Backends::new(registry, own),
             runs,
             settings,
             trainers,
@@ -211,12 +242,7 @@ impl InGame {
         }
     }
 
-    /// The overlay in the game answered: layers show from now on.
-    pub(super) fn ready(&self) -> bool {
-        self.ready
-    }
-
-    /// The source refused the canvas, or it came and did not get ready with its size in time.
+    /// The source refused the canvas, or it ended, or it came and did not get ready with its size in time.
     pub(super) fn stalled(&self) -> bool {
         match self.landed {
             Some(Some(at)) => self.size().is_none() && at.elapsed() >= READY_WITHIN,
@@ -242,23 +268,25 @@ impl InGame {
         self.layers.as_deref()
     }
 
-    /// A window's frame callback: each frame goes into the game as `layer` at `at` in its client area; `first` runs
+    /// A window's frame callback: each frame goes into the game as `layer` at `at` in its frame; `first` runs
     /// after the first one.
-    pub(super) fn frames(&self, layer: u32, (x, y): (i32, i32), first: impl FnOnce() + 'static) -> Option<Box<dyn FnMut(MirrorFrame)>> {
-        let (layers, veil) = (Rc::downgrade(self.layers.as_ref()?), self.veil.clone()?);
-        let mirrored = Mirrored { layer, veil };
-        let mut first = Some(first);
-        Some(Box::new(move |MirrorFrame { handle, width, height, adapter }| {
-            let Some(layers) = layers.upgrade() else { return };
-            let (rect, texture) = (Rect { x, y, width, height }, Texture { handle, width, height, adapter });
-            if !mirrored.veil.keep(layer, rect, texture) {
-                return;
-            }
-            layers.show(layer, rect, texture);
-            if let Some(first) = first.take() {
-                first();
-            }
+    pub(super) fn frames(&self, layer: u32, at: (i32, i32), first: impl FnOnce() + 'static) -> Option<Box<dyn FnMut(MirrorFrame)>> {
+        let mirror = Mirrored::new(self.veil.as_ref()?, layer, at, first);
+        Some(Box::new(move |MirrorFrame { handle, width, height, adapter, ready }| {
+            let ready = ready.map(|MirrorFence { handle, value }| Fence { handle, value });
+            mirror.last.set(Some(Texture { handle, width, height, adapter, ready }));
+            mirror.show();
         }))
+    }
+
+    /// A dock moved without changing its pixels.
+    pub(super) fn place(&self, layer: u32, at: (i32, i32)) {
+        if let Some(veil) = &self.veil
+            && let Some(mirror) = veil.mirrors.borrow()[layer as usize].upgrade()
+            && mirror.at.replace(at) != at
+        {
+            mirror.show();
+        }
     }
 
     /// Hides the canvas's layers for a shot of the game; none without a canvas.
@@ -282,7 +310,18 @@ impl InGame {
         }))
     }
 
-    /// Asks the live run's source for a canvas, off the UI thread, in the IN-GAME mode.
+    /// This build has our own overlay to offer.
+    pub fn has_own(&self) -> bool {
+        self.backends.has_own()
+    }
+
+    /// Ours goes only into a game without a sign of an anti-cheat.
+    fn wants_own(&self, cx: &App) -> bool {
+        let clean = self.runs.read(cx).live_install().is_some_and(|install| install.anti_cheat.is_empty());
+        clean && self.settings.read(cx).prefs().own_overlay
+    }
+
+    /// Asks for a canvas in the live game, off the UI thread, in the IN-GAME mode.
     fn enter(&mut self, cx: &mut Context<Self>) {
         self.leave(cx);
         // The ask under way asks again when it lands.
@@ -297,13 +336,14 @@ impl InGame {
         }
         let runs = self.runs.read(cx);
         let Some(process) = runs.process().cloned() else { return };
-        let Some(game) = runs.live_record(cx) else {
-            // No source draws in a game no catalog names.
+        let game = runs.live_record(cx);
+        let own = self.wants_own(cx);
+        let Some(way) = self.backends.choose(&process, game, own) else {
             return self.arrived(self.generation, Err(Failure::new(FailureKind::Unsupported)), cx);
         };
         self.asking = true;
         let bound = self.entered.as_ref() == Some(&process);
-        let (generation, registry, pid, entering) = (self.generation, self.registry.clone(), process.pid, process.clone());
+        let (generation, pid) = (self.generation, process.pid);
         cx.spawn(async move |in_game, cx| {
             // The overlay binds to a window once, as it loads: a game still loading must show its own first.
             let until = Instant::now() + MAIN_WINDOW_WITHIN;
@@ -313,8 +353,8 @@ impl InGame {
             while !bound && !unblock(move || main_window(pid)).await && Instant::now() < until && !stale(&in_game, cx) {
                 cx.background_executor().timer(MAIN_WINDOW_POLL).await;
             }
-            let answer = if stale(&in_game, cx) { None } else { Some(unblock(move || registry.enter(&game, &process)).await) };
-            in_game.update(cx, |in_game, cx| in_game.answered(generation, entering, answer, cx)).ok();
+            let answer = if stale(&in_game, cx) { None } else { Some(unblock(way).await) };
+            in_game.update(cx, |in_game, cx| in_game.answered(generation, process, answer, cx)).ok();
         })
         .detach();
     }
@@ -367,8 +407,7 @@ impl InGame {
         })
         .detach();
         let layers: Rc<dyn Layers> = layers.into();
-        let last = RefCell::default();
-        self.veil = Some(Rc::new(Veil { layers: Rc::downgrade(&layers), shots: Cell::new(0), last }));
+        self.veil = Some(Rc::new(Veil { layers: Rc::downgrade(&layers), shots: Cell::new(0), mirrors: RefCell::default() }));
         self.layers = Some(layers);
         self.reader = Some(cx.spawn(async move |in_game, cx| {
             while let Some(event) = events.next().await {
@@ -403,6 +442,8 @@ impl InGame {
         if generation == self.generation {
             log::debug!("the in-game overlay ended");
             self.drop_canvas(cx);
+            // No other comes unasked: under Wine the hotkey must say so.
+            self.landed = Some(None);
         }
     }
 }
@@ -411,7 +452,7 @@ impl InGame {
 /// splash screen nor the hidden window an Unreal game holds in front while it loads.
 fn main_window(pid: u32) -> bool {
     let window = topmost::foreground().filter(|&window| topmost::owner(window) == pid).or_else(|| topmost::first_window_of(pid));
-    window.and_then(topmost::client_area).is_some_and(|area| area.width >= 640 && area.height >= 480)
+    window.and_then(place::area).is_some_and(|area| area.width >= 640 && area.height >= 480)
 }
 
 /// As GPUI shows it on Windows.
