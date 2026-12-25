@@ -62,8 +62,9 @@ impl Remote {
         if !accepted {
             return None;
         }
+        let token = self.devices.edit(|devices| devices.add(user_agent));
         self.renew(cx);
-        Some(self.devices.edit(|devices| devices.add(user_agent)))
+        Some(token)
     }
 
     /// A face of the current theme, still that once its file is read.

@@ -323,14 +323,24 @@ pub fn hide(window: isize) {
     unsafe { ShowWindow(window as HWND, SW_HIDE) };
 }
 
+/// Our `window` in front, from the tray or minimized, when Windows allows it: it never waits on another app's window.
+pub fn open(window: isize) {
+    unhide(window);
+    // SAFETY: a gone window fails it.
+    unsafe { SetForegroundWindow(window as HWND) };
+}
+
 /// Our `window` in front with the input, from the tray or minimized; works from a hooked press too (`take_input`).
 pub fn bring(window: isize) {
+    unhide(window);
+    // SAFETY: a gone window fails it.
+    unsafe { take_input(window as HWND) };
+}
+
+fn unhide(window: isize) {
     let window = window as HWND;
     // SAFETY: a gone window fails them.
-    unsafe {
-        ShowWindow(window, if IsIconic(window) != 0 { SW_RESTORE } else { SW_SHOW });
-        take_input(window);
-    }
+    unsafe { ShowWindow(window, if IsIconic(window) != 0 { SW_RESTORE } else { SW_SHOW }) };
 }
 
 /// Gives the input back to `game`, restored if it minimized itself.

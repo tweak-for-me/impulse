@@ -75,7 +75,7 @@ impl TrayIcon {
             while let Some(event) = received.next().await {
                 // Outside an update: showing the window runs GPUI's callbacks at once, and an update refuses them.
                 if matches!(event, Event::Open) {
-                    topmost::bring(hwnd);
+                    topmost::open(hwnd);
                     continue;
                 }
                 icon.update(cx, |icon, cx| icon.clicked(event, hwnd, cx)).ok();

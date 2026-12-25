@@ -21,7 +21,8 @@ use windows_sys::Win32::{
 pub use typed::{Held, key_state, layout};
 pub use window::{
     Area, Away, Monitor, bring, client_area, cloak, exclude_from_capture, exclusive, first_window_of, foreground, give_back, hide,
-    is_minimized, is_window, lower, monitor_of, owner, pass_through, place, post_input, put_away, raise, resize, restore, show, window_of,
+    is_minimized, is_window, lower, monitor_of, open, owner, pass_through, place, post_input, put_away, raise, resize, restore, show,
+    window_of,
 };
 
 type Sink = Box<dyn FnMut()>;
