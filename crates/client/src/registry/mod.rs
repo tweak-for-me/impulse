@@ -16,9 +16,9 @@ use futures::{
     stream::{self, BoxStream},
 };
 use model::{
-    AccountMap, AccountMaps, Accounts, Caches, Canvas, Downloads, Draft, Failure, FailureKind, Files, Folder, Folders, Form, Game, Games,
-    ImportKind, ImportStep, Imported, Imports, Locale, Map, MapOffer, Maps, Offer, Overlays, Part, Process, Ref, Setup, SignIn, Snapshot,
-    Source, SourceId, Step, Store, Text, Title, Titles, Trainer, TrainerVersion, Trainers,
+    AccountMap, AccountMaps, Accounts, Caches, Downloads, Draft, Failure, FailureKind, Files, Folder, Folders, Form, Game, Games,
+    ImportKind, ImportStep, Imported, Imports, Locale, Map, MapOffer, Maps, Offer, Part, Ref, Setup, SignIn, Snapshot, Source, SourceId,
+    Step, Store, Text, Title, Titles, Trainer, TrainerVersion, Trainers,
 };
 use parking_lot::{Mutex, RwLock};
 use scope::{Consents, Scope};
@@ -38,15 +38,14 @@ pub struct Capabilities {
     pub downloads: Option<Arc<dyn Downloads>>,
     pub folders: Option<Arc<dyn Folders>>,
     pub caches: Option<Arc<dyn Caches>>,
-    pub overlays: Option<Arc<dyn Overlays>>,
     pub setup: Option<Arc<dyn Setup>>,
     pub imports: Option<Arc<dyn Imports>>,
 }
 
 impl Capabilities {
     fn sources(&self) -> impl Iterator<Item = &dyn Source> {
-        let Self { accounts, games, trainers, maps, account_maps, titles, downloads, folders, caches, overlays, setup, imports } = self;
-        let all: [Option<&dyn Source>; 12] = [
+        let Self { accounts, games, trainers, maps, account_maps, titles, downloads, folders, caches, setup, imports } = self;
+        let all: [Option<&dyn Source>; 11] = [
             accounts.as_deref().map(|source| source as _),
             games.as_deref().map(|source| source as _),
             trainers.as_deref().map(|source| source as _),
@@ -56,7 +55,6 @@ impl Capabilities {
             downloads.as_deref().map(|source| source as _),
             folders.as_deref().map(|source| source as _),
             caches.as_deref().map(|source| source as _),
-            overlays.as_deref().map(|source| source as _),
             setup.as_deref().map(|source| source as _),
             imports.as_deref().map(|source| source as _),
         ];
@@ -259,12 +257,6 @@ impl Registry {
 
     pub fn offers(&self, title: &Ref, locale: &Locale) -> BoxStream<'static, Snapshot<Vec<MapOffer>>> {
         self.snapshot(Scope::cut, Some(title.source()), |c| c.titles.as_ref(), title, |titles| titles.offers(title, locale))
-    }
-
-    /// Blocking: the game's source loads its overlay into `process`; `Unsupported` without one.
-    pub fn enter(&self, game: &Ref, process: &Process) -> Result<Canvas, Failure> {
-        let routed = self.route(game.source(), |c| c.overlays.as_ref());
-        routed.map_or_else(|| Err(unserved(game)), |(source, _)| source.enter(game, process))
     }
 
     /// The bytes behind a URL a source gave, `<source>:...` (blocking).

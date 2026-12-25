@@ -48,9 +48,7 @@ fn wanted(name: &str) -> Option<&str> {
         return None;
     }
     let lib = under.strip_prefix(install::TRAINERLIB).and_then(|rest| rest.strip_prefix('/'));
-    let kept = lib.is_some_and(|file| !file.is_empty() && !file.ends_with('/'))
-        || under == install::GAME_LAUNCHER
-        || install::OVERLAYS.contains(&under);
+    let kept = lib.is_some_and(|file| !file.is_empty() && !file.ends_with('/')) || under == install::GAME_LAUNCHER;
     kept.then_some(inner)
 }
 
@@ -225,12 +223,11 @@ mod tests {
         assert_eq!(path("trainerlib/tophat_service_x64.dll"), inside("trainerlib/tophat_service_x64.dll"));
         assert_eq!(path("trainerlib/stub/TrainerLib_x64.dll"), inside("trainerlib/stub/TrainerLib_x64.dll"));
         assert_eq!(path("auxiliary/GameLauncher.exe"), inside("auxiliary/GameLauncher.exe"));
-        assert_eq!(path("overlay/overlay_game_x64.dll"), inside("overlay/overlay_game_x64.dll"));
         for other in [
             "trainerlib/",
             "trainerlib/stub/",
             "auxiliary/WandAuxiliaryService.exe",
-            "overlay/overlay_addon.node",
+            "overlay/overlay_game_x64.dll",
             "icon.ico",
             "trainerlib/a.dll:x",
         ] {
@@ -276,15 +273,14 @@ mod tests {
         let wanted: Vec<_> = [
             ("trainerlib/tophat_service_x64.dll", noise(3 << 20)),
             ("trainerlib/stub/TrainerLib_x64.dll", b"stub".repeat(100)),
-            ("auxiliary/GameLauncher.exe", b"launcher".repeat(500)),
-            ("overlay/overlay_game_x64.dll", noise(100_000)),
+            ("auxiliary/GameLauncher.exe", noise(100_000)),
         ]
         .map(|(name, data)| (format!("{APP}{name}"), data))
         .into();
         let mut entries = vec![(format!("{APP}trainerlib/"), Vec::new())];
         entries.extend(wanted.iter().cloned());
         entries.extend([
-            (format!("{APP}overlay/overlay_addon.node"), noise(50_000)),
+            (format!("{APP}overlay/overlay_game_x64.dll"), noise(50_000)),
             ("lib/net45/Wand.exe".to_owned(), b"app".to_vec()),
             // Normalizes to a name that is not wanted; the second leaves the package and is not an entry at all.
             (format!("{APP}trainerlib/../../../../evil.dll"), b"evil".to_vec()),
@@ -310,14 +306,14 @@ mod tests {
             true
         })
         .unwrap();
-        assert_eq!(files.len(), 4);
+        assert_eq!(files.len(), wanted.len());
         for (name, data) in &wanted {
             let inside = name.strip_prefix(ROOT).unwrap();
             assert_eq!(&fs::read(dest.join(inside)).unwrap(), data, "{inside}");
         }
         assert!(!dest.join("evil.dll").exists() && !dest.parent().unwrap().join("evil.dll").exists());
         let written: usize = walk(dest).len();
-        assert_eq!(written, 4, "nothing else is written");
+        assert_eq!(written, wanted.len(), "nothing else is written");
         assert!(
             fetched.get() < zip.len() as u64 / 2,
             "the big entry past the wanted ones is not fetched: {} of {}",
@@ -330,7 +326,7 @@ mod tests {
 
     #[test]
     fn a_package_whose_etag_changes_midway_is_refused() {
-        let (zip, _) = sample();
+        let (zip, wanted) = sample();
         let temp = tempfile::tempdir().unwrap();
         let dest = temp.path();
         let calls = Cell::new(0);
@@ -345,7 +341,7 @@ mod tests {
         let same = |from, len| {
             Ok(fetch::Response { status: 206, etag: Some("a".into()), body: memory(&zip)(from, len)?, edge: String::new(), wait: None })
         };
-        assert_eq!(extract(pinned(same), zip.len() as u64, dest, |_, _| true).unwrap().len(), 4);
+        assert_eq!(extract(pinned(same), zip.len() as u64, dest, |_, _| true).unwrap().len(), wanted.len());
         let other = |_, _| Ok(fetch::Response { status: 200, etag: None, body: Vec::new(), edge: String::new(), wait: None });
         assert!(pinned(other)(0, 1).is_err(), "a range answered by anything but a 206");
     }

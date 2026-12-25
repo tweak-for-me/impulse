@@ -190,16 +190,6 @@ fn a_download_goes_to_the_source_its_url_names() {
 }
 
 #[test]
-fn a_game_whose_source_has_no_overlay_is_unsupported() {
-    let (registry, ..) = registry();
-    let process = Process { pid: 1, path: "game.exe".into(), created: 1 };
-    for game in ["a:g", "c:g"] {
-        let refused = registry.enter(&Ref::parse(game).unwrap(), &process).err().map(|failure| failure.kind);
-        assert_eq!(refused, Some(FailureKind::Unsupported), "{game}");
-    }
-}
-
-#[test]
 fn imports_list_every_source_and_go_to_the_one_named() {
     let (registry, ..) = registry();
     let first: Vec<Imported> = block_on(registry.imported().next()).unwrap();

@@ -80,9 +80,8 @@ fn the_real_files_download_and_every_one_is_signed() {
         last.1,
         started.elapsed()
     );
-    assert_eq!(files.len(), 25);
+    assert_eq!(files.len(), 23);
     assert!(install.trainerlib().is_dir() && install.game_launcher().is_file());
-    assert!(install.overlay(true).is_file() && install.overlay(false).is_file());
     assert!(is_ours(data, &install) && newest(data).is_some_and(|found| found == install));
 }
 

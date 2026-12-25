@@ -81,7 +81,7 @@ pub struct Provided {
     pub engines: Arc<Engines>,
     /// Loaded before the engines were composed.
     pub prefs: PrefsFile,
-    /// Our own overlay in the game, in a build with it.
+    /// The overlay in the game, in a build with its DLL.
     pub overlay: Option<Enter>,
 }
 

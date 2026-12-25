@@ -1,5 +1,5 @@
-//! Our own overlay inside a game, an experiment beside a source's: the DLL of `../impulse-overlay` goes into the game,
-//! and its SDK shows the app's layers there and hands back the game's input.
+//! The overlay inside a game: the DLL of `../impulse-overlay` goes into the game, and its SDK shows the app's layers
+//! there and hands back the game's input.
 
 mod canvas;
 #[cfg(test)]

@@ -56,7 +56,7 @@ pub struct GameSession {
     pub since: Instant,
     exit: Shared<agent::Exit>,
     closed: bool,
-    pub install: Install,
+    install: Install,
 }
 
 impl GameSession {

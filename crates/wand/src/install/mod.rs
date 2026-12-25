@@ -23,7 +23,6 @@ pub const PUBLISHERS: &[&str] = &["WeMod LLC", "Daring Development Inc."];
 pub(crate) const UNPACKED: &str = "resources/app.asar.unpacked/static/unpacked";
 pub(crate) const TRAINERLIB: &str = "trainerlib";
 pub(crate) const GAME_LAUNCHER: &str = "auxiliary/GameLauncher.exe";
-pub(crate) const OVERLAYS: [&str; 2] = ["overlay/overlay_game.dll", "overlay/overlay_game_x64.dll"];
 // Wand was WeMod: older installs live under the old name.
 const BRANDS: [&str; 2] = ["Wand", "WeMod"];
 // A folder picked inside an install (down to `trainerlib`) still means that install.
@@ -48,11 +47,6 @@ impl Install {
     /// The stand-in for an anti-cheat's launcher (`proxy`).
     pub fn game_launcher(&self) -> PathBuf {
         unpacked(&self.root, GAME_LAUNCHER)
-    }
-
-    /// The DLL that draws Wand's overlay inside a game of that architecture.
-    pub fn overlay(&self, x64: bool) -> PathBuf {
-        unpacked(&self.root, OVERLAYS[usize::from(x64)])
     }
 
     /// The number of `app-<version>`; empty for a folder named otherwise.

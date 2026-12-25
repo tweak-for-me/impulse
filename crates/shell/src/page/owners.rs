@@ -93,7 +93,7 @@ impl Owners {
         let sync = cx.new(|cx| Syncer::new(cloud.store, cloud.account, maps.clone(), hotkeys.clone(), settings.clone(), &paths, cx));
         let ask = cx.new(|cx| Ask::new(runs.clone(), settings.clone(), window, cx));
         let picker = cx.new(|_| GamePicker::new(library.clone()));
-        let in_game = cx.new(|cx| InGame::new(registry.clone(), overlay, &runs, &settings, &trainers, cx));
+        let in_game = cx.new(|cx| InGame::new(overlay, &runs, &settings, &trainers, cx));
         let layer = cx.new(|cx| Layer::new(&hotkeys, &runs, &settings, input, in_game.clone(), window, cx));
         let cues = cx.new(|cx| Cues::new(&runs, &trainers, &settings, cx));
         let updates = cx.new(|cx| Updates::new(settings.clone(), runs.clone(), &paths, cx));

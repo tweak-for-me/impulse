@@ -133,9 +133,9 @@ fn window_options(data_dir: &Path, cx: &mut App) -> WindowOptions {
     }
 }
 
-/// An experiment: there only with its DLL beside the executable. Not under Wine.
+/// There only with its DLL beside the executable.
 fn overlay(copies: PathBuf) -> Option<shell::Enter> {
-    let exe = env::current_exe().ok().filter(|_| !client::wine())?;
+    let exe = env::current_exe().ok()?;
     let overlay = ::overlay::Overlay::find(exe.parent()?, copies)?;
     Some(Arc::new(move |process| overlay.enter(process)))
 }
@@ -152,7 +152,6 @@ fn wand(data_dir: &Path) -> Slot {
             maps: Some(wand.clone()),
             account_maps: Some(wand.clone()),
             folders: Some(wand.clone()),
-            overlays: Some(wand.clone()),
             downloads: Some(wand.clone()),
             setup: Some(wand.clone()),
             caches: Some(wand.clone()),

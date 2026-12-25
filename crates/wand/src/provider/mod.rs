@@ -19,7 +19,7 @@ use crate::{
     binary,
     catalog::{self, Mark},
     install::{self, files, folder::Setting},
-    locale, map, overlay,
+    locale, map,
     run::Host,
     session, store,
     texts::*,
@@ -133,12 +133,6 @@ impl model::Games for Wand {
                 }
             }
         })
-    }
-}
-
-impl model::Overlays for Wand {
-    fn enter(&self, game: &Ref, process: &model::Process) -> Result<model::Canvas, Failure> {
-        overlay::enter(&self.marks, &self.folder, game, process).map_err(Failure::from)
     }
 }
 

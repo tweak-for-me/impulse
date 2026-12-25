@@ -86,7 +86,7 @@ async fn made(paths: Paths, cx: &mut AsyncApp) -> Result<Made> {
         let maps = cx.new(|cx| Maps::new(registry.clone(), &paths, library.clone(), runs.clone(), trainers.clone(), &sources, cx));
         let input = cx.new(|cx| Input::new(&runs, cx));
         let hotkeys = cx.new(|cx| Hotkeys::new(&paths, &library, trainers.clone(), runs.clone(), input.clone(), window, cx));
-        let in_game = cx.new(|cx| InGame::new(registry, None, &runs, &settings, &trainers, cx));
+        let in_game = cx.new(|cx| InGame::new(None, &runs, &settings, &trainers, cx));
         let layer = cx.new(|cx| Layer::new(&hotkeys, &runs, &settings, input, in_game.clone(), window, cx));
         let docks = cx.new(|_| Docks::load(&paths, DOCKS));
         let notes = cx.new(|cx| Notes::new(&layer, &docks, &TOASTS_DOCK, &maps, &runs, &settings, cx));

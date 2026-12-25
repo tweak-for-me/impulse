@@ -1,14 +1,6 @@
-//! Drawing inside a game's own frame: a source's overlay loaded into the game, which shows the textures it is given.
+//! Drawing inside a game's own frame: the overlay loaded into the game, which shows the textures it is given.
 
 use futures::stream::BoxStream;
-
-use crate::{Failure, Process, Ref, Source};
-
-pub trait Overlays: Source {
-    /// Blocking. Loads the source's overlay into `process`, the running `game`, once per process, and links to it.
-    /// `Unsupported`: not a game it draws in; `Refused`: another host holds the overlay (the source's own app runs).
-    fn enter(&self, game: &Ref, process: &Process) -> Result<Canvas, Failure>;
-}
 
 /// The overlay inside one game. Dropping it closes what it shows and the link; the overlay stays in the game.
 pub struct Canvas {

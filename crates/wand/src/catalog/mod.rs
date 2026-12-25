@@ -17,7 +17,6 @@ pub use cache::{cached, forget, refresh, size};
 pub(crate) const ART_CDN: &str = "https://api-cdn.wemod.com";
 // Bits of a game's `flags`.
 const RETIRED: u64 = 8;
-const OVERLAY_SUPPORTED: u64 = 256;
 // Caps title*release MapOffer fan-out so a pathological catalog below the 64 MiB wire cap cannot OOM.
 const MAX_MAP_OFFERS: usize = 500_000;
 // Room for the games reserved up front (~6,600 in 2026-12), a bound so that bogus entries reserve no more.
@@ -32,8 +31,6 @@ pub struct Marks(Arc<RwLock<HashMap<String, Mark>>>);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Mark {
-    /// Wand's overlay draws in it.
-    pub overlay: bool,
     /// A map of its title follows the player.
     pub live: bool,
     /// A map of its title teleports the player.
@@ -55,7 +52,7 @@ fn parse(json: &[u8], marks: &Marks) -> Result<Vec<Game>> {
     let mut offers = 0;
     for entry in games.into_values().filter_map(read::<Entry>) {
         let maps = index.maps.get(&entry.title_id);
-        let mark = Mark { overlay: entry.flags & OVERLAY_SUPPORTED != 0, ..maps.map(|maps| maps.reach).unwrap_or_default() };
+        let mark = maps.map(|maps| maps.reach).unwrap_or_default();
         if mark != Mark::default() {
             marked.insert(entry.id.clone(), mark);
         }
@@ -259,19 +256,6 @@ mod tests {
     }
 
     #[test]
-    fn the_overlay_draws_only_in_a_game_flagged_for_it() {
-        let json = br#"{"games":{"k":{"id":"1739","titleId":"t","flags":772},"2":{"id":"2","titleId":"t","flags":4},
-            "3":{"id":"3","titleId":"t"},"4":{"id":"4","titleId":"t","flags":"256"}},
-            "titles":{},"platforms":{"standalone":{"apps":[]}}}"#;
-        let marks = Marks::default();
-        parse(json, &marks).unwrap();
-        let draws: Vec<bool> = ["1739", "2", "3", "4", "k"].iter().map(|id| marks.of(id).overlay).collect();
-        assert_eq!(draws, [true, false, false, false, false]);
-        parse(br#"{"games":{},"titles":{},"platforms":{"standalone":{"apps":[]}}}"#, &marks).unwrap();
-        assert!(!marks.of("1739").overlay, "a newer catalog replaces the set");
-    }
-
-    #[test]
     fn a_title_s_maps_say_whether_its_games_follow_and_teleport_the_player() {
         let json = br#"{"games":{"1":{"id":"1","titleId":"a"},"2":{"id":"2","titleId":"b"},"3":{"id":"3","titleId":"c"}},
             "titles":{},"platforms":{"standalone":{"apps":[]}},
@@ -282,5 +266,7 @@ mod tests {
         parse(json, &marks).unwrap();
         let reach = |id| (marks.of(id).live, marks.of(id).teleport);
         assert_eq!([reach("1"), reach("2"), reach("3")], [(true, true), (true, false), (false, false)]);
+        parse(br#"{"games":{},"titles":{},"platforms":{"standalone":{"apps":[]}}}"#, &marks).unwrap();
+        assert_eq!(marks.of("1"), Mark::default(), "a newer catalog replaces the set");
     }
 }

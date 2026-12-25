@@ -217,15 +217,6 @@ impl Runs {
         self.playing.as_ref().map(|game| &game.id)
     }
 
-    pub fn live_record(&self, cx: &App) -> Option<Ref> {
-        self.library.read(cx).game(self.live_game()?)?.record_id().cloned()
-    }
-
-    /// The live game's install, as its run started with it.
-    pub fn live_install(&self) -> Option<&model::Install> {
-        self.playing.as_ref().map(|game| &game.session.install)
-    }
-
     pub fn live_slots(&self) -> impl Iterator<Item = LiveRun<'_>> {
         self.slots.iter().filter_map(|slot| Some(LiveRun { id: slot.id, sheet: slot.sheet, engine: &slot.engine, run: &slot.live()?.run }))
     }

@@ -871,8 +871,6 @@ overlay-mode cbf24a15f8999b8d
 overlay-mode-hint 04f2a95321d30190
 overlay-mode-over aa36d861bb3e24f2
 overlay-mode-in-game 711ea29febfb866b
-overlay-own e84e24281643eaf1
-overlay-own-hint 88c1c52660b819ce
 overlay-unavailable bd7ad4df90d3915d
 overlay-unavailable-body 8ab8e9b78e40eaef
 overlay-unavailable-off 8a6787e7e6ca3df4
@@ -1332,7 +1330,7 @@ wand-engine 5a4e43ba9c333bc7
 wand-mod-broken 0986fc28fe71d590
 wand-engine-hint 3bea1bbefedc47a8
 wand-engine-tag 537f42100766e00a
-wand-engine-about 0e00a339f9c73fa4
+wand-engine-about 96e8f6a4035ab085
 wand-engine-needs-account cda3ccc14e5e4249
 wand-engine-needs-parts 35f6df77d0513305
 wand-folder e19a45f95b06079f

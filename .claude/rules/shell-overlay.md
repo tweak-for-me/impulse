@@ -34,7 +34,6 @@ paths:
 - Over the game the HUD takes the focus and covers the game's frame, as inside; inside, the main window sits cloaked and never activated behind the game, mirrored into layer 0: one HUD, two ways in. Meanwhile previews show Impulse's icon: the window's picture is the HUD's. Stop mirroring before reveal.
 - All passive cards are drawn by one window off the screen, and go into the canvas or a window over the game as whole textures: beside a busy game popups of their own got half the pictures and held the UI thread. Under Wine only into the canvas.
 - No brackets on a HUD card: themes differ in rounding.
-- Our own overlay (`overlay`) is an experiment: off by default, offered only in a build with its DLL, for an installed game without a sign of an anti-cheat. A game keeps the overlay chosen for it first (`in_game/backend.rs`), as two DLLs never share one.
 - A game whose clicks pass the DLL's block keeps OVER THE GAME.
 - The notes never show while the overlay is up, and all go as it comes up or the run ends.
 - A mod's note comes from `RunEvent`, not `TrainerEvent::Set`: that also tells a batch (the mods put back, a reset, a collection) and a refused value going back.

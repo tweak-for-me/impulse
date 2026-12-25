@@ -198,16 +198,15 @@ fn map(owners: &Owners, window: &mut Window, cx: &mut Context<Page>) -> Entity<M
 
 /// Settings with the tabs the other slices draw.
 fn settings_view(owners: &Owners, window: &mut Window, cx: &mut Context<Page>) -> Entity<SettingsView> {
-    let Owners { settings, engines, setup, folders, library, resources, plugins, hotkeys, sync, cues, updates, in_game, .. } = owners;
+    let Owners { settings, engines, setup, folders, library, resources, plugins, hotkeys, sync, cues, updates, .. } = owners;
     let scroll = ScrollHandle::new();
     let updates = cx.new(|cx| UpdatePanel::new(updates.clone(), settings.clone(), cx));
     let resources = cx.new(|cx| ResourcesView::new(resources.clone(), hotkeys.clone(), sync.clone(), scroll.clone(), cx));
     // Its row that names the sync leads to the sync's tab.
     cx.subscribe_in(&resources, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::SYNC, window, cx)).detach();
-    let own = in_game.read(cx).has_own();
     let tabs = Tabs {
         scroll: scroll.clone(),
-        overlay: TabView::new(cx.new(|cx| OverlaySettings::new(hotkeys.clone(), settings.clone(), own, cx)), OverlaySettings::listed),
+        overlay: TabView::new(cx.new(|cx| OverlaySettings::new(hotkeys.clone(), settings.clone(), cx)), OverlaySettings::listed),
         hotkeys: TabView::new(cx.new(|cx| HotkeySettings::new(hotkeys.clone(), cx)), HotkeySettings::listed),
         sounds: TabView::new(cx.new(|cx| SoundsView::new(settings.clone(), cues.clone(), cx)), SoundsView::listed),
         resources: TabView::new(resources, ResourcesView::listed),

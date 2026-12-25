@@ -1,8 +1,7 @@
-//! The live game's overlay in the IN-GAME mode: the canvas its source, or our own overlay (`backend`), loads into the
-//! game, asked for when a run goes live and dropped when it ends. The in-game HUD (`Layer`) and `Glance` draw their
-//! layers on it; whatever fails leaves them over the game.
+//! The live game's overlay in the IN-GAME mode: the canvas our overlay's DLL gives in the game (`Enter`), asked for when
+//! a run goes live and dropped when it ends. The in-game HUD (`Layer`) and `Glance` draw their layers on it; whatever
+//! fails leaves them over the game.
 
-mod backend;
 #[cfg(test)]
 mod tests;
 
@@ -14,7 +13,7 @@ use std::{
 };
 
 use blocking::unblock;
-use client::{Registry, profile::OverlayMode};
+use client::profile::OverlayMode;
 use futures::StreamExt;
 use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, MirrorFence, MirrorFrame, Task, WeakEntity};
 use i18n::Key;
@@ -27,8 +26,9 @@ use crate::{
     trainer::{TrainerEvent, Trainers},
     ui::key,
 };
-use backend::Backends;
-pub use backend::Enter;
+
+/// The overlay's way into a game; blocking.
+pub type Enter = Arc<dyn Fn(&Process) -> Result<Canvas, Failure> + Send + Sync>;
 
 /// The HUD's layer, the whole game's frame with the input, then Glance's panes'.
 pub(super) const HUD_LAYER: u32 = 0;
@@ -41,7 +41,7 @@ const LAYERS: [u32; 5] = [HUD_LAYER, GLANCE_LAYER, NEARBY_LAYER, TOASTS_LAYER, T
 // Past it the overlay enters anyway: a small windowed game.
 const MAIN_WINDOW_WITHIN: Duration = Duration::from_secs(60);
 const MAIN_WINDOW_POLL: Duration = Duration::from_millis(500);
-/// A canvas not ready by then never will be: under Wine the overlay hooks D3D while a Vulkan game presents natively.
+/// A canvas not ready by then never will be: the overlay sees no frame of the game.
 const READY_WITHIN: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy)]
@@ -65,7 +65,8 @@ const MODES: [(Key, OverlayMode); 3] =
     [(key::OFF, OverlayMode::Off), (key::OVERLAY_MODE_OVER, OverlayMode::Over), (key::OVERLAY_MODE_IN_GAME, OverlayMode::InGame)];
 
 pub struct InGame {
-    backends: Backends,
+    /// `None`: a build without the DLL, whose overlay goes over the game.
+    way: Option<Enter>,
     runs: Entity<Runs>,
     settings: Entity<Settings>,
     trainers: Entity<Trainers>,
@@ -159,8 +160,7 @@ impl EventEmitter<InGameEvent> for InGame {}
 
 impl InGame {
     pub fn new(
-        registry: Arc<Registry>,
-        own: Option<Enter>,
+        way: Option<Enter>,
         runs: &Entity<Runs>,
         settings: &Entity<Settings>,
         trainers: &Entity<Trainers>,
@@ -184,7 +184,7 @@ impl InGame {
         let (runs, settings, trainers) = (runs.clone(), settings.clone(), trainers.clone());
         let reader = None;
         let mut in_game = Self {
-            backends: Backends::new(registry, own),
+            way,
             runs,
             settings,
             trainers,
@@ -242,7 +242,7 @@ impl InGame {
         }
     }
 
-    /// The source refused the canvas, or it ended, or it came and did not get ready with its size in time.
+    /// The canvas was refused, or it ended, or it came and did not get ready with its size in time.
     pub(super) fn stalled(&self) -> bool {
         match self.landed {
             Some(Some(at)) => self.size().is_none() && at.elapsed() >= READY_WITHIN,
@@ -310,17 +310,6 @@ impl InGame {
         }))
     }
 
-    /// This build has our own overlay to offer.
-    pub fn has_own(&self) -> bool {
-        self.backends.has_own()
-    }
-
-    /// Ours goes only into a game without a sign of an anti-cheat.
-    fn wants_own(&self, cx: &App) -> bool {
-        let clean = self.runs.read(cx).live_install().is_some_and(|install| install.anti_cheat.is_empty());
-        clean && self.settings.read(cx).prefs().own_overlay
-    }
-
     /// Asks for a canvas in the live game, off the UI thread, in the IN-GAME mode.
     fn enter(&mut self, cx: &mut Context<Self>) {
         self.leave(cx);
@@ -334,11 +323,8 @@ impl InGame {
         if self.mode != OverlayMode::InGame {
             return;
         }
-        let runs = self.runs.read(cx);
-        let Some(process) = runs.process().cloned() else { return };
-        let game = runs.live_record(cx);
-        let own = self.wants_own(cx);
-        let Some(way) = self.backends.choose(&process, game, own) else {
+        let Some(process) = self.runs.read(cx).process().cloned() else { return };
+        let Some(way) = self.way.clone() else {
             return self.arrived(self.generation, Err(Failure::new(FailureKind::Unsupported)), cx);
         };
         self.asking = true;
@@ -353,7 +339,8 @@ impl InGame {
             while !bound && !unblock(move || main_window(pid)).await && Instant::now() < until && !stale(&in_game, cx) {
                 cx.background_executor().timer(MAIN_WINDOW_POLL).await;
             }
-            let answer = if stale(&in_game, cx) { None } else { Some(unblock(way).await) };
+            let game = process.clone();
+            let answer = if stale(&in_game, cx) { None } else { Some(unblock(move || way(&game)).await) };
             in_game.update(cx, |in_game, cx| in_game.answered(generation, process, answer, cx)).ok();
         })
         .detach();
@@ -387,7 +374,7 @@ impl InGame {
     fn arrived(&mut self, generation: u64, answer: Result<Canvas, Failure>, cx: &mut Context<Self>) {
         let Canvas { layers, mut events } = match answer {
             Ok(canvas) => canvas,
-            // Not a game its source draws in, or another host holds the overlay: the HUD stays over the game.
+            // No DLL for this game, or another app draws in it: the HUD stays over the game.
             Err(failure) => {
                 self.landed = Some(None);
                 cx.emit(InGameEvent::Stalled);

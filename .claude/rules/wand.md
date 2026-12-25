@@ -5,7 +5,7 @@ paths:
 
 # Wand source
 
-Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps, the overlay DLL. `app` registers `Wand` through `model`'s capability traits; source-specific behaviour stays here.
+Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps. `app` registers `Wand` through `model`'s capability traits; source-specific behaviour stays here.
 
 ## Invariants
 - Never bundle or commit third-party binaries. Check hashes and publisher signatures (`PUBLISHERS`: WeMod LLC, earlier Daring Development Inc.) before loading one; keep verified images locked until the run ends; the service and plugin match the trainer's architecture.
@@ -16,12 +16,9 @@ Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps, 
 - `launch.proxy` (`proxy.rs`) is the one write into a game's folder: a leftover it cannot account for is refused, never overwritten; a launcher gone beside its backup is put back; dropping the mount restores it.
 - A suspended game is resumed once on any failure or drop. A run waits for Wand's own app (`Plan::rival`); only the user's CLOSE ends it.
 - Never prefetch trainers. A trainer DLL of another hash is a failure; one the CDN cannot give is taken read-only from Wand's own download only when it hashes to the API's.
-- Overlay: only for a game whose catalog `flags` has 256; the DLL is mapped once per process and kept locked until the process is gone; a failed load is not tried again.
 - Game coordinates are never remapped. A PMTiles address is rebuilt from the uuid alone, never from map data.
 
 ## Traps
-- Every overlay CONNECT is answered at once, also from a DLL `enter` has not recorded yet: an unanswered one stays connecting for good.
-- Overlay messages go from the host thread, never inside the DLL's own send, built with serde: a malformed one kills the DLL's thread. The DLL rebuilds its graphics on every disconnect, so a closed canvas only closes its layers.
 - A last session's teardown in the service's process (the game, or the trainer host) is waited for (`Local\TophatService_TeardownComplete_<pid>`, 30 s); only if one was still there does ours failing to dial in mean another trainer holds the game.
 - The proxy stand-in is never held locked: it moves itself aside and puts the launcher back once the game starts.
 - The Squirrel feed's list is asked with a new query each time: the CDN keeps a repeated one (bare or `?id=Wand`) for days, naming a package already removed.
