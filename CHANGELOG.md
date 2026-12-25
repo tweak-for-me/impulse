@@ -18,6 +18,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - Add game shows each store's icon, and GOG too without GOG Galaxy: it opens the game's search on gog.com.
 - Change trainer lists the trainer of your game's own store first. If you use another store's instead, the game's page marks it with a warning. (#123)
 - A mod with several hotkeys shows how many it has. Point at the number to see them all, and which ones clash.
+- The game with a running trainer stands out in the list: its row is tinted, with a bright edge.
 - Row numbers are one setting for all games, in the app and in the overlay: the # button above the mods, now in the overlay too.
 - Scrolling the mods no longer changes a slider under the pointer. The wheel moves a slider only in the mod you selected.
 - A collection can have a hotkey: click the collection, then Hotkey next to Edit. A note over the game says whether it is on.

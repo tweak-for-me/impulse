@@ -36,6 +36,8 @@ const LEAD: f32 = 22.;
 /// A thumbnail beside the name and its badges.
 const BIG: f32 = 36.;
 const DOT: f32 = 5.;
+/// The live game's edge.
+const EDGE: f32 = 3.;
 
 /// What a row shows of its game.
 struct Face<'a> {
@@ -116,6 +118,11 @@ impl Sidebar {
             .relative()
             .flex_none()
             .when(!current && self.row_menu.targets(face.game), |row| row.bg(tk.color.hover))
+            // Washed as a mod that is on. The edge tells it from the open one, washed so too in some looks.
+            .when(self.is_live(&face), |row| {
+                let edge = div().absolute().left_0().top_0().bottom_0().w(px(EDGE)).bg(tk.color.accent.base);
+                row.bg(tk.color.accent.soft).child(edge)
+            })
             .on_mouse_down(MouseButton::Right, Self::on_right(face.game, face.faint && face.away.is_none(), cx));
         if rail {
             let dots = (self.look != Badges::Hidden).then(|| dots(face.marks, cx)).flatten();
@@ -136,6 +143,10 @@ impl Sidebar {
         row.group(GROUP).w_full().h(height).on_hover(move |over, _, cx| hot.write(cx, *over)).child(game).child(star).into_any_element()
     }
 
+    fn is_live(&self, face: &Face) -> bool {
+        self.marks.live.as_ref() == Some(face.game)
+    }
+
     fn star(&self, game: &GameId, cx: &App) -> impl IntoElement + use<> {
         let tk = tokens(cx);
         let (label, glyph, ink) = if self.marks.favorites.contains_key(game) {
@@ -154,7 +165,7 @@ impl Sidebar {
 
     fn line(&self, number: usize, face: &Face, current: bool, cx: &Context<Self>) -> Stateful<Div> {
         let tk = tokens(cx);
-        let name_color = match (current, face.faint) {
+        let name_color = match (current || self.is_live(face), face.faint) {
             (true, _) => tk.color.accent.ink,
             (false, true) => tk.color.text_4,
             (false, false) => tk.color.text_2,
