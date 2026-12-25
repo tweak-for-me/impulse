@@ -46,12 +46,12 @@ pub(super) fn relate(store: &Store, profiles: &Profiles, sheets: &[&Sheet], live
     };
     store
         .clashes(held)
-        .iter()
+        .into_iter()
         .map(|(target, others)| {
             let with: Vec<_> = others.iter().map(|other| (other.clone(), name(other))).collect();
             let names = with.iter().map(|(_, name)| name.as_ref()).collect::<Vec<_>>().join(", ");
             let said = |key| tf(cx, key, &[("names", Arg::Str(&names))]);
-            (target.clone(), Clash { tip: said(key::HOTKEYS_CLASH_TIP), read: said(key::HOTKEYS_ALSO_FIRES), with })
+            (target, Clash { tip: said(key::HOTKEYS_CLASH_TIP), read: said(key::HOTKEYS_ALSO_FIRES), with })
         })
         .collect()
 }

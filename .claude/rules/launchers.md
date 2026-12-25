@@ -32,7 +32,7 @@ The installed games, from each launcher's own records, and the start of a game.
 ## Decisions
 - Installs match Wand's: one launcher install per game, of the store id its record lists first; Wand's installed gate (no build from the version file, not one), but a package's file that is there and refuses reading (a protected Xbox folder) is one, its build unknown. Unlike Wand, a record naming no version file is one, since another release's trainer may serve it.
 - Steam starts with the launch option its app record describes as without anti-cheat, when there is one.
-- A new launcher is one module: `STORE` (its name and mark), listed in `store::STORES`; `apps()`, added to `discover` (to `probe` when it needs a catalog) through `timed`, as a slow scan shows in the debug log; `command()`, added to `start::store`, when its games start; `page()`, added to `store::page`, when it shows one.
+- A new launcher is one module of `stores`: `STORE` (its name and mark), listed in `STORES`; `apps()`, added to `discover` (to `probe` when it needs a catalog) through `timed`, as a slow scan shows in the debug log; `command()`, added to `start::store`, when its games start; `page()`, added to `pages::page`, when it shows one.
 - EA's and Amazon's own ids are in no catalog record: their games are matched by the record's version file in the folder (Amazon's by the name too), for the other launchers an id decides, as in Wand.
 - A game installed while the app runs is noticed when the window comes back, by a whole scan compared with the last one kept: no second list of every launcher's files to watch, and an updated game's build is seen too.
 - GOG's search page, not the game's: its web page is by a slug the catalog does not name.

@@ -1,7 +1,5 @@
 //! The Tophat messages: the `StreamMessage` envelope and the payload tables inside it.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use uuid::Uuid;
@@ -104,7 +102,7 @@ pub fn request(kind: &str, payload: &[u8], seq: u64) -> Vec<u8> {
 }
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_millis() as u64)
+    crate::now().as_millis() as u64
 }
 
 pub fn heartbeat(count: u32) -> Vec<u8> {

@@ -7,7 +7,7 @@ use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use model::Ref;
 use sha2::{Digest, Sha256};
 
-use super::cursor::DEVICE_BYTES;
+use super::own::Kind;
 use crate::{
     map::state::{Replica, Unread, readable},
     storage::hex,
@@ -15,17 +15,9 @@ use crate::{
 
 /// The bundle's format; a newer one is left as it is: never merged, never written over.
 const VERSION: u32 = 1;
-/// The most a bundle may weigh, packed or not: it is bytes another PC wrote.
+/// The most a bundle may weigh, packed or not.
 pub(super) const MAX_BUNDLE: u64 = 32 << 20;
-
-pub(super) fn name(device: &str) -> String {
-    format!("maps-{device}.jsonl.gz")
-}
-
-pub(super) fn is_name(name: &str) -> bool {
-    let device = name.strip_prefix("maps-").and_then(|rest| rest.strip_suffix(".jsonl.gz"));
-    device.is_some_and(|device| device.len() == 2 * DEVICE_BYTES && device.bytes().all(|byte| byte.is_ascii_hexdigit()))
-}
+pub(super) const KIND: Kind = Kind { prefix: "maps-", suffix: ".jsonl.gz", most: MAX_BUNDLE, what: "a bundle of the store" };
 
 /// What a bundle holds: each map's document, checked, and how many were not.
 pub(super) struct Opened {
@@ -34,11 +26,9 @@ pub(super) struct Opened {
 }
 
 /// Unpacks and checks a bundle. Blocking.
-pub(super) fn open(packed: &[u8]) -> Result<Opened, Unread> {
-    if packed.len() as u64 > MAX_BUNDLE {
-        return Err(Unread::Damaged("past the bound".to_owned()));
-    }
-    let bytes = disk::bounded(GzDecoder::new(packed), MAX_BUNDLE).map_err(|e| Unread::Damaged(format!("unpack: {}", e.kind())))?;
+pub(super) fn open(packed: Vec<u8>) -> Result<Opened, Unread> {
+    let bytes =
+        disk::bounded(GzDecoder::new(packed.as_slice()), MAX_BUNDLE).map_err(|e| Unread::Damaged(format!("unpack: {}", e.kind())))?;
     let mut lines = bytes.split(|byte| *byte == b'\n');
     readable(lines.next().unwrap_or_default(), VERSION)?;
     let mut opened = Opened { maps: Vec::new(), damaged: 0 };

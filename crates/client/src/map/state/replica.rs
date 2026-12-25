@@ -207,13 +207,8 @@ mod tests {
             PinEdit,
             tests::{id, map},
         },
-        storage::Paths,
+        storage::temp_paths,
     };
-
-    fn device(name: &str) -> (std::path::PathBuf, Paths) {
-        let dir = std::env::temp_dir().join(format!("impulse-replica-{name}-{}", std::process::id()));
-        (dir.clone(), Paths::new(dir))
-    }
 
     fn names(saved: &Saved) -> Vec<String> {
         let mut names: Vec<_> = saved.my_pins().map(|pin| pin.name.clone()).collect();
@@ -242,7 +237,7 @@ mod tests {
 
     #[test]
     fn two_devices_that_exchange_documents_end_alike_and_the_later_change_wins() {
-        let ((a_dir, a_paths), (b_dir, b_paths), m) = (device("a"), device("b"), id("m"));
+        let (a_paths, b_paths, m) = (temp_paths(), temp_paths(), id("m"));
         let (mut a, mut b) = (Saved::load(&a_paths, &m, &map()), Saved::load(&b_paths, &m, &map()));
         a.toggle_found("p");
         let spring = a.add_pin(Point { x: 0.1, y: 0.2 }, None, "Spring".to_owned(), None);
@@ -268,7 +263,7 @@ mod tests {
         assert_eq!(names(&b), ["Camp"], "a delete is carried over");
         assert!(b.pin(&spring).is_none());
         // Nothing was flushed, so no folder was made.
-        assert!(!a_dir.exists() && !b_dir.exists());
+        assert!(!a_paths.map_data().exists() && !b_paths.map_data().exists());
     }
 
     fn pin_doc(name: &str, deleted: bool) -> Replica {
@@ -299,14 +294,13 @@ mod tests {
 
     #[test]
     fn documents_merged_as_bytes_land_in_the_files_and_come_back_as_bytes() {
-        let (dir, paths) = device("bytes");
+        let paths = temp_paths();
         let m = id("m");
         let claim = crate::map::state::claim(&m).unwrap();
         let (theirs, ours) = (pin_doc("a", false).bytes(), claim.merge(&paths, &[pin_doc("a", false).bytes()]).unwrap());
         assert_eq!(Replica::parse(&ours.bytes).unwrap().bytes(), theirs, "what was taken in is what is held");
         assert_eq!(names(&Saved::open(&paths, &m).unwrap()), ["a"], "and it is on disk");
         assert!(claim.merge(&paths, &[b"{".to_vec()]).is_err());
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

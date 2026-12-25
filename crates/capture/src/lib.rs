@@ -7,9 +7,11 @@ mod readback;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use windows::Win32::Foundation::{HWND, RPC_E_CHANGED_MODE};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
-use windows::Win32::UI::WindowsAndMessaging::IsIconic;
+use windows::Win32::{
+    Foundation::{HWND, RPC_E_CHANGED_MODE},
+    System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
+    UI::WindowsAndMessaging::IsIconic,
+};
 
 /// One frame of a window: BGRA, rows tight (`width * 4` bytes each), top-down.
 pub struct Shot {
@@ -61,8 +63,10 @@ impl Drop for Apartment {
 mod tests {
     use std::time::Duration;
 
-    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
-    use windows::core::{PCWSTR, w};
+    use windows::{
+        Win32::UI::WindowsAndMessaging::FindWindowW,
+        core::{PCWSTR, w},
+    };
 
     /// Needs a desktop session with a taskbar, hence ignored.
     #[test]

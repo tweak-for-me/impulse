@@ -2,7 +2,7 @@ use model::{Apply, Args, Shown, Text};
 
 use super::*;
 use crate::trainer::{
-    settle_key,
+    Step, settle_key,
     tests::{cheat, sheet_with},
 };
 

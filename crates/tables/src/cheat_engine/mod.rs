@@ -4,12 +4,10 @@
 mod get;
 
 use std::{
+    cmp::Reverse,
     env, fs, io, mem,
     path::{Path, PathBuf},
-    sync::{
-        Mutex, MutexGuard,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::atomic::{AtomicU64, Ordering},
     time::UNIX_EPOCH,
 };
 
@@ -17,12 +15,12 @@ use anyhow::{Context, Result, anyhow, ensure};
 use disk::Stored;
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use model::{Elsewhere, Failure, FailureKind, Folder, Part, Ref, Text};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{
     engine::EXE,
-    lock,
     texts::{FOLDER, FOLDER_EMPTY, FOLDER_HINT, FOLDER_OLD, FOLDER_OURS, PART_ABOUT, PART_SITE, text},
 };
 
@@ -65,7 +63,7 @@ struct Ending<'a>(&'a Mutex<Progress>);
 
 impl Drop for Ending<'_> {
     fn drop(&mut self) {
-        *lock(self.0) = Progress::default();
+        *self.0.lock() = Progress::default();
     }
 }
 
@@ -105,7 +103,7 @@ impl CheatEngine {
     }
 
     fn pick(&self, newest: impl FnOnce() -> Option<Install>) -> Option<Install> {
-        let chosen = self.chosen().folder.clone();
+        let chosen = self.chosen.lock().folder.clone();
         chosen.and_then(|dir| self.resolve(&dir)).or_else(newest)
     }
 
@@ -168,7 +166,7 @@ impl CheatEngine {
         let installer = get::Installer::download(&self.setup, progress)?;
         ensure!(installing(), "nobody is waiting for Cheat Engine");
         // Held until the new install is chosen: no copy reads an install being written, and one waiting reads the new.
-        let _copying = lock(&self.copying);
+        let _copying = self.copying.lock();
         installer.run()?;
         drop(installer);
         let found = installs().into_iter().next().filter(|install| install.version >= get::VERSION);
@@ -188,7 +186,7 @@ impl CheatEngine {
     /// comes when no copy follows.
     pub fn subscribe(&self) -> UnboundedReceiver<(u64, u64)> {
         let (tx, rx) = mpsc::unbounded();
-        let mut progress = lock(&self.progress);
+        let mut progress = self.progress.lock();
         if let Some(last) = progress.last {
             let _ = tx.unbounded_send(last);
         }
@@ -197,7 +195,7 @@ impl CheatEngine {
     }
 
     fn report(&self, done: u64, total: u64) {
-        let mut progress = lock(&self.progress);
+        let mut progress = self.progress.lock();
         progress.last = Some((done, total));
         progress.watchers.retain(|tx| tx.unbounded_send((done, total)).is_ok());
     }
@@ -206,53 +204,55 @@ impl CheatEngine {
     /// the other copies: no CE of this session ran from them, and one of another keeps its files open.
     pub fn copy(&self) -> Result<PathBuf> {
         // Taken first: the install is read and stamped after any installer that was running.
-        let mut swept = lock(&self.copying);
+        let mut swept = self.copying.lock();
         let _ending = Ending(&self.progress);
         let install = self.install().ok_or_else(|| anyhow!("no Cheat Engine").context(missing()))?;
         install.usable().map_err(|old| {
             anyhow!("Cheat Engine {} in {} is older than {}", dotted(install.version), install.dir.display(), short(OLDEST)).context(old)
         })?;
-        let copy = self.copies.join(&install.stamp);
         if !mem::replace(&mut *swept, true) {
-            for entry in fs::read_dir(&self.copies).into_iter().flatten().flatten() {
-                if entry.file_name() != install.stamp.as_str() {
-                    let _ = fs::remove_dir_all(entry.path());
-                }
-            }
+            self.sweep(&install.stamp);
         }
+        let copy = self.copies.join(&install.stamp);
         if !copy.join(EXE).is_file() {
-            let staged = self.copies.join(format!("{}{STAGED}", install.stamp));
-            let _ = fs::remove_dir_all(&staged);
-            // Without its scripts: they would ask what no one sees on CE's desktop, or reach the network.
-            let tree = walk(&install.dir, Path::new(""), Some("autorun")).with_context(|| format!("read {}", install.dir.display()))?;
-            let total = tree.iter().filter_map(|(_, bytes)| *bytes).sum();
-            let mut done = 0;
-            self.report(done, total);
-            fs::create_dir_all(staged.join("autorun")).with_context(|| format!("create {}", staged.display()))?;
-            for (path, bytes) in &tree {
-                let (from, to) = (install.dir.join(path), staged.join(path));
-                if bytes.is_none() {
-                    fs::create_dir_all(&to).with_context(|| format!("create {}", to.display()))?;
-                    continue;
-                }
-                done += fs::copy(&from, &to).with_context(|| format!("copy {}", from.display()))?;
-                self.report(done, total);
-            }
-            disk::rename(&staged, &copy).with_context(|| format!("move {} to {}", staged.display(), copy.display()))?;
+            self.make(&install, &copy)?;
         }
         Ok(copy)
     }
 
-    /// Saves `folder` (`None`: follow the newest), unless a newer call was made meanwhile.
-    fn choose(&self, call: u64, folder: Option<&Path>) {
-        let mut chosen = self.chosen();
-        if call == self.calls.load(Ordering::SeqCst) {
-            chosen.edit(|saved| saved.folder = folder.map(Path::to_path_buf));
+    fn sweep(&self, kept: &str) {
+        for entry in fs::read_dir(&self.copies).into_iter().flatten().flatten().filter(|entry| entry.file_name() != kept) {
+            let _ = fs::remove_dir_all(entry.path());
         }
     }
 
-    fn chosen(&self) -> MutexGuard<'_, Stored<Saved>> {
-        lock(&self.chosen)
+    /// Without the install's scripts: they would ask what no one sees on CE's desktop, or reach the network.
+    fn make(&self, install: &Install, copy: &Path) -> Result<()> {
+        let staged = self.copies.join(format!("{}{STAGED}", install.stamp));
+        let _ = fs::remove_dir_all(&staged);
+        let tree = walk(&install.dir, Path::new(""), Some("autorun")).with_context(|| format!("read {}", install.dir.display()))?;
+        let total = tree.iter().filter_map(|(_, bytes)| *bytes).sum();
+        let mut done = 0;
+        self.report(done, total);
+        fs::create_dir_all(staged.join("autorun")).with_context(|| format!("create {}", staged.display()))?;
+        for (path, bytes) in &tree {
+            let (from, to) = (install.dir.join(path), staged.join(path));
+            if bytes.is_none() {
+                fs::create_dir_all(&to).with_context(|| format!("create {}", to.display()))?;
+                continue;
+            }
+            done += fs::copy(&from, &to).with_context(|| format!("copy {}", from.display()))?;
+            self.report(done, total);
+        }
+        disk::rename(&staged, copy).with_context(|| format!("move {} to {}", staged.display(), copy.display()))
+    }
+
+    /// Saves `folder` (`None`: follow the newest), unless a newer call was made meanwhile.
+    fn choose(&self, call: u64, folder: Option<&Path>) {
+        let mut chosen = self.chosen.lock();
+        if call == self.calls.load(Ordering::SeqCst) {
+            chosen.edit(|saved| saved.folder = folder.map(Path::to_path_buf));
+        }
     }
 }
 
@@ -288,7 +288,7 @@ fn installs() -> Vec<Install> {
     let folders = roots.flat_map(|root| fs::read_dir(root).into_iter().flatten().flatten());
     let named = folders.filter(|entry| entry.file_name().to_string_lossy().to_lowercase().starts_with("cheat engine"));
     let mut found: Vec<Install> = named.filter_map(|entry| resolve(&entry.path())).collect();
-    found.sort_by_key(|install| std::cmp::Reverse(install.version));
+    found.sort_by_key(|install| Reverse(install.version));
     found
 }
 
@@ -345,8 +345,9 @@ mod tests {
     #[test]
     #[ignore = "installs Cheat Engine"]
     fn the_pinned_installer_installs_its_release() {
-        let root = env::temp_dir().join(format!("impulse-ce-get-{}", std::process::id()));
-        let ce = CheatEngine::load(&root);
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let ce = CheatEngine::load(root);
         let mut reads = 0;
         let progress = |_, _| {
             reads += 1;
@@ -357,6 +358,5 @@ mod tests {
         let part = ce.part();
         assert!(part.found.is_some() && part.newer.is_none(), "{:?} -> {:?}", part.found, part.newer);
         assert_eq!(fs::read_dir(root.join(get::DIR)).unwrap().count(), 0, "the installer is not kept");
-        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -1,7 +1,7 @@
 //! The user's pictures and clips no pin, icon or pack points at: CLEAN UP's. A deleted record's names do not count.
 
 use std::{
-    fs, io,
+    fs,
     path::{Path, PathBuf},
 };
 
@@ -41,10 +41,7 @@ pub fn clean_up(paths: &Paths) -> Result<u64> {
 }
 
 fn names(dir: &Path, out: &mut HashSet<String>) -> Result<()> {
-    let entries = match fs::read_dir(dir) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-        entries => entries.with_context(|| format!("list {}", dir.display()))?,
-    };
+    let Some(entries) = disk::found(fs::read_dir(dir)).with_context(|| format!("list {}", dir.display()))? else { return Ok(()) };
     for entry in entries {
         let path = entry.with_context(|| format!("list {}", dir.display()))?.path();
         if path.is_dir() {
@@ -72,13 +69,14 @@ fn strings(value: &Value, out: &mut HashSet<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::map::media::{keep, keep_icon};
+    use crate::{
+        map::media::{keep, keep_icon},
+        storage::temp_paths,
+    };
 
     #[test]
     fn a_file_no_state_file_names_is_unused_and_a_state_that_does_not_read_keeps_them_all() {
-        let dir = std::env::temp_dir().join(format!("impulse-unused-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let paths = Paths::new(dir.clone());
+        let paths = temp_paths();
         let media = paths.map_media();
         let (pin, packed, icon, loose, dropped) = (
             keep(&media, b"\xFF\xD8\xFF pin").unwrap(),
@@ -110,6 +108,5 @@ mod tests {
         assert!(clean_up(&paths).unwrap() > 0);
         assert!(!media.join(&loose).exists() && media.join(&pin).exists() && media.join(&packed).exists() && media.join(&icon).exists());
         assert!(media.join("staged.tmp").exists(), "a file not named by its content is not ours to remove");
-        fs::remove_dir_all(dir).unwrap();
     }
 }

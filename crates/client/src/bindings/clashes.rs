@@ -6,31 +6,7 @@ use model::{Cheat, Chord, Ref, Trigger};
 
 use super::{Global, Store, Target, ValueKey};
 
-/// For each hotkey another fires with, those others.
-#[derive(Default)]
-pub struct Clashes(HashMap<Target, Vec<Target>>);
-
-impl Clashes {
-    pub fn of(&self, target: &Target) -> &[Target] {
-        self.0.get(target).map_or(&[], Vec::as_slice)
-    }
-
-    /// Each hotkey that clashes, and with what.
-    pub fn iter(&self) -> impl Iterator<Item = (&Target, &[Target])> {
-        self.0.iter().map(|(target, others)| (target, others.as_slice()))
-    }
-
-    /// Each pair of `a` and `b` that fires together, both ways; `same`: they are one list, a hotkey is not its own.
-    fn among(&mut self, a: &[(Target, Trigger)], b: &[(Target, Trigger)], same: bool) {
-        for (at, (one, fires)) in a.iter().enumerate() {
-            let others = if same { &b[at + 1..] } else { b };
-            for (other, _) in others.iter().filter(|(_, with)| fires.co_fires(*with)) {
-                self.0.entry(one.clone()).or_default().push(other.clone());
-                self.0.entry(other.clone()).or_default().push(one.clone());
-            }
-        }
-    }
-}
+type Clashes = HashMap<Target, Vec<Target>>;
 
 /// A sheet's keys, as laid on it.
 pub struct Bound<'a> {
@@ -44,12 +20,13 @@ pub struct Bound<'a> {
 }
 
 impl Store {
-    /// A sheet clashes with itself and the app. Only live sheets also clash with one another.
+    /// For each hotkey another fires with, those others. A sheet clashes with itself and the app; only live sheets
+    /// also clash with one another.
     pub fn clashes<'a>(&self, sheets: impl IntoIterator<Item = Bound<'a>>) -> Clashes {
         let globals: Vec<_> =
             Global::ALL.into_iter().filter_map(|global| Some((Target::Global(global), Trigger::Key(self.global(global)?)))).collect();
         let mut clashes = Clashes::default();
-        clashes.among(&globals, &globals, true);
+        relate(&mut clashes, &globals, &globals, true);
         let mut armed = Vec::new();
         for Bound { trainer, cheats, slots, values, collections, live } in sheets {
             let collections =
@@ -70,13 +47,24 @@ impl Store {
                 })
                 .chain(collections)
                 .collect();
-            clashes.among(&bound, &bound, true);
-            clashes.among(&bound, &globals, false);
+            relate(&mut clashes, &bound, &bound, true);
+            relate(&mut clashes, &bound, &globals, false);
             if live {
-                clashes.among(&bound, &armed, false);
+                relate(&mut clashes, &bound, &armed, false);
                 armed.extend(bound);
             }
         }
         clashes
+    }
+}
+
+/// Each pair of `a` and `b` that fires together, both ways; `same`: they are one list, a hotkey is not its own.
+fn relate(clashes: &mut Clashes, a: &[(Target, Trigger)], b: &[(Target, Trigger)], same: bool) {
+    for (at, (one, fires)) in a.iter().enumerate() {
+        let others = if same { &b[at + 1..] } else { b };
+        for (other, _) in others.iter().filter(|(_, with)| fires.co_fires(*with)) {
+            clashes.entry(one.clone()).or_default().push(other.clone());
+            clashes.entry(other.clone()).or_default().push(one.clone());
+        }
     }
 }

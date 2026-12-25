@@ -23,7 +23,11 @@ futures.workspace = true
 getrandom.workspace = true
 icu_normalizer.workspace = true
 log.workspace = true
+parking_lot.workspace = true
 roxmltree.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

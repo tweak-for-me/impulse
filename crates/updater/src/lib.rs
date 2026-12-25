@@ -5,10 +5,11 @@ mod changelog;
 mod feed;
 mod install;
 
-pub use changelog::{Section, base, sections};
-pub use feed::{Channel, Check, Fetched, Limited, Release, check, newer, parse};
-pub use install::{cleanup, download, restart, restart_elevated, restarted, swap};
 pub use semver::Version;
+
+pub use changelog::{Section, base, sections};
+pub use feed::{Channel, Check, Fetched, Limited, Release, check, newer};
+pub use install::{cleanup, download, restart, restart_elevated, restarted, swap};
 
 pub fn current() -> Version {
     Version::parse(env!("CARGO_PKG_VERSION")).expect("the workspace version is semver")

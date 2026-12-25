@@ -132,6 +132,20 @@ impl Stage {
         }
     }
 
+    /// Turns the camera on toward the angle asked for.
+    fn ease_turn(&mut self, seconds: f64, window: &mut Window) {
+        let (Some(to), Some(camera)) = (self.turn, &mut self.camera) else { return };
+        let left = arc(camera.angle(), to);
+        if left.abs() < TILT {
+            camera.set_angle(to);
+            self.turn = None;
+            // The north button goes with the next frame.
+            window.request_animation_frame();
+        } else {
+            camera.set_angle(camera.angle() + left * (1. - (-seconds / TURN).exp()));
+        }
+    }
+
     /// Advances what moves by the time since the last frame; asks for the next one while anything does, and for the walk's
     /// only once it shows. `turns`: the map turns with the player.
     pub(super) fn animate(
@@ -151,17 +165,7 @@ impl Stage {
         {
             self.glide = None;
         }
-        if let (Some(to), Some(camera)) = (self.turn, &mut self.camera) {
-            let left = arc(camera.angle(), to);
-            if left.abs() < TILT {
-                camera.set_angle(to);
-                self.turn = None;
-                // The north button goes with the next one.
-                window.request_animation_frame();
-            } else {
-                camera.set_angle(camera.angle() + left * (1. - (-seconds / TURN).exp()));
-            }
-        }
+        self.ease_turn(seconds, window);
         // What a turn by one radian and a move across the plane cover on the view, in device pixels.
         let scale = f64::from(window.scale_factor());
         let reach = if turns { size.0.hypot(size.1) / 2. } else { f64::from(CONE) } * scale;

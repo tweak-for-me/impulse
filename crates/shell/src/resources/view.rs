@@ -1,6 +1,6 @@
 //! The RESOURCES tab: what takes how much, each cache's CLEAR, the media limit, the user's own data.
 
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::{hash::BuildHasher, path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, EventEmitter, Hsla, IntoElement, Render, SharedString, Stateful, Window,
@@ -10,11 +10,12 @@ use gpui_kit::{
 };
 use i18n::Key;
 use model::{Clear, Ref};
+use rustc_hash::FxBuildHasher;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        Press, Shade, Size, Variant, anchor, badge, button, button_with_icon, collapsible, eyebrow, hint, icon, pressable, progress,
-        segmented, text as drawn, title,
+        MeasuredRows, Press, Shade, Size, Variant, anchor, badge, button, button_with_icon, collapsible, eyebrow, hint, icon, pressable,
+        progress, segmented, text as drawn, title,
     },
 };
 
@@ -116,12 +117,12 @@ impl RenderOnce for ProgressMaps {
         let resources = view.read(cx).resources.read(cx);
         let revision = resources.revision;
         let shown = resources.maps.read(cx).in_use(cx).map(|id| id.cloned());
-        let key = std::hash::BuildHasher::hash_one(&rustc_hash::FxBuildHasher, (revision, &shown));
+        let key = FxBuildHasher.hash_one((revision, &shown));
         let in_use = move |id: &Ref| shown.iter().flatten().any(|map| map == id);
         let tabs = window.use_keyed_state(("map-tabs", key as usize), cx, |_, _| {
             (0..scan.maps.len()).filter(|&i| !in_use(&scan.maps[i].id)).collect::<Rc<[usize]>>()
         });
-        let run = tweak_ui::widgets::MeasuredRows {
+        let run = MeasuredRows {
             count: scan.maps.len(),
             revision: revision as u64,
             tabs: tabs.read(cx).clone(),

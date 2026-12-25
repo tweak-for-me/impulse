@@ -1,11 +1,5 @@
 //! The custom title bar: gaps drag the window, controls occlude the drag area.
 
-use super::{Page, decor, notices::SignedOut};
-use crate::{
-    remote::RemoteView,
-    search::Search,
-    ui::{anchor, assets::Icon, key, text::t},
-};
 use std::cell::RefCell;
 
 use gpui_kit::{
@@ -15,6 +9,13 @@ use gpui_kit::{
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, capped, clipped, icon, icon_button, pressable, text, tip},
+};
+
+use super::{Page, decor, notices::SignedOut};
+use crate::{
+    remote::RemoteView,
+    search::Search,
+    ui::{anchor, assets::Icon, key, text::t},
 };
 
 pub(super) const HEIGHT: f32 = 52.;

@@ -64,6 +64,11 @@ pub(super) struct Moving {
     pub grab: Pixel,
 }
 
+/// A press that went `by` is no click.
+fn is_drag(by: gpui_kit::Point<Pixels>) -> bool {
+    by.x.abs().max(by.y.abs()) > px(CLICK_SLACK)
+}
+
 impl Stage {
     pub(super) fn key_zoom(&mut self, factor: f64, cx: &mut Context<Self>) {
         let (width, height) = self.size();
@@ -176,34 +181,10 @@ impl Stage {
     /// `over`: the cursor is on the map itself, not on something over it.
     pub(super) fn moved(&mut self, event: &MouseMoveEvent, over: bool, cx: &mut Context<Self>) {
         let (Some(camera), Some(map)) = (self.camera, self.map(cx)) else { return };
-        let pixel = self.pixel(event.position);
-        if let Some(drag) = &mut self.drag {
-            // Released outside the window: the up never came.
-            if event.pressed_button != Some(drag.button) {
-                self.drag = None;
-                cx.notify();
-                return;
-            }
-            let by = event.position - drag.last;
-            drag.moved |= by.x.abs().max(by.y.abs()) > px(CLICK_SLACK);
-            if drag.moved {
-                drag.last = event.position;
-                let turning = match &mut drag.grip {
-                    Grip::Pin(moving) => {
-                        moving.cursor = event.position;
-                        return cx.notify();
-                    }
-                    grip => matches!(grip, Grip::Turn),
-                };
-                if turning {
-                    self.hand_turn(self.across(by.x), cx);
-                } else {
-                    self.hand_pan((by.x.into(), by.y.into()));
-                    cx.notify();
-                }
-            }
-            return;
+        if self.drag.is_some() {
+            return self.dragged(event, cx);
         }
+        let pixel = self.pixel(event.position);
         let mark = if over { self.hit_mark(&camera, pixel, cx) } else { None };
         let hit = if over && mark.is_none() { self.hit(&map, &camera, pixel, cx) } else { None };
         let hovered = hit.filter(|marker| marker.count == 1).map(|marker| marker.pin);
@@ -225,6 +206,26 @@ impl Stage {
         }
     }
 
+    fn dragged(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let Some(drag) = self.drag.as_mut().filter(|drag| event.pressed_button == Some(drag.button)) else {
+            // Released outside the window: the up never came.
+            self.drag = None;
+            return cx.notify();
+        };
+        let by = event.position - drag.last;
+        drag.moved |= is_drag(by);
+        if !drag.moved {
+            return;
+        }
+        drag.last = event.position;
+        match &mut drag.grip {
+            Grip::Pin(moving) => moving.cursor = event.position,
+            Grip::Turn => return self.hand_turn(self.across(by.x), cx),
+            Grip::Pan => self.hand_pan((by.x.into(), by.y.into())),
+        }
+        cx.notify();
+    }
+
     /// The chip shows once the cursor rests on a pin, so passing over pins does not flash it.
     pub(super) fn hover(&mut self, pin: Option<usize>, cx: &mut Context<Self>) {
         (self.shown.hovered, self.shown.chip, self.shown.hovered_region) = (pin, None, None);
@@ -244,40 +245,44 @@ impl Stage {
     }
 
     pub(super) fn released(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
-        if self.drag.as_ref().is_none_or(|drag| drag.button != event.button) {
-            return;
-        }
-        let Some(drag) = self.drag.take() else { return };
+        let Some(drag) = self.drag.take_if(|drag| drag.button == event.button) else { return };
         let (Some(camera), Some(map)) = (self.camera, self.map(cx)) else { return };
-        let (pixel, by) = (self.pixel(event.position), event.position - drag.last);
+        let by = event.position - drag.last;
         // The last move may come short of the release.
-        if drag.moved || by.x.abs().max(by.y.abs()) > px(CLICK_SLACK) {
-            match drag.grip {
-                Grip::Pin(mut moving) => {
-                    moving.cursor = event.position;
-                    let at = camera.to_plane(self.tip(&moving), self.size());
-                    self.board.update(cx, |board, cx| board.move_mark(&moving.id, at, cx));
-                }
-                Grip::Turn => {
-                    self.hand_turn(self.across(by.x), cx);
-                    if self.camera.is_some_and(|camera| camera.angle().abs() < NORTH_SNAP) {
-                        self.turn_to(0., cx);
-                    }
-                }
-                Grip::Pan => {}
-            }
-            return;
+        if drag.moved || is_drag(by) {
+            return self.dropped(drag.grip, event.position, by.x, &camera, cx);
         }
         // A middle click is no click.
-        if drag.button != MouseButton::Left {
-            return;
+        if drag.button == MouseButton::Left {
+            self.clicked(drag.grip, self.pixel(event.position), &camera, &map, cx);
         }
+    }
+
+    /// Ends a drag at `cursor`, `by` further across the view than its last move.
+    fn dropped(&mut self, grip: Grip, cursor: gpui_kit::Point<Pixels>, by: Pixels, camera: &Camera, cx: &mut Context<Self>) {
+        match grip {
+            Grip::Pin(mut moving) => {
+                moving.cursor = cursor;
+                let at = camera.to_plane(self.tip(&moving), self.size());
+                self.board.update(cx, |board, cx| board.move_mark(&moving.id, at, cx));
+            }
+            Grip::Turn => {
+                self.hand_turn(self.across(by), cx);
+                if self.camera.is_some_and(|camera| camera.angle().abs() < NORTH_SNAP) {
+                    self.turn_to(0., cx);
+                }
+            }
+            Grip::Pan => {}
+        }
+    }
+
+    fn clicked(&mut self, grip: Grip, pixel: Pixel, camera: &Camera, map: &Map, cx: &mut Context<Self>) {
         // An Alt press that did not move is a click on its pin, wherever the camera went since.
-        let pressed_pin = match drag.grip {
+        let pressed_pin = match grip {
             Grip::Pin(moving) => Some(moving.id),
             _ => None,
         };
-        if let Some(mark) = pressed_pin.or_else(|| self.hit_mark(&camera, pixel, cx)) {
+        if let Some(mark) = pressed_pin.or_else(|| self.hit_mark(camera, pixel, cx)) {
             return self.board.update(cx, |board, cx| match board.selected_mark() == Some(&mark) {
                 // The open one again: closed.
                 true => _ = board.deselect(cx),
@@ -285,13 +290,11 @@ impl Stage {
             });
         }
         let open = self.board.read(cx).selected();
-        match self.hit(&map, &camera, pixel, cx) {
+        match self.hit(map, camera, pixel, cx) {
             Some(marker) if marker.count > 1 => self.zoom(GROUP_ZOOM, pixel, cx),
             Some(marker) if open != Some(marker.pin) => self.board.update(cx, |board, cx| board.select(marker.pin, false, cx)),
             // The open pin again, or beside the pins: closed.
-            _ => self.board.update(cx, |board, cx| {
-                board.deselect(cx);
-            }),
+            _ => self.board.update(cx, |board, cx| _ = board.deselect(cx)),
         }
     }
 

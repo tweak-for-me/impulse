@@ -58,13 +58,14 @@ mod tests {
 
     #[test]
     fn a_sealed_file_does_not_show_its_text_and_opens_again() {
-        let file = std::env::temp_dir().join(format!("impulse-sealed-{}.dat", std::process::id()));
-        write_sealed(&file, &"secret-token").unwrap();
-        assert!(!fs::read(&file).unwrap().windows(6).any(|window| window == b"secret"));
-        assert_eq!(read_sealed::<String>(&file).as_deref(), Some("secret-token"));
-        fs::write(&file, b"not sealed").unwrap();
-        assert!(read_sealed::<String>(&file).is_none());
-        fs::remove_file(&file).unwrap();
-        assert!(read_sealed::<String>(&file).is_none());
+        let temp = tempfile::tempdir().unwrap();
+        let file = &temp.path().join("sealed.dat");
+        write_sealed(file, &"secret-token").unwrap();
+        assert!(!fs::read(file).unwrap().windows(6).any(|window| window == b"secret"));
+        assert_eq!(read_sealed::<String>(file).as_deref(), Some("secret-token"));
+        fs::write(file, b"not sealed").unwrap();
+        assert!(read_sealed::<String>(file).is_none());
+        fs::remove_file(file).unwrap();
+        assert!(read_sealed::<String>(file).is_none());
     }
 }

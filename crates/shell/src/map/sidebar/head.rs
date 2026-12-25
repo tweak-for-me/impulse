@@ -18,9 +18,13 @@ use tweak_ui::{
     },
 };
 
-use super::{super::board::Board, Sidebar};
+use super::{
+    Results, Sidebar,
+    parts::{bulk, places_text},
+};
 use crate::{
     map::{
+        board::Board,
         kind,
         views::{self, ViewPicker},
     },
@@ -68,7 +72,7 @@ impl Sidebar {
     }
 
     /// What shows over the tree or the list.
-    pub(super) fn head(&self, map: &Map, board: &Board, results: &super::Results, cx: &Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn head(&self, map: &Map, board: &Board, results: &Results, cx: &Context<Self>) -> Vec<AnyElement> {
         let tk = tokens(cx);
         let mut rows = Vec::new();
         if let Some(at) = board.scope() {
@@ -108,7 +112,7 @@ impl Sidebar {
             .children(changed.map(|own| views::changed(&self.board, &self.views, own, &self.focus, cx)))
     }
 
-    fn result_bar(&self, board: &Board, results: &super::Results, cx: &Context<Self>) -> Div {
+    fn result_bar(&self, board: &Board, results: &Results, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let mut row = h_flex().items_center().gap(tk.u(1.)).px(tk.u(3.5)).pb(tk.u(1.5));
         if board.scope().is_none() {
@@ -140,11 +144,11 @@ impl Sidebar {
                 );
             }
         } else {
-            let count = super::places(results.places.len(), cx);
+            let count = places_text(results.places.len(), cx);
             row = row.child(text(Text::Meta, count, cx).text_color(tk.color.text_3).flex_1());
         }
         for (on, glyph) in [(true, Icon::Check), (false, Icon::Minus)] {
-            let (key, enabled) = super::bulk(results.progress, on);
+            let (key, enabled) = bulk(results.progress, on);
             let button = icon_button(key.0, t(cx, key), icon(glyph.path(), 13., tk.color.text_2), 26., cx)
                 .on_press_unless(!enabled, cx.listener(move |sidebar, _, window, cx| sidebar.confirm_found(None, on, window, cx)));
             row = row.child(button.tipped());

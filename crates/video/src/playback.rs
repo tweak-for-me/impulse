@@ -1,6 +1,9 @@
-use std::path::Path;
-use std::sync::mpsc::Receiver;
-use std::time::Duration;
+use std::{
+    path::Path,
+    sync::mpsc::{Receiver, channel, sync_channel},
+    thread,
+    time::Duration,
+};
 
 use anyhow::Context;
 use windows::Win32::Graphics::Direct3D11::ID3D11Device;
@@ -29,12 +32,10 @@ impl Playback {
     /// The clip loops. Errors when the file cannot be opened or decoded (no decoder on Windows N without the
     /// Media Feature Pack, not a video); a missing AV1 decoder is marked `NoAv1Decoder`.
     pub fn start(file: &Path, device: &ID3D11Device) -> anyhow::Result<Playback> {
-        use std::sync::mpsc;
-
-        let (frames_tx, frames) = mpsc::sync_channel(AHEAD);
-        let (ready_tx, ready) = mpsc::channel();
+        let (frames_tx, frames) = sync_channel(AHEAD);
+        let (ready_tx, ready) = channel();
         let (file, device) = (file.to_owned(), device.clone());
-        std::thread::Builder::new()
+        thread::Builder::new()
             .name("video".into())
             .spawn(move || crate::decoder::run(&file, &device, frames_tx, ready_tx))
             .context("cannot start the decoder thread")?;
@@ -69,8 +70,9 @@ impl<F: Timed> Playback<F> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc::SyncSender;
+
     use super::*;
-    use std::sync::mpsc::{SyncSender, sync_channel};
 
     struct Due(Duration);
 

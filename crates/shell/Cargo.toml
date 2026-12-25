@@ -34,6 +34,7 @@ gpui-kit.workspace = true
 gpui_platform_windows.workspace = true
 image = { workspace = true, features = ["webp", "png", "jpeg", "bmp"] }
 log.workspace = true
+parking_lot.workspace = true
 qrcodegen.workspace = true
 raw-window-handle.workspace = true
 resvg.workspace = true
@@ -41,3 +42,6 @@ rustc-hash.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 ttf-parser.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

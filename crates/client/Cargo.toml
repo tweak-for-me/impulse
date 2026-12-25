@@ -28,6 +28,7 @@ futures.workspace = true
 getrandom.workspace = true
 image = { workspace = true, features = ["ico", "jpeg", "png", "webp"] }
 log.workspace = true
+parking_lot.workspace = true
 rustc-hash.workspace = true
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json.workspace = true
@@ -36,4 +37,5 @@ sha2.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 ts-rs.workspace = true

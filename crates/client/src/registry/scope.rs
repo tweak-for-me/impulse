@@ -1,9 +1,6 @@
 //! What a routed capability keeps of its registration: its end, and its source's consent when it has an account.
 
-use std::{
-    collections::HashMap,
-    sync::{Mutex, PoisonError},
-};
+use std::collections::HashMap;
 
 use futures::{
     FutureExt, StreamExt,
@@ -12,6 +9,7 @@ use futures::{
     stream::{self, BoxStream},
 };
 use model::{Failure, SourceId};
+use parking_lot::Mutex;
 
 type Ended = Shared<oneshot::Receiver<()>>;
 type Opened = Shared<oneshot::Receiver<()>>;
@@ -36,7 +34,7 @@ impl Consents {
     }
 
     fn with<R>(&self, id: &SourceId, use_latch: impl FnOnce(&mut Latch) -> R) -> R {
-        let mut latches = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut latches = self.0.lock();
         use_latch(latches.entry(id.clone()).or_insert_with(|| {
             let (open, opened) = oneshot::channel();
             (Some(open), opened.shared())

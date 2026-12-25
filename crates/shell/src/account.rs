@@ -123,36 +123,39 @@ impl Account {
         self._sign_in = cx.spawn(async move |account, cx| {
             let mut failed = None;
             while let Some(state) = sign_in.next().await {
-                let shown = account.update(cx, |account, cx| {
-                    match state {
-                        SignIn::Account(user) => account.user = Some(user),
-                        SignIn::Cleared => account.user = None,
-                        SignIn::Confirming(asked) => account.confirming = asked,
-                        // No account source: nothing to sign in to.
-                        SignIn::Failed(failure) if failure.kind == FailureKind::Unsupported => {}
-                        SignIn::Failed(failure) => failed = Some(failure),
-                    }
-                    cx.notify();
-                });
-                if shown.is_err() {
-                    return;
-                }
+                let Ok(failure) = account.update(cx, |account, cx| account.told(state, cx)) else { return };
+                failed = failure.or(failed);
             }
             // The stream ends once the session is known. A retry that fails at once would not show it was tried.
             if let Some(left) = SHOWN_TRYING.checked_sub(started.elapsed()) {
                 cx.background_executor().timer(left).await;
             }
-            let _ = account.update(cx, |account, cx| {
-                // With no account source left the stream was cut short: it said nothing of the session.
-                if !account.registry.account_sources().is_empty() {
-                    if account.signed_out() && failed.is_none() {
-                        cx.emit(SignedIn);
-                    }
-                    account.failure = failed;
-                }
-                (account.trying, account.confirming) = (false, false);
-                cx.notify();
-            });
+            let _ = account.update(cx, |account, cx| account.settled(failed, cx));
         });
+    }
+
+    /// What the attempt says as it goes; a failure is told once it ends.
+    fn told(&mut self, state: SignIn, cx: &mut Context<Self>) -> Option<Failure> {
+        cx.notify();
+        match state {
+            SignIn::Account(user) => self.user = Some(user),
+            SignIn::Cleared => self.user = None,
+            SignIn::Confirming(asked) => self.confirming = asked,
+            // No account source: nothing to sign in to.
+            SignIn::Failed(failure) => return (failure.kind != FailureKind::Unsupported).then_some(failure),
+        }
+        None
+    }
+
+    fn settled(&mut self, failed: Option<Failure>, cx: &mut Context<Self>) {
+        // With no account source left the stream was cut short: it said nothing of the session.
+        if !self.registry.account_sources().is_empty() {
+            if self.signed_out() && failed.is_none() {
+                cx.emit(SignedIn);
+            }
+            self.failure = failed;
+        }
+        (self.trying, self.confirming) = (false, false);
+        cx.notify();
     }
 }

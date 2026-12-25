@@ -94,7 +94,7 @@ pub(super) fn take_over(paths: &Paths) -> Option<Saved> {
     for each in Global::ALL {
         let kept = match overlay.key(each) {
             Some(key) if key == each.default_key() => continue,
-            Some(key) => Kept::Bound(key.vks().map(u16::from).collect()),
+            Some(key) => Kept::bound(key.vks()),
             None => Kept::Unbound,
         };
         global.slots.insert(each.name().to_owned(), record(kept));
@@ -103,7 +103,7 @@ pub(super) fn take_over(paths: &Paths) -> Option<Saved> {
         let slots = cheats.iter().flat_map(|(cheat, slots)| {
             slots.iter().filter_map(move |(&slot, vks)| {
                 let kept = match vks {
-                    Some(vks) => Kept::Bound(Chord::from_vks(vks)?.vks().map(u16::from).collect()),
+                    Some(vks) => Kept::bound(Chord::from_vks(vks)?.vks()),
                     None => Kept::Unbound,
                 };
                 Some((slot_key(cheat, slot), record(kept)))
@@ -120,6 +120,7 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use crate::storage::temp_paths;
 
     fn overlay(json: &str) -> Overlay {
         serde_json::from_str(json).unwrap()
@@ -151,9 +152,7 @@ mod tests {
 
     #[test]
     fn both_files_come_over_as_they_fired_and_stay_as_they_are() {
-        let dir = std::env::temp_dir().join(format!("impulse-legacy-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let paths = Paths::new(dir.clone());
+        let paths = temp_paths();
         assert!(take_over(&paths).is_none());
         let hotkeys = r#"{"version":2,"enabled":false,"game_only":true,"trainers":{"s:g":{"a":{"0":null,"1":[17,113]}}}}"#;
         fs::write(paths.hotkeys(), hotkeys).unwrap();
@@ -167,6 +166,5 @@ mod tests {
         assert_eq!(saved.global.kept("minimap", 0), Some(&Kept::Unbound));
         assert_eq!(saved.global.kept("zoom-in", 0), None, "a default stays the base's");
         assert_eq!(fs::read_to_string(paths.hotkeys()).unwrap(), hotkeys, "never written");
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

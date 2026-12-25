@@ -104,9 +104,12 @@ impl Devices {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::map::state::{
-        Look,
-        tests::{id, map},
+    use crate::{
+        map::state::{
+            Look,
+            tests::{id, map},
+        },
+        storage::temp_paths,
     };
 
     #[test]
@@ -145,8 +148,8 @@ mod tests {
 
     #[test]
     fn choosing_the_same_style_retries_an_unsaved_change() {
-        let dir = std::env::temp_dir().join(format!("impulse-layers-{}", crate::storage::random_hex::<8>()));
-        let file = crate::storage::Paths::new(dir.clone()).remote_devices();
+        let paths = temp_paths();
+        let file = paths.remote_devices();
         let mut devices = Stored::<Devices>::load(file.clone());
         devices.get_mut().add("Android");
         let bay = id("bay");
@@ -158,7 +161,6 @@ mod tests {
         Devices::save_layer(&mut devices, 0, &bay, style);
         let reopened = Stored::<Devices>::load(file);
         assert_eq!(reopened.map_view(0, &bay, &map()).tile_set.as_deref(), Some("snow"));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

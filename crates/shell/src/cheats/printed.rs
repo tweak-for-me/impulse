@@ -1,6 +1,6 @@
 //! The open game's trainer as the cheat list prints it: its rows, its number fields and the controls it has.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::Rc};
 
 use client::{
     bindings::{self, ValueKey},
@@ -54,7 +54,7 @@ pub struct Row {
     /// How many keys it has (`Sheet::keys_bound`); none while no key is bound.
     pub bound: Option<SharedString>,
     pub tip: Option<SharedString>,
-    pub options: std::rc::Rc<[SharedString]>,
+    pub options: Rc<[SharedString]>,
     /// An action's label on its value's row.
     label: Option<SharedString>,
     /// What a cheat that cannot be set is.
@@ -224,8 +224,8 @@ fn index_rows(rows: &mut [Row], sheet: &Sheet) {
     for index in (0..rows.len()).filter(|&i| sheet.primary(i)) {
         let row = &rows[index];
         let mut search = row.name.to_string();
-        let slots = std::iter::once(index)
-            .chain(sheet.actions(index))
+        let slots = sheet
+            .on_row(index)
             .flat_map(|i| sheet.hotkeys[i].iter().zip(&rows[i].keys).filter_map(|(key, cap)| key.is_some().then_some(cap)));
         let values = sheet.value_keys[index].iter().zip(&row.values).filter_map(|(key, (_, cap))| key.chord.is_some().then_some(cap));
         let actions = sheet.actions(index).flat_map(|i| std::iter::once(&rows[i].name).chain(&rows[i].label));
@@ -246,9 +246,9 @@ impl Field {
     }
 }
 
-/// A field that takes a text, or hex bytes: as many as `args.size` allows, which the source checks exactly.
-pub(super) fn text_input(args: &model::Args, window: &mut Window, cx: &mut Context<InputState>) -> InputState {
-    let (bytes, size) = (args.bytes, args.size.map(|size| size as usize));
+/// A field that takes a text, or hex `bytes`: as many as `size` allows, which the source checks exactly.
+pub(super) fn text_input(bytes: bool, size: Option<u32>, window: &mut Window, cx: &mut Context<InputState>) -> InputState {
+    let size = size.map(|size| size as usize);
     InputState::new(window, cx).validate(move |text, _| match bytes {
         // Two digits and a space a byte.
         true => text.bytes().all(|b| b.is_ascii_hexdigit() || b == b' ' || b == b'?') && size.is_none_or(|size| text.len() <= size * 3),

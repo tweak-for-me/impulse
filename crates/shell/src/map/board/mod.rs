@@ -15,33 +15,31 @@ mod spot;
 mod teleport;
 mod tracking;
 
-use std::{path::PathBuf, rc::Rc, time::Duration};
+use std::{path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
+pub use client::map::{Pinned, Place, listing::Marks, plane};
 use client::{
     map::{
         Located,
-        state::{Face, Layers, Look, Saved, View},
+        listing::Search,
+        state::{Face, Layers, Look, PinEdit, Saved, View},
     },
     storage::Paths,
 };
 use gpui_kit::{App, Context, Entity, EventEmitter, Subscription};
 use model::{Failure, Icon, Locale, Map, Point, Ref};
 
-pub use client::map::{Pinned, Place, listing::Marks, plane};
+use super::{markers::GroupIcon, pictures::icons::Icons, screen::MapScreen};
+use crate::{
+    Load,
+    run::{Fix, Lease, Run},
+};
 pub use groups::{GroupEdit, Home};
 pub use load::show;
 pub use media::{Attach, Target};
 pub use packs::{Changed, Compare};
 pub use spot::{Found, Spot, Then};
 pub use teleport::Abilities;
-
-use client::map::listing::Search;
-
-use super::{icons::Icons, markers::GroupIcon, screen::MapScreen};
-use crate::{
-    Load,
-    run::{Fix, Lease, Run},
-};
 
 // How often the open map wants the player's position, and the minimap, which follows the player.
 const EVERY: Duration = Duration::from_secs(1);
@@ -125,10 +123,10 @@ pub struct Board {
     search: Search,
     /// The place whose card is open.
     pub card: Option<Place>,
-    draft: Option<(Rc<str>, client::map::state::PinEdit)>,
+    draft: Option<(Rc<str>, PinEdit)>,
     run: Option<Run>,
     // Queued moves hold only a weak reference to this run's generation.
-    run_id: std::sync::Arc<u32>,
+    run_id: Arc<u32>,
     pub(super) route_id: u32,
     pub(super) presenting: bool,
     // The last fix on this map, and whether the tracker places the player there now.
@@ -217,7 +215,7 @@ impl Board {
     }
 
     pub fn icon<'a>(&'a self, face: Option<&'a Face>, cx: &'a App) -> GroupIcon<'a> {
-        use super::icons::Picture;
+        use super::pictures::icons::Picture;
         let (Load::Ready(map), Some(face)) = (&self.map, face) else { return GroupIcon::Default };
         if let Face::Map(at) = face {
             match map.categories.get(at.0).and_then(|category| category.groups.get(at.1)).and_then(|group| group.icon.as_ref()) {

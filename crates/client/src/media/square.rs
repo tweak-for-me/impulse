@@ -110,8 +110,6 @@ fn cut(bytes: &[u8]) -> anyhow::Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, process};
-
     use image::{GenericImageView, Rgb, RgbImage, Rgba, RgbaImage};
 
     use super::*;
@@ -129,64 +127,57 @@ mod tests {
         path
     }
 
-    fn folder(test: &str) -> PathBuf {
-        let dir = env::temp_dir().join(format!("impulse-square-{test}-{}", process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     #[test]
     fn oversized_launcher_art_is_rejected_instead_of_truncated() {
-        let dir = folder("oversized");
-        let path = dir.join("large.jpg");
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("large.jpg");
         fs::File::create(&path).unwrap().set_len(LARGEST_FILE + 1).unwrap();
         assert!(local_picture(&path).is_none());
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn a_portrait_cover_gives_its_middle_as_a_small_square_made_once() {
-        let dir = folder("cover");
-        let source = cover(&dir, 60, 180);
-        assert_eq!(square(&dir, &source, Squares::Reuse), None, "the kept list never decodes");
-        let made = square(&dir, &source, Squares::Make).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let source = cover(dir, 60, 180);
+        assert_eq!(square(dir, &source, Squares::Reuse), None, "the kept list never decodes");
+        let made = square(dir, &source, Squares::Make).unwrap();
         let picture = image::open(&made).unwrap();
         assert_eq!(picture.dimensions(), (SIDE, SIDE));
         let middle = picture.get_pixel(SIDE / 2, SIDE / 2);
         assert!(middle[0] > 200 && middle[2] < 60, "the middle of the cover: {middle:?}");
-        assert_eq!(square(&dir, &source, Squares::Reuse), Some(made.clone()), "once made, found without a decode");
-        assert!(is_square(&dir, &made) && !is_square(&dir, &source), "only a square is one");
+        assert_eq!(square(dir, &source, Squares::Reuse), Some(made.clone()), "once made, found without a decode");
+        assert!(is_square(dir, &made) && !is_square(dir, &source), "only a square is one");
         let elsewhere = dir.join("other");
         fs::create_dir_all(&elsewhere).unwrap();
-        assert_ne!(square(&dir, &cover(&elsewhere, 60, 180), Squares::Make), Some(made), "another cover, another square");
-        assert_eq!(square(&dir, &dir.join("gone.jpg"), Squares::Make), None);
-        let _ = fs::remove_dir_all(dir);
+        assert_ne!(square(dir, &cover(&elsewhere, 60, 180), Squares::Make), Some(made), "another cover, another square");
+        assert_eq!(square(dir, &dir.join("gone.jpg"), Squares::Make), None);
     }
 
     #[test]
     fn a_png_icon_keeps_its_alpha() {
-        let dir = folder("png");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let source = dir.join("icon.png");
         RgbaImage::from_pixel(32, 32, Rgba([0, 255, 0, 0])).save_with_format(&source, ImageFormat::Png).unwrap();
-        let made = square(&dir, &source, Squares::Make).unwrap();
+        let made = square(dir, &source, Squares::Make).unwrap();
         assert_eq!(image::open(&made).unwrap().get_pixel(10, 10)[3], 0);
-        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
     fn an_executables_first_icon_gives_a_square() {
-        let dir = folder("exe");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let exe = Path::new(r"C:\Windows\regedit.exe");
-        let made = square(&dir, exe, Squares::Make).unwrap();
+        let made = square(dir, exe, Squares::Make).unwrap();
         assert_eq!(image::open(&made).unwrap().dimensions(), (SIDE, SIDE));
-        assert_eq!(square(&dir, exe, Squares::Reuse), Some(made));
-        let _ = fs::remove_dir_all(dir);
+        assert_eq!(square(dir, exe, Squares::Reuse), Some(made));
     }
 
     #[test]
     fn a_source_that_is_no_picture_is_kept_as_an_empty_square_and_not_read_again() {
-        let dir = folder("miss");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let cache = dir.join("cache");
         fs::create_dir_all(&cache).unwrap();
         let (text, other, bare) = (dir.join("not.jpg"), dir.join("other.gif"), dir.join("BARE.EXE"));
@@ -204,21 +195,20 @@ mod tests {
         assert_eq!(square(&cache, &bare, Squares::Reuse), None);
         assert_eq!(square(&cache, &bare, Squares::Make), None);
         assert_eq!(fs::read_dir(&cache).unwrap().count(), 3);
-        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
     fn the_cover_gives_way_to_the_icon_when_it_cannot_be_squared() {
-        let dir = folder("thumbnail");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let icon = dir.join("icon.png");
         RgbaImage::new(8, 8).save_with_format(&icon, ImageFormat::Png).unwrap();
         let art = Art { cover: Some(Image::File(dir.join("gone.jpg"))), icon: Some(Image::File(icon.clone())), ..Art::default() };
-        assert_eq!(thumbnail(&dir, &art, Squares::Reuse), None);
-        let made = thumbnail(&dir, &art, Squares::Make);
+        assert_eq!(thumbnail(dir, &art, Squares::Reuse), None);
+        let made = thumbnail(dir, &art, Squares::Make);
         assert!(made.is_some());
-        assert_eq!(made, square(&dir, &icon, Squares::Reuse));
+        assert_eq!(made, square(dir, &icon, Squares::Reuse));
         let url = Art { icon: Some(Image::Url("https://a.example/i.png".into())), ..Art::default() };
-        assert_eq!(thumbnail(&dir, &url, Squares::Make), None);
-        let _ = fs::remove_dir_all(dir);
+        assert_eq!(thumbnail(dir, &url, Squares::Make), None);
     }
 }

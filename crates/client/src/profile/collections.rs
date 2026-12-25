@@ -61,7 +61,7 @@ impl Collection {
         self.mods.contains_key(id) || self.bare.contains(id)
     }
 
-    pub fn keep_mod(&mut self, id: &str, value: Option<f64>) {
+    pub(crate) fn keep_mod(&mut self, id: &str, value: Option<f64>) {
         self.drop_mod(id);
         match value {
             Some(value) => drop(self.mods.insert(id.to_owned(), value)),
@@ -69,7 +69,7 @@ impl Collection {
         }
     }
 
-    pub fn drop_mod(&mut self, id: &str) {
+    pub(crate) fn drop_mod(&mut self, id: &str) {
         self.mods.remove(id);
         self.bare.remove(id);
     }

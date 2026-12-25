@@ -19,7 +19,8 @@ use anyhow::{Result, anyhow, bail};
 use model::{FailureKind, Image};
 use sha2::{Digest, Sha256};
 
-pub use square::{Squares, local_picture, thumbnail};
+pub(crate) use square::thumbnail;
+pub use square::{Squares, local_picture};
 
 use crate::{
     Registry,
@@ -30,6 +31,7 @@ const ABSENT: [u16; 1] = [404];
 // A provider serving a window of a larger pyramid answers 403 or 410 outside it.
 const ABSENT_TILE: [u16; 3] = [403, 404, 410];
 const TIMEOUT: Duration = Duration::from_secs(120);
+const PANEL_TIMEOUT: Duration = Duration::from_secs(10);
 const SLUG_LIMIT: usize = 80;
 
 /// A kind of cached file, in a folder of its own: sized, cleared and limited apart.
@@ -57,7 +59,7 @@ pub fn file(cache: &Path, url: &str) -> PathBuf {
 }
 
 /// Whether the CDN already answered 404 for `url` (blocking), so nothing asks for it again.
-pub fn known_missing(cache: &Path, url: &str) -> bool {
+pub(crate) fn known_missing(cache: &Path, url: &str) -> bool {
     fs::metadata(file(cache, url)).is_ok_and(|meta| meta.len() == 0)
 }
 
@@ -139,12 +141,12 @@ pub fn tile(cache: &Path, url: &str, registry: &Registry) -> Fetched {
 }
 
 /// `url`'s kept bytes, never asked for (blocking); `None` when not kept or absent.
-pub fn cached(cache: &Path, url: &str) -> Option<Vec<u8>> {
+pub(crate) fn cached(cache: &Path, url: &str) -> Option<Vec<u8>> {
     fs::read(file(cache, url)).ok().filter(|bytes| !bytes.is_empty())
 }
 
 /// Whether `image` can show (blocking): a file still there, a URL the server did not answer 404 for.
-pub fn usable(cache: &Path, image: &Image) -> bool {
+pub(crate) fn usable(cache: &Path, image: &Image) -> bool {
     match image {
         Image::Url(url) => !known_missing(cache, url),
         Image::File(path) => path.is_file(),
@@ -180,23 +182,32 @@ fn get(cache: &Path, url: &str, absent: &[u16], registry: &Registry) -> Result<O
 
 // The media limit drops the least recently used files first; a day's precision spares a write per hit.
 fn touch(file: &Path) {
+    const DAY: Duration = Duration::from_secs(24 * 60 * 60);
     let age = fs::metadata(file).and_then(|meta| meta.modified()).map(|at| at.elapsed().unwrap_or_default());
-    if age.is_ok_and(|age| age < Duration::from_secs(24 * 60 * 60)) {
+    if age.is_ok_and(|age| age < DAY) {
         return;
     }
     let _ = fs::File::options().write(true).open(file).and_then(|file| file.set_modified(SystemTime::now()));
 }
 
+#[derive(Clone, Copy)]
 enum Download {
     Cache,
+    /// The file itself is wanted: one that cannot be written is an error.
     Persist,
+    /// For the remote panel, which waits less: at most so many bytes.
     Panel(usize),
+}
+
+impl Download {
+    fn timeout(self) -> Duration {
+        if matches!(self, Self::Panel(_)) { PANEL_TIMEOUT } else { TIMEOUT }
+    }
 }
 
 fn download(file: &Path, url: &str, absent: &[u16], registry: &Registry, mode: Download) -> Result<Option<Vec<u8>>> {
     let _claim = if absent == ABSENT {
-        let timeout = if matches!(mode, Download::Panel(_)) { Duration::from_secs(10) } else { TIMEOUT };
-        let claim = claim::Claim::take(file, timeout)?;
+        let claim = claim::Claim::take(file, mode.timeout())?;
         let kept = match mode {
             Download::Panel(limit) => disk::bounded_file(file, limit as u64),
             _ => fs::read(file),
@@ -209,7 +220,7 @@ fn download(file: &Path, url: &str, absent: &[u16], registry: &Registry, mode: D
     } else {
         None
     };
-    let (status, body) = request(url, registry, &mode)?;
+    let (status, body) = request(url, registry, mode)?;
     if let Download::Panel(limit) = mode
         && body.len() > limit
     {
@@ -243,14 +254,11 @@ fn web(url: &str) -> bool {
 
 /// A status and body: the CDN's, or a source's answer told as the status it stands for (`NotFound` 404, `Refused`
 /// 403); any other failure is an error, never a status.
-fn request(url: &str, registry: &Registry, mode: &Download) -> Result<(u16, Vec<u8>)> {
+fn request(url: &str, registry: &Registry, mode: Download) -> Result<(u16, Vec<u8>)> {
     if web(url) {
         // CDN URLs come from remote data: guarded rejects plain HTTP, proxies and private addresses on every hop.
-        let (limit, timeout) = match mode {
-            Download::Panel(bytes) => (fetch::MAX_BODY.min(*bytes as u64), Duration::from_secs(10)),
-            _ => (fetch::MAX_BODY, TIMEOUT),
-        };
-        let response = fetch::guarded(url, &|_| true, limit, timeout)?;
+        let limit = if let Download::Panel(bytes) = mode { fetch::MAX_BODY.min(bytes as u64) } else { fetch::MAX_BODY };
+        let response = fetch::guarded(url, &|_| true, limit, mode.timeout())?;
         return Ok((response.status, response.body));
     }
     match registry.download(url) {
@@ -273,7 +281,10 @@ mod tests {
     use model::{Downloads, Failure, Source, SourceId};
 
     use super::*;
-    use crate::Capabilities;
+    use crate::{
+        Capabilities,
+        storage::{TempPaths, temp_paths},
+    };
 
     /// Answers `<path>` with its bytes, `gone` with `NotFound`, `refused` with `Refused`; counts requests.
     pub(super) struct Server(AtomicUsize);
@@ -296,15 +307,12 @@ mod tests {
         }
     }
 
-    /// A fresh cache folder and a registry with the server; `asked` counts its requests.
-    pub(super) fn served(test: &str) -> (PathBuf, Registry, Arc<Server>) {
-        let cache = std::env::temp_dir().join(format!("impulse-media-{test}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&cache);
-        fs::create_dir_all(&cache).unwrap();
+    /// A folder of its own and a registry with the server; `asked` counts its requests.
+    pub(super) fn served() -> (TempPaths, Registry, Arc<Server>) {
         let server = Arc::new(Server(AtomicUsize::new(0)));
         let registry = Registry::default();
         registry.add(Capabilities { downloads: Some(server.clone()), ..Capabilities::default() });
-        (cache, registry, server)
+        (temp_paths(), registry, server)
     }
 
     pub(super) fn asked(server: &Server) -> usize {
@@ -313,58 +321,57 @@ mod tests {
 
     #[test]
     fn a_kept_file_is_served_without_a_request_and_its_old_time_is_refreshed() {
-        let (cache, registry, server) = served("kept");
+        let (paths, registry, server) = served();
+        let cache = paths.root();
         let url = "server://cdn/a.png";
-        assert!(cached(&cache, url).is_none() && asked(&server) == 0);
-        assert_eq!(load(&cache, url, &registry).unwrap(), url.as_bytes());
-        assert_eq!(cached(&cache, url).as_deref(), Some(url.as_bytes()));
-        let kept = file(&cache, url);
+        assert!(cached(cache, url).is_none() && asked(&server) == 0);
+        assert_eq!(load(cache, url, &registry).unwrap(), url.as_bytes());
+        assert_eq!(cached(cache, url).as_deref(), Some(url.as_bytes()));
+        let kept = file(cache, url);
         let old = SystemTime::now() - Duration::from_secs(3 * 24 * 60 * 60);
         fs::File::options().write(true).open(&kept).unwrap().set_modified(old).unwrap();
-        assert_eq!(load(&cache, url, &registry).unwrap(), url.as_bytes());
+        assert_eq!(load(cache, url, &registry).unwrap(), url.as_bytes());
         assert_eq!(asked(&server), 1);
         assert!(fs::metadata(&kept).unwrap().modified().unwrap() > old);
-        let _ = fs::remove_dir_all(cache);
     }
 
     #[test]
     fn what_the_source_lacks_is_remembered_and_never_asked_again() {
-        let (cache, registry, server) = served("gone");
+        let (paths, registry, server) = served();
+        let cache = paths.root();
         let url = "server://cdn/gone";
-        assert!(load(&cache, url, &registry).is_err() && known_missing(&cache, url) && cached(&cache, url).is_none());
-        assert!(matches!(tile(&cache, url, &registry), Fetched::Absent));
-        assert!(path(&cache, url, &registry).is_err());
+        assert!(load(cache, url, &registry).is_err() && known_missing(cache, url) && cached(cache, url).is_none());
+        assert!(matches!(tile(cache, url, &registry), Fetched::Absent));
+        assert!(path(cache, url, &registry).is_err());
         assert_eq!(asked(&server), 1);
-        let _ = fs::remove_dir_all(cache);
     }
 
     #[test]
     fn a_refused_tile_is_absent_but_a_refused_picture_is_asked_again() {
-        let (cache, registry, server) = served("refused");
+        let (paths, registry, server) = served();
+        let cache = paths.root();
         let url = "server://cdn/refused";
         for _ in 0..2 {
-            assert!(load(&cache, url, &registry).is_err() && !known_missing(&cache, url));
+            assert!(load(cache, url, &registry).is_err() && !known_missing(cache, url));
         }
         assert_eq!(asked(&server), 2);
-        assert!(matches!(tile(&cache, url, &registry), Fetched::Absent) && known_missing(&cache, url));
+        assert!(matches!(tile(cache, url, &registry), Fetched::Absent) && known_missing(cache, url));
         assert_eq!(asked(&server), 3);
-        let _ = fs::remove_dir_all(cache);
     }
 
     #[test]
     fn only_the_remembered_absences_of_the_templates_are_forgotten() {
-        let cache = std::env::temp_dir().join(format!("impulse-media-{}", std::process::id()));
-        fs::create_dir_all(&cache).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let cache = temp.path();
         let ours = "plugin-maps://tiles.example/night/{z}/{x}/{y}.webp";
-        let absent = file(&cache, &ours.replace("{z}/{x}/{y}", "1/0/0"));
-        let kept = file(&cache, &ours.replace("{z}/{x}/{y}", "1/0/1"));
-        let other = file(&cache, "https://cdn.example/day/1/0/0.webp");
+        let absent = file(cache, &ours.replace("{z}/{x}/{y}", "1/0/0"));
+        let kept = file(cache, &ours.replace("{z}/{x}/{y}", "1/0/1"));
+        let other = file(cache, "https://cdn.example/day/1/0/0.webp");
         fs::write(&absent, b"").unwrap();
         fs::write(&kept, b"tile").unwrap();
         fs::write(&other, b"").unwrap();
-        forget_missing(&cache, &[ours]);
+        forget_missing(cache, &[ours]);
         assert!(!absent.exists() && kept.exists() && other.exists());
-        let _ = fs::remove_dir_all(cache);
     }
 
     #[test]
@@ -374,14 +381,13 @@ mod tests {
         assert!(name(&long).len() < 110);
         assert_eq!(safe_url("https://user:secret@cdn.example/img.png?token=abc#frag"), "https://cdn.example/img.png");
 
-        let (cache, registry, _) = served("empty");
+        let (paths, registry, _) = served();
+        let cache = paths.root();
         let empty = "server://cdn/empty";
-        assert!(load(&cache, empty, &registry).is_err() && !known_missing(&cache, empty));
-        assert!(matches!(tile(&cache, empty, &registry), Fetched::Retry) && !known_missing(&cache, empty));
+        assert!(load(cache, empty, &registry).is_err() && !known_missing(cache, empty));
+        assert!(matches!(tile(cache, empty, &registry), Fetched::Retry) && !known_missing(cache, empty));
         let blocker = cache.join("not-a-dir");
         fs::write(&blocker, b"file").unwrap();
         assert!(path(&blocker, "server://cdn/video.mp4", &registry).is_err());
-
-        let _ = fs::remove_dir_all(cache);
     }
 }

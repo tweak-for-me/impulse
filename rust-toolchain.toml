@@ -1,0 +1,5 @@
+# As ../tweak-ui pins it: the kit is built with Impulse. The target is for the plugin the tests build.
+[toolchain]
+channel = "1.100.1"
+targets = ["wasm32-unknown-unknown"]
+components = ["rustfmt", "clippy"]

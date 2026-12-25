@@ -65,27 +65,9 @@ impl More {
     pub fn new(maps: Entity<Maps>, caps: [AnyView; 2], fallback: FocusHandle, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let board = maps.read(cx).board().clone();
         let lift = cx.new(|cx| InputState::new(window, cx).default_value(board.read(cx).lift().to_string()));
-        cx.subscribe_in(&lift, window, |more, _, event: &InputEvent, window, cx| match event {
-            InputEvent::Change => more.keep_lift(cx),
-            InputEvent::PressEnter { .. } | InputEvent::Blur => more.show_lift(window, cx),
-            _ => {}
-        })
-        .detach();
-        cx.observe_in(&board, window, |more, _, window, cx| {
-            more.drop_focus(window, cx);
-            if !more.lift.focus_handle(cx).is_focused(window) {
-                more.show_lift(window, cx);
-            }
-            cx.notify();
-        })
-        .detach();
-        cx.subscribe(&board, |more, board, event: &BoardEvent, cx| {
-            // A disabled button keeps its focus: it stays focusable.
-            if matches!(event, BoardEvent::Moved { .. }) && pinnable(board.read(cx)) != more.pins {
-                cx.notify();
-            }
-        })
-        .detach();
+        cx.subscribe_in(&lift, window, Self::lift_event).detach();
+        cx.observe_in(&board, window, Self::board_changed).detach();
+        cx.subscribe(&board, Self::board_event).detach();
         // IMPORT FROM waits while an import is on its way.
         redraw_on(&[&maps], cx);
         Self {
@@ -98,6 +80,29 @@ impl More {
             pins: false,
             docked: false,
             stage: WeakEntity::new_invalid(),
+        }
+    }
+
+    fn lift_event(&mut self, _: &Entity<InputState>, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            InputEvent::Change => self.keep_lift(cx),
+            InputEvent::PressEnter { .. } | InputEvent::Blur => self.show_lift(window, cx),
+            _ => {}
+        }
+    }
+
+    fn board_changed(&mut self, _: Entity<Board>, window: &mut Window, cx: &mut Context<Self>) {
+        self.drop_focus(window, cx);
+        if !self.lift.focus_handle(cx).is_focused(window) {
+            self.show_lift(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn board_event(&mut self, board: Entity<Board>, event: &BoardEvent, cx: &mut Context<Self>) {
+        // A disabled button keeps its focus: it stays focusable.
+        if matches!(event, BoardEvent::Moved { .. }) && pinnable(board.read(cx)) != self.pins {
+            cx.notify();
         }
     }
 
@@ -178,47 +183,44 @@ impl More {
             .child(action.when(!self.pins, |action| action.unavailable()))
             .child(cap.clone())
     }
-}
 
-impl Render for More {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn pins(&self, board: &Board, cx: &Context<Self>) -> impl IntoElement + use<> {
         let tk = tokens(cx);
-        let board = self.board.read(cx);
-        let (tracks, teleports, lifts) = abilities(board);
-        self.pins = pinnable(board);
-        let title = |label: Key| menu_title(label, cx);
-        let pins = tracks.then(|| {
-            let [here, shot] = &self.caps.clone();
-            let rows = v_flex()
-                .track_focus(&self.pins_focus)
-                .child(title(key::MAP_KEYS_GAME))
-                .child(self.pin_row(Pin::Here, here, cx))
-                .child(self.pin_row(Pin::Shot, shot, cx))
-                .when(!board.running(), |pins| {
-                    pins.child(text(Text::Hint, t(cx, key::MAP_PIN_OFF), cx).px(tk.u(2.5)).pb(tk.u(1.)).text_color(tk.color.text_4))
-                });
-            anchor(anchor::MAP_PIN_HERE, rows)
-        });
-        let lift = lifts.then(|| {
-            let title = t(cx, key::MAP_TELEPORT_HEIGHT);
-            let field = text_field(&self.lift, title.clone()).w(px(FIELD)).editor(|editor| editor.text_center());
-            v_flex()
-                .gap(tk.u(1.))
-                .px(tk.u(2.5))
-                .py(tk.u(1.5))
-                .child(h_flex().justify_between().child(text(Text::Label, title, cx).text_color(tk.color.text_2)).child(field))
-                .child(text(Text::Hint, t(cx, key::MAP_TELEPORT_HEIGHT_HINT), cx).text_color(tk.color.text_4))
-        });
-        let keys = MAP_KEYS
-            .into_iter()
-            .filter(|&(label, _)| (label != key::MAP_FOLLOW || tracks) && (label != key::MAP_TELEPORT || teleports))
-            .map(|(label, keys)| menu_control((ElementId::from(label.0), "name"), t(cx, label), keycap(label.0, t(cx, keys), cx), cx));
-        let refresh = self.item("map-refresh", t(cx, key::MAP_REFRESH), cx).on_press(cx.listener(|more, _, _, cx| {
-            more.maps.update(cx, |maps, cx| maps.refresh(cx));
-        }));
+        let [here, shot] = &self.caps;
+        let rows = v_flex()
+            .track_focus(&self.pins_focus)
+            .child(menu_title(key::MAP_KEYS_GAME, cx))
+            .child(self.pin_row(Pin::Here, here, cx))
+            .child(self.pin_row(Pin::Shot, shot, cx))
+            .when(!board.running(), |pins| {
+                pins.child(text(Text::Hint, t(cx, key::MAP_PIN_OFF), cx).px(tk.u(2.5)).pb(tk.u(1.)).text_color(tk.color.text_4))
+            });
+        anchor(anchor::MAP_PIN_HERE, rows)
+    }
+
+    fn lift_row(&self, cx: &App) -> Div {
+        let tk = tokens(cx);
+        let title = t(cx, key::MAP_TELEPORT_HEIGHT);
+        let field = text_field(&self.lift, title.clone()).w(px(FIELD)).editor(|editor| editor.text_center());
+        v_flex()
+            .gap(tk.u(1.))
+            .px(tk.u(2.5))
+            .py(tk.u(1.5))
+            .child(h_flex().justify_between().child(text(Text::Label, title, cx).text_color(tk.color.text_2)).child(field))
+            .child(text(Text::Hint, t(cx, key::MAP_TELEPORT_HEIGHT_HINT), cx).text_color(tk.color.text_4))
+    }
+
+    /// What goes out of the map and comes into it. `up`: a map shows; off, `unavailable` alone would leave a click's
+    /// handler on.
+    fn data(&self, up: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
         let maps = self.maps.read(cx);
-        let up = matches!(board.map, Load::Ready(_));
-        // `unavailable` alone leaves a click's handler on.
+        let download = self.item("map-pin-media", t(cx, key::MAP_DOWNLOAD_MEDIA), cx).on_press_unless(
+            !up,
+            cx.listener(|more, _, window, cx| {
+                more.close(window, cx);
+                cx.emit(MapEvent::Download(None));
+            }),
+        );
         let export = self.item("map-pack-export", t(cx, key::MAP_PACK_EXPORT), cx).on_press_unless(
             !up,
             cx.listener(|more, _, window, cx| {
@@ -240,28 +242,41 @@ impl Render for More {
             self.item("map-import", label, cx)
                 .on_press_unless(!maps.importable(cx), cx.listener(|more, _, _, cx| more.maps.update(cx, |maps, cx| maps.import(cx))))
         });
-        let download = self.item("map-pin-media", t(cx, key::MAP_DOWNLOAD_MEDIA), cx).on_press_unless(
-            !up,
-            cx.listener(|more, _, window, cx| {
-                more.close(window, cx);
-                cx.emit(MapEvent::Download(None));
-            }),
-        );
-        let data = v_flex().child(title(key::MAP_DATA)).child(download).child(export).child(import).children(account);
-        let tour = (!self.docked).then(|| {
-            let row = self.item("map-tour", t(cx, key::MAP_TOUR), cx);
-            anchor(anchor::MAP_TOUR, row.on_press_unless(!up, cx.listener(|_, _, _, cx| cx.emit(MapEvent::Tour))))
-        });
+        anchor(
+            anchor::MAP_DATA,
+            v_flex().child(menu_title(key::MAP_DATA, cx)).child(download).child(export).child(import).children(account),
+        )
+    }
+
+    fn tour(&self, up: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let row = self.item("map-tour", t(cx, key::MAP_TOUR), cx);
+        anchor(anchor::MAP_TOUR, row.on_press_unless(!up, cx.listener(|_, _, _, cx| cx.emit(MapEvent::Tour))))
+    }
+}
+
+impl Render for More {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let board = self.board.read(cx);
+        let (tracks, teleports, lifts) = abilities(board);
+        self.pins = pinnable(board);
+        let up = matches!(board.map, Load::Ready(_));
+        let keys = MAP_KEYS
+            .into_iter()
+            .filter(|&(label, _)| (label != key::MAP_FOLLOW || tracks) && (label != key::MAP_TELEPORT || teleports))
+            .map(|(label, keys)| menu_control((ElementId::from(label.0), "name"), t(cx, label), keycap(label.0, t(cx, keys), cx), cx));
+        let refresh = self
+            .item("map-refresh", t(cx, key::MAP_REFRESH), cx)
+            .on_press(cx.listener(|more, _, _, cx| more.maps.update(cx, |maps, cx| maps.refresh(cx))));
         v_flex()
-            .when_some(pins, |menu, pins| menu.child(pins).child(rule(cx)))
-            .children(lift)
-            .child(title(key::MAP_KEYS_MAP))
+            .when(tracks, |menu| menu.child(self.pins(board, cx)).child(rule(cx)))
+            .when(lifts, |menu| menu.child(self.lift_row(cx)))
+            .child(menu_title(key::MAP_KEYS_MAP, cx))
             .children(keys)
             .child(rule(cx))
-            .child(anchor(anchor::MAP_DATA, data))
+            .child(self.data(up, cx))
             .child(rule(cx))
             .child(refresh)
-            .children(tour)
+            .when(!self.docked, |menu| menu.child(self.tour(up, cx)))
     }
 }
 

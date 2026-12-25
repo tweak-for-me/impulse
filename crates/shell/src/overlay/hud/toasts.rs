@@ -11,8 +11,8 @@ use crate::{
     map::Went,
     overlay::{
         Layer,
+        cards::notes::{self, Kind},
         docks::{Tweaks, pref, stops_row, switch_row},
-        notes::{self, Kind},
     },
     settings::{SHOW_FOR, Settings, ToastChoices},
     ui::{

@@ -7,7 +7,7 @@ import { useT } from '@/i18n/texts';
 import { hapticTap } from '@/shared/haptics';
 
 import { pickOf } from '../model/sections';
-import { useDraft } from './use-draft';
+import { useDraft } from './useDraft';
 
 /** The value is the option's index, or `presets[index]` when there are presets. An `apply` list stages its pick
  *  and sends it on each press of Apply or Add; the pick stays for the next press. */

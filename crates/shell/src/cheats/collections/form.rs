@@ -1,8 +1,12 @@
 //! A new collection's form, over the button that makes one or at the row menu's point.
 
-use client::{profile::NAME_LENGTH, trainer::Sheet};
+use client::{
+    profile::{Collection, NAME_LENGTH},
+    trainer::Sheet,
+};
 use gpui_kit::{
     App, Bounds, Context, Div, Entity, IntoElement, Render, Role as Aria, Subscription, Window,
+    base::Align,
     component::{h_flex, input::InputState, v_flex},
     div,
     prelude::*,
@@ -73,7 +77,7 @@ impl CheatList {
         popover_at(t(cx, key::CHEATS_NEW_COLLECTION), "new-collection", point, move |_, _, _| div().children(form))
             .absolute()
             .bare()
-            .align(gpui_kit::base::Align::Start)
+            .align(Align::Start)
             .width(px(WIDTH))
             .open(open)
             .on_open_change(move |open, _, cx| {
@@ -91,7 +95,7 @@ impl Form {
         let rows = self.rows.clone();
         self.owner.update(cx, |list, cx| {
             let mut made = None;
-            let fill = |sheet: &Sheet, collection: &mut client::profile::Collection| match &rows {
+            let fill = |sheet: &Sheet, collection: &mut Collection| match &rows {
                 Some(rows) => sheet.toggle_members(rows, collection),
                 None if take => sheet.take_live(collection),
                 None => {}

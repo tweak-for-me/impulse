@@ -1,3 +1,5 @@
+use model::{Frame, Point};
+
 use super::*;
 use crate::map::{
     Content,
@@ -6,8 +8,6 @@ use crate::map::{
         tests::{map, pin},
     },
 };
-
-use model::{Frame, Point};
 
 fn with_pack() -> (Map, Saved) {
     use crate::map::state::{PackFile, PackInfo, PackShare, tests::id};
@@ -79,7 +79,7 @@ fn screens_share_only_the_loaded_maps_text_and_only_after_a_search() {
     let camp = Rc::make_mut(&mut saved).add_pin(source.pins[0].at, None, "Camp".into(), None);
     let layers = Rc::new(Layers::new(&source, &saved));
     let mut desktop = Search::default();
-    let content = Content::with(source.clone(), saved.clone(), desktop.haystacks().clone());
+    let content = Content::new(source.clone(), saved.clone(), desktop.haystacks().clone());
     let mut phone = Search::own(View::first(&source));
     phone.install(content.haystacks().clone());
     assert_eq!(phone.listing(&source, &saved, &layers, false).counts().places.len(), 2);

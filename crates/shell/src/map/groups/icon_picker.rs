@@ -26,6 +26,7 @@ use crate::{
         markers::{Images, legible},
     },
     ui::{
+        art::drop_images,
         input::{Pick, ask_paths, input},
         key,
         select::{self, Picker, select_face},
@@ -69,7 +70,7 @@ impl IconPicker {
     ) -> Self {
         let (query, relabel) = input(key::MAP_ICON_SEARCH, window, cx);
         let typed = cx.subscribe(&query, |_, _, _: &InputEvent, cx| cx.notify());
-        cx.on_release_in(window, |picker: &mut Self, window, _| drop_images(&mut picker.images, window)).detach();
+        cx.on_release_in(window, |picker: &mut Self, window, _| drop_images(picker.images.clear(), window)).detach();
         let (aim, choose, shown, images) = (Box::new(aim), Rc::new(choose), Box::new(shown), Images::default());
         let typed = Subscription::join(typed, relabel);
         Self { board, query, aim, choose, shown, images, target: None, handle: None, picks: 0, _typed: typed }
@@ -148,12 +149,6 @@ pub fn named(board: &Board, icon: Option<&IconRef>, cx: &App) -> SharedString {
     }
 }
 
-pub fn drop_images(images: &mut Images, window: &mut Window) {
-    for image in images.clear() {
-        let _ = window.drop_image(image);
-    }
-}
-
 impl Picker for IconPicker {
     fn handle(&mut self) -> &mut Option<PopoverHandle> {
         &mut self.handle
@@ -163,7 +158,7 @@ impl Picker for IconPicker {
         self.target = open.then(|| (self.aim)(self.board.read(cx))).flatten();
         if open {
             self.query.update(cx, |query, cx| query.set_value("", window, cx));
-            drop_images(&mut self.images, window);
+            drop_images(self.images.clear(), window);
         }
     }
 }

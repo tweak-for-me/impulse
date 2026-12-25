@@ -3,6 +3,8 @@
 
 mod keys;
 mod migrate;
+#[cfg(test)]
+mod temp;
 
 use std::{
     path::{Path, PathBuf},
@@ -13,19 +15,24 @@ use std::{
 pub use disk::{Stored, VERSION, read};
 use model::{Ref, SourceId};
 
-pub use keys::{by_ref, name};
-pub(crate) use keys::{hex, random_hex, text_of};
+pub(crate) use keys::{by_ref, hex, name, random_hex, text_of};
 pub use migrate::migrate;
+#[cfg(test)]
+pub(crate) use temp::{TempPaths, temp_paths};
 
-/// Now in milliseconds, and past `previous`: an edit wins over what it changed even when the clock went back.
+/// The milliseconds since 1970.
+pub(crate) fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
+}
+
+/// Now, and past `previous`: an edit wins over what it changed even when the clock went back.
 pub(crate) fn stamp(previous: u64) -> u64 {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64);
-    now.max(previous.saturating_add(1))
+    now().max(previous.saturating_add(1))
 }
 
 /// The copy a file keyed by `GameId` keeps before its first game moves from a record's key to an install's
 /// (`Stored::keep_copy`): an older build reads it.
-pub const BEFORE_MOVES: &str = "v2";
+pub(crate) const BEFORE_MOVES: &str = "v2";
 
 /// The data folder: the only place that names the app's own files and folders.
 #[derive(Clone)]
@@ -86,8 +93,8 @@ entries! {
 }
 
 impl Paths {
-    pub fn new(root: PathBuf) -> Self {
-        Self(root.into())
+    pub fn new(root: impl AsRef<Path>) -> Self {
+        Self(root.as_ref().into())
     }
 
     pub fn root(&self) -> &Path {
@@ -120,42 +127,42 @@ impl MapFiles {
     }
 
     /// Its sibling, where the folder is made before it takes the name.
-    pub fn staged(&self) -> Self {
+    pub(crate) fn staged(&self) -> Self {
         Self(self.0.with_extension("staged"))
     }
 
-    pub fn view(&self) -> PathBuf {
+    pub(crate) fn view(&self) -> PathBuf {
         self.0.join("view.json")
     }
 
-    pub fn views(&self) -> PathBuf {
+    pub(crate) fn views(&self) -> PathBuf {
         self.0.join("views.json")
     }
 
-    pub fn ident(&self) -> PathBuf {
+    pub(crate) fn ident(&self) -> PathBuf {
         self.0.join("ident.json")
     }
 
-    pub fn progress(&self) -> PathBuf {
+    pub(crate) fn progress(&self) -> PathBuf {
         self.0.join("progress.json")
     }
 
-    pub fn preset(&self, id: &str) -> PathBuf {
+    pub(crate) fn preset(&self, id: &str) -> PathBuf {
         self.0.join("presets").join(format!("{}.json", name(id)))
     }
 
     /// The packs taken in, `<id>.json` each.
-    pub fn packs(&self) -> PathBuf {
+    pub(crate) fn packs(&self) -> PathBuf {
         self.0.join("packs")
     }
 
-    pub fn pack(&self, id: &str) -> PathBuf {
+    pub(crate) fn pack(&self, id: &str) -> PathBuf {
         self.packs().join(format!("{}.json", name(id)))
     }
 }
 
 /// A source's folder of map states, under `map_state`; `v1`: the v1 files `migrate` moved there.
-pub fn maps_of(map_state: &Path, source: &SourceId, v1: bool) -> PathBuf {
+pub(crate) fn maps_of(map_state: &Path, source: &SourceId, v1: bool) -> PathBuf {
     let dir = map_state.join(name(source.as_str()));
     if v1 { dir.join("v1") } else { dir }
 }

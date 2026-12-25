@@ -13,7 +13,10 @@ use tweak_ui::{tokens, widgets::EdgeToasts};
 use super::{Kind, Mode};
 use crate::{
     map::{Maps, Minimap},
-    overlay::{Layer, toast::NearbyToast, track::TrackStrip},
+    overlay::{
+        Layer,
+        cards::{nearby::NearbyToast, track::TrackStrip},
+    },
 };
 
 pub(super) struct Popup {

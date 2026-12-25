@@ -1,5 +1,7 @@
 //! The user's other PCs' documents of a map, merged into wherever this PC holds it: sync's one door into the maps.
 
+use std::rc::Rc;
+
 use anyhow::{Result, anyhow};
 use blocking::unblock;
 use client::map::state::{self, Merged};
@@ -41,7 +43,7 @@ impl Maps {
     pub fn files_came(&mut self, cx: &mut Context<Self>) {
         self.pictures.update(cx, |pictures, cx| pictures.arrived(cx));
         let live = self.live_map.read(cx).board.clone();
-        let shared = self.board.read(cx).map.ready().zip(live.read(cx).map.ready()).is_some_and(|(a, b)| std::rc::Rc::ptr_eq(a, b));
+        let shared = self.board.read(cx).map.ready().zip(live.read(cx).map.ready()).is_some_and(|(a, b)| Rc::ptr_eq(a, b));
         self.board.update(cx, |board, cx| board.files_came(cx));
         if !shared {
             live.update(cx, |board, cx| board.files_came(cx));

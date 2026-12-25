@@ -3,7 +3,7 @@ import { TwBadge, TwButton } from '@tweak/ui';
 import { computed } from 'vue';
 
 import type { CheatRow } from '@/api';
-import { useLanguage, useT } from '@/i18n/texts';
+import { useExact, useT } from '@/i18n/texts';
 import { hapticTap } from '@/shared/haptics';
 
 import NumberControl from './NumberControl.vue';
@@ -21,13 +21,13 @@ const numberDraft = computed({ get: () => (typeof draft.value === 'number' ? dra
 const textDraft = computed({ get: () => (typeof draft.value === 'string' ? draft.value : null), set: (next) => (draft.value = next) });
 
 const t = useT();
-const tag = useLanguage();
+const exact = useExact();
 const NONE = '–';
 const reading = computed(() => {
     const { control } = props.row;
     if (control.kind !== 'readout' || props.reported === undefined) return NONE;
     if (control.options.length) return control.options[props.reported] ?? NONE;
-    return new Intl.NumberFormat(tag.value, { maximumFractionDigits: 20 }).format(props.reported);
+    return exact(props.reported);
 });
 
 function press(): void {

@@ -12,7 +12,12 @@ mod scope;
 mod settings;
 mod values;
 
-use std::{cell::Cell, collections::HashMap, sync::Arc};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+    slice,
+    sync::Arc,
+};
 
 use client::{
     bindings::{Choice, Flags, Global, Scope as Layer, Store, Target},
@@ -87,49 +92,9 @@ impl Hotkeys {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.subscribe(&runs, |hotkeys, _, event: &RunEvent, cx| {
-            if matches!(event, RunEvent::Live | RunEvent::Stopping | RunEvent::Ended) {
-                hotkeys.follow(cx);
-                hotkeys.relate(cx);
-            }
-        })
-        .detach();
-        cx.subscribe(&trainers, |hotkeys, trainers, event: &TrainerEvent, cx| {
-            let game = match event {
-                TrainerEvent::Installed(game) => game,
-                TrainerEvent::Uncollected { trainer, id, keyed } => {
-                    if hotkeys.active_cap() == Some(&Target::Collection { trainer: trainer.clone(), id: *id }) {
-                        hotkeys.cancel(cx);
-                    }
-                    // Arming lets go of a mod held on by its key.
-                    if *keyed {
-                        hotkeys.refire(std::slice::from_ref(trainer), cx);
-                    }
-                    return;
-                }
-                // Its name is in the clashes.
-                TrainerEvent::Collected(_) if hotkeys.clashes.keys().any(|target| matches!(target, Target::Collection { .. })) => {
-                    return hotkeys.relate(cx);
-                }
-                TrainerEvent::HotkeysSwitched(game) if hotkeys.runs.read(cx).live_game() == Some(game) => return hotkeys.arm(cx),
-                _ => return,
-            };
-            let Some(sheet) = trainers.read(cx).sheet(game) else { return };
-            let (keys, trainer) = (hotkeys.laid(sheet), sheet.trainer.clone());
-            // Its cap may be gone, and with it the click that ends the capture.
-            if hotkeys.capturing().is_some_and(|target| target.trainer() == Some(&trainer)) {
-                hotkeys.cancel(cx);
-            }
-            trainers.update(cx, |trainers, cx| trainers.bind(game, keys, cx));
-            hotkeys.relate(cx);
-        })
-        .detach();
-        cx.subscribe(library, |hotkeys, _, event: &LibraryEvent, cx| {
-            if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
-                hotkeys.cancel(cx);
-            }
-        })
-        .detach();
+        cx.subscribe(&runs, Self::run_event).detach();
+        cx.subscribe(&trainers, Self::trainer_event).detach();
+        cx.subscribe(library, Self::library_event).detach();
         // A capture hides keys from every app: it must not outlive the user's attention.
         cx.observe_window_activation(window, |hotkeys, window, cx| {
             if !window.is_window_active() {
@@ -157,6 +122,49 @@ impl Hotkeys {
         };
         hotkeys.relate(cx);
         hotkeys
+    }
+
+    fn run_event(&mut self, _: Entity<Runs>, event: &RunEvent, cx: &mut Context<Self>) {
+        if matches!(event, RunEvent::Live | RunEvent::Stopping | RunEvent::Ended) {
+            self.follow(cx);
+            self.relate(cx);
+        }
+    }
+
+    fn trainer_event(&mut self, trainers: Entity<Trainers>, event: &TrainerEvent, cx: &mut Context<Self>) {
+        let game = match event {
+            TrainerEvent::Installed(game) => game,
+            TrainerEvent::Uncollected { trainer, id, keyed } => {
+                if self.active_cap() == Some(&Target::Collection { trainer: trainer.clone(), id: *id }) {
+                    self.cancel(cx);
+                }
+                // Arming lets go of a mod held on by its key.
+                if *keyed {
+                    self.refire(slice::from_ref(trainer), cx);
+                }
+                return;
+            }
+            // Its name is in the clashes.
+            TrainerEvent::Collected(_) if self.clashes.keys().any(|target| matches!(target, Target::Collection { .. })) => {
+                return self.relate(cx);
+            }
+            TrainerEvent::HotkeysSwitched(game) if self.runs.read(cx).live_game() == Some(game) => return self.arm(cx),
+            _ => return,
+        };
+        let Some(sheet) = trainers.read(cx).sheet(game) else { return };
+        let (keys, trainer) = (self.laid(sheet), sheet.trainer.clone());
+        // Its cap may be gone, and with it the click that ends the capture.
+        if self.capturing().is_some_and(|target| target.trainer() == Some(&trainer)) {
+            self.cancel(cx);
+        }
+        trainers.update(cx, |trainers, cx| trainers.bind(game, keys, cx));
+        self.relate(cx);
+    }
+
+    fn library_event(&mut self, _: Entity<Library>, event: &LibraryEvent, cx: &mut Context<Self>) {
+        if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
+            self.cancel(cx);
+        }
     }
 
     fn laid(&self, sheet: &Sheet) -> Keys {
@@ -318,7 +326,7 @@ impl Hotkeys {
     fn key_collection(&mut self, target: &Target, change: impl FnOnce(&mut Collection), cx: &mut Context<Self>) -> bool {
         let Target::Collection { trainer, id } = target else { return false };
         self.trainers.update(cx, |trainers, cx| trainers.key_collection(trainer, *id, change, cx));
-        self.refire(std::slice::from_ref(trainer), cx);
+        self.refire(slice::from_ref(trainer), cx);
         true
     }
 
@@ -328,7 +336,7 @@ impl Hotkeys {
                 cx.emit(GlobalsChanged);
                 self.relate(cx);
             }
-            Layer::Trainer(trainer) => self.rebound(std::slice::from_ref(trainer), cx),
+            Layer::Trainer(trainer) => self.rebound(slice::from_ref(trainer), cx),
         }
         cx.emit(KeysEdited);
     }
@@ -385,7 +393,7 @@ impl Hotkeys {
     fn sheets_with_live<'a>(&self, cx: &'a App) -> (Vec<&'a Sheet>, Vec<&'a Sheet>) {
         let trainers = self.trainers.read(cx);
         let live: Vec<&Sheet> = self.runs.read(cx).live_sheets(cx).map(|(_, sheet)| sheet).collect();
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         let sheets = live.iter().copied().chain(trainers.sheets()).filter(|sheet| seen.insert(&sheet.trainer)).collect();
         (sheets, live)
     }

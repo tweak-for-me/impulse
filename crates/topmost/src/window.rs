@@ -1,7 +1,7 @@
 //! Window calls that put Impulse over the game and give it the input back. Handles are `isize` to cross threads.
 //! Call outside GPUI updates: our own window's messages run its callbacks at once.
 
-use std::{mem, ptr};
+use std::ptr;
 
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, POINT, RECT},
@@ -75,8 +75,7 @@ fn visible_of(pid: u32) -> Vec<(isize, bool, i64)> {
         // SAFETY: `found` is the `(pid, windows)` below, alive for the whole enumeration.
         let (pid, windows) = unsafe { &mut *(found as *mut (u32, Vec<(isize, bool, i64)>)) };
         let mut owner = 0;
-        // SAFETY: an all-zero RECT is valid.
-        let mut rect: RECT = unsafe { mem::zeroed() };
+        let mut rect = RECT::default();
         // SAFETY: a window Windows just named; `owner` and `rect` outlive the calls.
         let ours = unsafe {
             GetWindowThreadProcessId(window, &mut owner) != 0
@@ -103,8 +102,7 @@ fn visible_of(pid: u32) -> Vec<(isize, bool, i64)> {
 pub fn exclusive(game: isize) -> bool {
     let Some(monitor) = monitor_of(game) else { return false };
     let mut state = 0;
-    // SAFETY: an all-zero RECT is valid.
-    let mut rect: RECT = unsafe { mem::zeroed() };
+    let mut rect = RECT::default();
     // SAFETY: `state` and `rect` outlive the calls; a gone window fails them.
     let fullscreen = unsafe {
         GetForegroundWindow() == game as HWND
@@ -159,7 +157,7 @@ unsafe fn monitor_info(window: HWND) -> Option<(HMONITOR, Area)> {
     // SAFETY: `info` is plain integers and outlives the calls.
     unsafe {
         let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..mem::zeroed() };
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         if GetMonitorInfoW(monitor, &mut info) == 0 {
             return None;
         }
@@ -175,8 +173,7 @@ unsafe fn take_input(window: HWND) {
     unsafe {
         // A press seen by a low-level hook gives this process no last input, as a hotkey's did; an empty input
         // sent here does (the way PowerToys Run does it, microsoft/PowerToys#4362).
-        let mut empty: INPUT = mem::zeroed();
-        empty.r#type = INPUT_MOUSE;
+        let empty = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
         SendInput(1, &empty, size_of::<INPUT>() as i32);
         if SetForegroundWindow(window) != 0 {
             return;
@@ -288,8 +285,7 @@ pub fn monitor_of(window: isize) -> Option<Monitor> {
 pub fn client_area(window: isize) -> Option<Area> {
     let window = window as HWND;
     let mut origin = POINT { x: 0, y: 0 };
-    // SAFETY: an all-zero RECT is valid.
-    let mut rect: RECT = unsafe { mem::zeroed() };
+    let mut rect = RECT::default();
     // SAFETY: `origin` and `rect` outlive the calls; a gone window fails them.
     let known = unsafe { GetClientRect(window, &mut rect) != 0 && ClientToScreen(window, &mut origin) != 0 };
     known.then_some(Area { left: origin.x, top: origin.y, width: rect.right - rect.left, height: rect.bottom - rect.top })

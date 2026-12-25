@@ -28,7 +28,7 @@ fn blank() -> Map {
 #[test]
 fn totals_cover_every_page_and_only_order_changes_with_a_fix() {
     let map = Rc::new(blank());
-    let mut board = Board::new(Paths::new(PathBuf::new()), PathBuf::new());
+    let mut board = Board::new(Paths::new(""), PathBuf::new());
     board.map = Load::Ready(map.clone());
     let saved = Rc::make_mut(&mut board.saved);
     let ids: Vec<_> = (0..SHOWN * 2)
@@ -99,7 +99,7 @@ fn search_intersects_the_view_across_groups_loose_pins_and_bulk_actions() {
     map.pins =
         vec![pin("a", "Silver key", (0, 0)), pin("b", "Gold key", (0, 1)), pin("c", "Gold coin", (0, 1)), pin("d", "Lost key", (1, 0))];
     let map = Rc::new(map);
-    let mut board = Board::new(Paths::new(PathBuf::new()), PathBuf::new());
+    let mut board = Board::new(Paths::new(""), PathBuf::new());
     board.map = Load::Ready(map.clone());
     let saved = Rc::make_mut(&mut board.saved);
     saved.set_found("a", true);
@@ -140,7 +140,7 @@ fn copies_share_one_bulk_change_even_when_the_original_was_unhidden() {
     let mut map = blank();
     map.pins.push(pin("a", "Stone", (0, 0)));
     let map = Rc::new(map);
-    let mut board = Board::new(Paths::new(PathBuf::new()), PathBuf::new());
+    let mut board = Board::new(Paths::new(""), PathBuf::new());
     board.map = Load::Ready(map.clone());
     let saved = Rc::make_mut(&mut board.saved);
     let id = saved.clone_pin(&map, &map.pins[0]);

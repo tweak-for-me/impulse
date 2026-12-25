@@ -1,12 +1,10 @@
 //! The engines the user runs (`engines.json`): each one `app` composes as a slot, built and registered while it is on.
 //! Blocking: the caller runs a switch off the UI thread. One switch at a time, none while something holds them.
 
-use std::{
-    collections::BTreeSet,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-};
+use std::{collections::BTreeSet, mem, sync::Arc};
 
 use model::{Engine, EngineId, Launch};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -57,10 +55,12 @@ pub struct Engines {
     state: Mutex<State>,
 }
 
+/// An engine built and registered, with what retires it.
+type On = (EngineId, Option<Retire>);
+
 struct State {
     file: Stored<File>,
-    /// The engines built and registered, each with what retires it.
-    on: Vec<(EngineId, Option<Retire>)>,
+    on: Vec<On>,
     switching: bool,
     holds: usize,
 }
@@ -71,12 +71,18 @@ impl State {
     }
 }
 
+/// What a switch does: the engines it starts and those it ends.
+struct Change<'a> {
+    starting: Vec<&'a Slot>,
+    leaving: Vec<On>,
+}
+
 /// While it lives no engine is switched.
 pub struct Held(Arc<Engines>);
 
 impl Drop for Held {
     fn drop(&mut self) {
-        self.0.state().holds -= 1;
+        self.0.state.lock().holds -= 1;
     }
 }
 
@@ -94,14 +100,18 @@ impl Engines {
         let on = wanted.into_iter().map(|slot| (slot.engine.id.clone(), register(&registry, slot))).collect();
         let state = Mutex::new(State { file, on, switching: false, holds: 0 });
         let engines = Arc::new(Self { registry, slots, together, state });
-        engines.report(&engines.state(), if chosen { "at start" } else { "at a first start, before the choice" });
+        engines.report(&engines.state.lock(), if chosen { "at start" } else { "at a first start, before the choice" });
         engines
+    }
+
+    fn here(&self) -> impl Iterator<Item = &Slot> {
+        self.slots.iter().filter(|slot| slot.available)
     }
 
     /// The engines here, each with whether it is on.
     pub fn list(&self) -> Vec<(Engine, bool)> {
-        let state = self.state();
-        self.slots.iter().filter(|slot| slot.available).map(|slot| (slot.engine.clone(), state.is_on(&slot.engine.id))).collect()
+        let state = self.state.lock();
+        self.here().map(|slot| (slot.engine.clone(), state.is_on(&slot.engine.id))).collect()
     }
 
     /// Whether `candidate` may serve a game that `occupied` engines (pending and stopping too) already serve.
@@ -112,7 +122,7 @@ impl Engines {
 
     /// Holds every engine as it is; `None` while one switches.
     pub fn hold(self: &Arc<Self>) -> Option<Held> {
-        let mut state = self.state();
+        let mut state = self.state.lock();
         if state.switching {
             return None;
         }
@@ -138,61 +148,59 @@ impl Engines {
 
     /// Makes the engines on what `change` makes of them: those starting first, so one is always on.
     fn switch(&self, change: impl FnOnce(&mut BTreeSet<EngineId>)) -> Result<(), Refused> {
-        let here = |id: &EngineId| self.slots.iter().find(|slot| slot.available && slot.engine.id == *id);
-        let (starting, leaving) = {
-            let mut state = self.state();
-            if state.switching {
-                return Err(Refused::Switching);
-            }
-            if state.holds > 0 {
-                return Err(Refused::Held);
-            }
-            let mut wanted: BTreeSet<EngineId> = state.on.iter().map(|(id, _)| id.clone()).collect();
-            change(&mut wanted);
-            wanted.retain(|id| here(id).is_some());
-            if wanted.is_empty() {
-                return Err(Refused::Last);
-            }
-            let starting: Vec<&Slot> = wanted.iter().filter(|id| !state.is_on(id)).filter_map(&here).collect();
-            let (kept, leaving): (Vec<_>, Vec<_>) = std::mem::take(&mut state.on).into_iter().partition(|(id, _)| wanted.contains(id));
-            state.on = kept;
-            if starting.is_empty() && leaving.is_empty() {
-                return Ok(());
-            }
-            state.switching = true;
-            (starting, leaving)
-        };
-        let started: Vec<_> = starting.into_iter().map(|slot| (slot.engine.id.clone(), register(&self.registry, slot))).collect();
+        let Some(Change { starting, leaving }) = self.begin(change)? else { return Ok(()) };
+        let started: Vec<On> = starting.into_iter().map(|slot| (slot.engine.id.clone(), register(&self.registry, slot))).collect();
         for (id, retire) in leaving {
             // Unregistered first: nothing new reaches it while what outlives it ends.
-            if let Some(slot) = here(&id) {
+            if let Some(slot) = self.here().find(|slot| slot.engine.id == id) {
                 drop(self.registry.remove(&slot.engine.source));
             }
             if let Some(retire) = retire {
                 retire();
             }
         }
-        let mut state = self.state();
+        let mut state = self.state.lock();
         state.on.extend(started);
-        let on: BTreeSet<String> = state.on.iter().map(|(id, _)| id.as_str().to_owned()).collect();
-        let off: Vec<String> = self.slots.iter().filter(|slot| slot.available).map(|slot| slot.engine.id.as_str().to_owned()).collect();
-        // Kept per engine here: one not here (under Wine) keeps its choice.
+        self.keep(&mut state);
+        state.switching = false;
+        self.report(&state, "switched");
+        Ok(())
+    }
+
+    /// Begins a switch, those leaving taken off the engines on; `None` when nothing changes.
+    fn begin(&self, change: impl FnOnce(&mut BTreeSet<EngineId>)) -> Result<Option<Change<'_>>, Refused> {
+        let mut state = self.state.lock();
+        if state.switching {
+            return Err(Refused::Switching);
+        }
+        if state.holds > 0 {
+            return Err(Refused::Held);
+        }
+        let mut wanted: BTreeSet<EngineId> = state.on.iter().map(|(id, _)| id.clone()).collect();
+        change(&mut wanted);
+        let running: Vec<&Slot> = self.here().filter(|slot| wanted.contains(&slot.engine.id)).collect();
+        if running.is_empty() {
+            return Err(Refused::Last);
+        }
+        let starting: Vec<&Slot> = running.into_iter().filter(|slot| !state.is_on(&slot.engine.id)).collect();
+        let (kept, leaving): (Vec<On>, Vec<On>) = mem::take(&mut state.on).into_iter().partition(|(id, _)| wanted.contains(id));
+        state.on = kept;
+        state.switching = !(starting.is_empty() && leaving.is_empty());
+        Ok(state.switching.then_some(Change { starting, leaving }))
+    }
+
+    /// Keeps the choice per engine here: one not here (under Wine) keeps its own.
+    fn keep(&self, state: &mut State) {
+        let on: Vec<_> = self.here().map(|slot| (slot.engine.id.as_str().to_owned(), state.is_on(&slot.engine.id))).collect();
         state.file.edit(|file| {
-            for id in off {
-                if on.contains(&id) {
+            for (id, on) in on {
+                if on {
                     file.off.remove(&id);
                 } else {
                     file.off.insert(id);
                 }
             }
         });
-        state.switching = false;
-        self.report(&state, "switched");
-        Ok(())
-    }
-
-    fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// For a user's log: each engine on, off or not here.
@@ -225,6 +233,7 @@ mod tests {
     use model::{Game, Games, Snapshot, Source, SourceId, Text};
 
     use super::*;
+    use crate::storage::temp_paths;
 
     struct Fake(SourceId);
 
@@ -275,8 +284,7 @@ mod tests {
 
     #[test]
     fn an_engine_turned_off_is_unregistered_retired_and_kept_off_and_the_last_one_stays_on() {
-        let dir = std::env::temp_dir().join(format!("impulse-engines-{}", std::process::id()));
-        let (paths, retired) = (Paths::new(dir.clone()), Arc::new(AtomicUsize::new(0)));
+        let (paths, retired) = (temp_paths(), Arc::new(AtomicUsize::new(0)));
         let registry = Arc::new(Registry::default());
         let engines =
             Engines::start(&paths, registry.clone(), vec![slot("a", true, &retired), slot("b", true, &retired)], Vec::new(), true);
@@ -297,13 +305,11 @@ mod tests {
         assert_eq!(on(&again), [("a".into(), false), ("b".into(), true)], "kept off");
         assert_eq!(again.set(&id("a"), true), Ok(()));
         assert!(registry.has(&SourceId::new("a").unwrap()));
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn with_none_here_on_the_first_here_runs_and_the_choice_stays() {
-        let dir = std::env::temp_dir().join(format!("impulse-engines-here-{}", std::process::id()));
-        let (paths, retired) = (Paths::new(dir.clone()), Arc::new(AtomicUsize::new(0)));
+        let (paths, retired) = (temp_paths(), Arc::new(AtomicUsize::new(0)));
         let slots = || vec![slot("a", true, &retired), slot("b", true, &retired)];
         Engines::start(&paths, Arc::new(Registry::default()), slots(), Vec::new(), true).set(&id("a"), false).unwrap();
 
@@ -314,13 +320,11 @@ mod tests {
         assert_eq!(on(&engines), [("a".into(), true)]);
         assert!(registry.has(&SourceId::new("a").unwrap()));
         assert!(std::fs::read_to_string(paths.engines()).unwrap().contains("\"a\""));
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn a_first_start_builds_nothing_until_the_choice_which_switches_once_and_stays() {
-        let dir = std::env::temp_dir().join(format!("impulse-engines-first-{}", std::process::id()));
-        let (paths, retired) = (Paths::new(dir.clone()), Arc::new(AtomicUsize::new(0)));
+        let (paths, retired) = (temp_paths(), Arc::new(AtomicUsize::new(0)));
         let registry = Arc::new(Registry::default());
         let engines =
             Engines::start(&paths, registry.clone(), vec![slot("a", true, &retired), slot("b", true, &retired)], Vec::new(), false);
@@ -341,13 +345,11 @@ mod tests {
             true,
         );
         assert_eq!(on(&again), [("a".into(), true), ("b".into(), false)], "the choice stays");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn engines_serve_one_game_together_only_as_composed_in_either_order() {
-        let dir = std::env::temp_dir().join(format!("impulse-engines-admit-{}", std::process::id()));
-        let (paths, retired) = (Paths::new(dir.clone()), Arc::new(AtomicUsize::new(0)));
+        let (paths, retired) = (temp_paths(), Arc::new(AtomicUsize::new(0)));
         let slots = vec![slot("a", true, &retired), slot("b", true, &retired), slot("c", true, &retired)];
         let engines = Engines::start(&paths, Arc::new(Registry::default()), slots, vec![(id("a"), id("b")), (id("c"), id("a"))], true);
         let admit = |candidate: &str, launch, held: &[&str]| {
@@ -361,6 +363,5 @@ mod tests {
         assert_eq!(admit("c", Launch::User, &["a", "b"]), Err(Denied::Incompatible));
         assert_eq!(admit("a", Launch::User, &["a"]), Err(Denied::Occupied));
         assert_eq!(admit("b", Launch::Required, &["a"]), Err(Denied::MustStartFirst));
-        let _ = std::fs::remove_dir_all(dir);
     }
 }

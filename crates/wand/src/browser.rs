@@ -10,6 +10,7 @@ use std::{
 use agent::Program;
 use anyhow::{Context, Result, anyhow, ensure};
 use model::{Failure, FailureKind};
+use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::texts::{BROWSER_UNFINISHED, text};
 
@@ -20,7 +21,6 @@ const INSTALLER: &str = "MicrosoftEdgeWebView2RuntimeInstallerX64.exe";
 const PUBLISHERS: &[&str] = &["Microsoft Corporation"];
 // The installer is about 294 MB.
 const MAX_INSTALLER: u64 = 512 << 20;
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The runtime's version on this PC.
 pub fn found() -> Option<String> {
@@ -93,10 +93,8 @@ fn download(url: &str, path: &Path, limit: u64, progress: impl FnMut(u64, Option
 #[cfg(test)]
 mod tests {
     use std::{
-        env,
         io::{Read, Write},
         net::TcpListener,
-        process,
         thread::{self, JoinHandle},
     };
 
@@ -115,16 +113,11 @@ mod tests {
         (url, server)
     }
 
-    fn fixture(name: &str) -> PathBuf {
-        let dir = env::temp_dir().join(format!("impulse-wand-browser-{name}-{}", process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        dir
-    }
-
     #[test]
     fn the_installer_is_streamed_into_place_with_its_progress_and_stops_when_unwanted_or_too_big() {
         let body: Vec<u8> = (0..(2 << 20) + 10).map(|i| i as u8).collect();
-        let dir = fixture("stream");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let path = dir.join(INSTALLER);
         let (url, server) = serve(body.clone());
         let mut seen = Vec::new();
@@ -146,8 +139,7 @@ mod tests {
         let (url, server) = serve(body);
         assert!(download(&url, &other, 1000, |_, _| true).is_err(), "past the bound");
         server.join().unwrap();
-        let names: Vec<_> = fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        let names: Vec<_> = fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().file_name()).collect();
         assert_eq!(names, [INSTALLER], "nothing else is kept");
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -1,6 +1,8 @@
 use anyhow::Result;
-use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_LITE, MFShutdown, MFStartup};
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+use windows::Win32::{
+    Media::MediaFoundation::{MF_VERSION, MFSTARTUP_LITE, MFShutdown, MFStartup},
+    System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
+};
 
 /// COM and Media Foundation alive on the current thread. Whatever uses MF
 /// objects must be dropped before this is.

@@ -31,6 +31,12 @@ pub fn value(root: &Key, path: &str, name: &str, view: View) -> Option<String> {
     string(&open(root, path, view)?, name)
 }
 
+/// The folder a launcher registers as `name` of its `key`, when its `exe` is there.
+pub fn launcher(key: &str, name: &str, exe: &str) -> Option<PathBuf> {
+    let dir = PathBuf::from(value(LOCAL_MACHINE, key, name, View::Wow32)?);
+    dir.join(exe).is_file().then_some(dir)
+}
+
 /// Reads `name` under `(root, path)` from the 64-bit view first, then the 32-bit view.
 pub fn value_any(root: &Key, path: &str, name: &str) -> Option<String> {
     value(root, path, name, View::Wow64).or_else(|| value(root, path, name, View::Wow32))

@@ -3,14 +3,18 @@
 
 use std::rc::Rc;
 
-use client::map::state::GroupDiff;
-use gpui_kit::{AnyElement, App, Context, IntoElement, MouseButton, Window, component::h_flex, prelude::*};
+use client::map::state::{GroupDiff, Pack};
+use gpui_kit::{AnyElement, App, Context, Div, IntoElement, MouseButton, Stateful, Window, component::h_flex, hash, prelude::*};
 use tweak_ui::{
     Role, tokens,
     widgets::{Press, Size, Variant, button, checkbox, note},
 };
 
-use super::{Sidebar, changed, menu::MenuTarget, note as count, section, tally};
+use super::{
+    Results, Sidebar,
+    menu::MenuTarget,
+    parts::{changed, count_note, section, tally},
+};
 use crate::{
     Load,
     map::{
@@ -25,60 +29,49 @@ use crate::{
 };
 
 impl Sidebar {
-    pub(super) fn packs_section(&self, board: &Board, sections: &super::Results, cx: &Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn packs_section(&self, board: &Board, sections: &Results, cx: &Context<Self>) -> Vec<AnyElement> {
         let mut rows = Vec::new();
         for (index, pack) in board.saved.packs().iter().enumerate() {
-            let matches = sections.packs.get(&pack.about.id);
+            let id = &pack.about.id;
+            let matches = sections.packs.get(id);
             let pins = matches.map(|found| found.count).unwrap_or_default();
-            let hidden = if self.manage || !sections.filtered {
-                board.layers.pack_hides.get(pack.about.id.as_str()).copied().unwrap_or(0)
-            } else {
-                0
-            };
+            let counted = self.manage || !sections.filtered;
+            let hidden = board.layers.pack_hides.get(id.as_str()).copied().filter(|_| counted).unwrap_or(0);
             if pins.total == 0 && hidden == 0 && !self.manage {
                 continue;
             }
-            let (id, on) = (pack.about.id.clone(), board.saved.pack_on(&pack.about.id));
-            let open = self.packs_open.contains(&id);
-            let switched = id.clone();
-            let toggle = checkbox(("map-pack-check", index), pack.about.name.clone(), on, cx)
-                .on_press(cx.listener(move |sidebar, _, _, cx| sidebar.board.update(cx, |board, cx| board.toggle_pack(&switched, cx))));
             let note = h_flex()
                 .gap(tokens(cx).u(2.))
                 .child(changed(GroupDiff { added: pins.total, hidden }, cx))
-                .when(pins.found > 0, |row| row.child(count(tally(pins), cx)));
-            let folded = id.clone();
-            let header = section(
-                ("map-pack", index),
-                open,
-                Some(pack_badge(pack)),
-                pack.about.name.clone(),
-                note,
-                Some(toggle),
-                cx.listener(move |sidebar, _, _, cx| {
-                    if !sidebar.packs_open.remove(&folded) {
-                        sidebar.packs_open.insert(folded.clone());
-                    }
-                    cx.notify();
-                }),
-                cx,
-            )
-            .on_mouse_down(MouseButton::Right, Self::on_right(MenuTarget::Pack(id.clone()), cx));
-            rows.push(header.into_any_element());
-            if open {
-                if let Some(loose) = matches.map(|pack| &pack.loose).filter(|pins| !pins.is_empty()) {
-                    rows.push(self.pins_list(
-                        (("map-pack-pins", gpui_kit::hash(&id)), pack.about.name.clone().into()),
-                        loose,
-                        on,
-                        sections.selected(board, loose),
-                        cx,
-                    ));
-                }
-                rows.push(self.actions(index, id, cx));
+                .when(pins.found > 0, |row| row.child(count_note(tally(pins), cx)));
+            let (on, open) = (board.saved.pack_on(id), self.packs_open.contains(id));
+            rows.push(Self::pack_header(index, pack, (on, open), note, cx).into_any_element());
+            if !open {
+                continue;
             }
+            if let Some(loose) = matches.map(|pack| &pack.loose).filter(|pins| !pins.is_empty()) {
+                let list = (("map-pack-pins", hash(id)), pack.about.name.clone().into());
+                rows.push(self.pins_list(list, loose, on, sections.selected(board, loose), cx));
+            }
+            rows.push(self.actions(index, id.clone(), cx));
         }
         rows
+    }
+
+    /// The pack's switch, badge and name with `note`; a press folds it.
+    fn pack_header(index: usize, pack: &Pack, (on, open): (bool, bool), note: Div, cx: &Context<Self>) -> Stateful<Div> {
+        let (id, name) = (&pack.about.id, &pack.about.name);
+        let (switched, folded) = (id.clone(), id.clone());
+        let toggle = checkbox(("map-pack-check", index), name.clone(), on, cx)
+            .on_press(cx.listener(move |sidebar, _, _, cx| sidebar.board.update(cx, |board, cx| board.toggle_pack(&switched, cx))));
+        let fold = cx.listener(move |sidebar, _, _, cx| {
+            if !sidebar.packs_open.remove(&folded) {
+                sidebar.packs_open.insert(folded.clone());
+            }
+            cx.notify();
+        });
+        section(("map-pack", index), open, Some(pack_badge(pack)), name.clone(), note, Some(toggle), fold, cx)
+            .on_mouse_down(MouseButton::Right, Self::on_right(MenuTarget::Pack(id.clone()), cx))
     }
 
     /// DETAILS… and REMOVE PACK, pressed twice.

@@ -3,11 +3,11 @@ import { TwButton, TwNumberField } from '@tweak/ui';
 import { computed } from 'vue';
 
 import type { Control } from '@/api';
-import { useLanguage, useT } from '@/i18n/texts';
+import { EXACT, useLanguage, useT } from '@/i18n/texts';
 import { hapticTap } from '@/shared/haptics';
 
 import { isStaged } from '../model/sections';
-import { useDraft } from './use-draft';
+import { useDraft } from './useDraft';
 
 const props = defineProps<{
     name: string;
@@ -57,7 +57,7 @@ function submit(): void {
             :increment-label="t('panel-control-increase', { name })"
             :staged="isStaged(control, draft, shown)"
             :snap="!control.once"
-            :format-options="control.once ? { maximumFractionDigits: 20 } : undefined"
+            :format-options="control.once ? EXACT : undefined"
             :locale="tag"
             :disabled
             class="flex-1" />

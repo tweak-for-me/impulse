@@ -43,9 +43,9 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::{
-        browse,
-        tests::{paths, record},
+    use crate::{
+        library::{browse, tests::record},
+        storage::temp_paths,
     };
 
     fn catalog() -> Arc<Vec<model::Game>> {
@@ -53,7 +53,7 @@ mod tests {
     }
 
     fn list(catalog: &Arc<Vec<model::Game>>, listed: &[&str]) -> Library {
-        let games = listed.iter().map(|text| Arc::new(browse(catalog, &id(text), game(text), &paths()).unwrap())).collect();
+        let games = listed.iter().map(|text| Arc::new(browse(catalog, &id(text), game(text), &temp_paths()).unwrap())).collect();
         Library::new(games, catalog.clone())
     }
 

@@ -18,7 +18,7 @@ use crate::{
     map::{
         CARD_WIDTH,
         board::{Attach, Board},
-        picture::{fill, picture},
+        pictures::{fill, picture},
     },
     ui::{
         assets::Icon,

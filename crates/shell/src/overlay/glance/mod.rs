@@ -7,28 +7,29 @@
 //! is mirrored into the game as its layer, and once one got there the window cloaks. Otherwise a topmost window that
 //! never takes the input.
 
+mod calls;
 mod popup;
 
 use std::mem;
 
-use anyhow::Result;
-use futures::{StreamExt, channel::mpsc};
-use gpui_kit::{App, AsyncApp, Context, Entity, WeakEntity, px, size};
+use futures::channel::mpsc;
+use gpui_kit::{App, Context, Entity, px, size};
 use model::CanvasEvent;
-use popup::{Popup, fit, open};
 use topmost::Area;
 
 use super::{
     Layer, Playing,
+    cards::notes::Notes,
     docks::{self, Docks, Spec},
     in_game::{GLANCE_LAYER, InGame, InGameEvent, NEARBY_LAYER, TOASTS_LAYER, TRACKING_LAYER},
     layout::{MINIMAP_DOCK, NEARBY_DOCK, TOASTS_DOCK, TRACKING_DOCK},
-    notes::Notes,
 };
 use crate::{
     map::{LiveMap, Maps, Nearby},
     settings::Settings,
 };
+use calls::{Call, calls};
+use popup::Popup;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
@@ -70,31 +71,6 @@ impl Kind {
             Kind::Toasts => TOASTS_LAYER,
         }
     }
-}
-
-/// A window call to make between updates: on our own window it runs GPUI's callbacks at once.
-enum Call {
-    Open(usize),
-    /// The pane's window's frames go into `game` at the dock's screen `rect`, as a place in its client area.
-    Mirror {
-        pane: usize,
-        game: isize,
-        rect: Area,
-    },
-    /// Cloaked at `rect`, out of the topmost band: its frames reach the game.
-    Embed {
-        hwnd: isize,
-        rect: Area,
-    },
-    Place {
-        hwnd: isize,
-        rect: Area,
-        uncloak: bool,
-    },
-    Hide {
-        hwnd: isize,
-        uncloak: bool,
-    },
 }
 
 struct Pane {
@@ -143,63 +119,25 @@ impl Glance {
     ) -> Self {
         let live = maps.read(cx).live_map().clone();
         let nearby = live.read(cx).nearby().clone();
-        cx.observe(settings, |glance, settings, cx| {
-            let hidden = settings.read(cx).prefs().hide_from_capture;
-            if hidden != glance.hidden {
-                glance.set_hidden(hidden);
-            }
-        })
-        .detach();
+        let rail = notes.read(cx).rail().clone();
         let hidden = settings.read(cx).prefs().hide_from_capture;
-        let (wake, woken) = mpsc::unbounded();
-        cx.subscribe(layer, |glance, _, playing: &Playing, _| {
-            match (glance.playing, playing) {
-                (Playing::Idle, Playing::Away | Playing::Front(_)) => glance.greet = true,
-                (_, Playing::Idle) => glance.greet = false,
-                _ => {}
-            }
-            glance.playing = *playing;
-            glance.refit();
-            glance.wake();
-        })
-        .detach();
-        // Opened, the overlay needs no note.
+        cx.observe(settings, |glance, settings, cx| glance.set_hidden(settings.read(cx).prefs().hide_from_capture)).detach();
+        cx.subscribe(layer, |glance, _, playing: &Playing, _| glance.set_playing(*playing)).detach();
         cx.observe(layer, |glance, layer, cx| {
-            if layer.read(cx).is_over() {
-                glance.greet = false;
-            }
+            // Opened, the overlay needs no note.
+            glance.greet &= !layer.read(cx).is_over();
             glance.wake();
         })
         .detach();
         // The live map comes up or goes after the game is in front; a toast, a dock or a note comes or goes.
-        fn wakes<T: 'static>(entity: &Entity<T>, cx: &mut Context<Glance>) {
-            cx.observe(entity, |glance, _, _| glance.wake()).detach();
-        }
-        let rail = notes.read(cx).rail().clone();
-        wakes(&live, cx);
-        wakes(&nearby, cx);
-        wakes(&docks, cx);
-        wakes(&rail, cx);
-        cx.subscribe(&in_game, |glance, _, event: &InGameEvent, cx| {
-            match event {
-                // A new canvas mirrors anew; a gone one's frame callback draws nothing.
-                InGameEvent::Gone => {
-                    for at in 0..glance.panes.len() {
-                        if let Some(popup) = &glance.panes[at].popup {
-                            popup.delivered.set(false);
-                        }
-                        glance.unmirror(at, cx);
-                    }
-                }
-                InGameEvent::Canvas(CanvasEvent::Ready) | InGameEvent::Off | InGameEvent::Stalled => {}
-                InGameEvent::Canvas(CanvasEvent::Resized { .. }) => glance.refit(),
-                InGameEvent::Canvas(CanvasEvent::Input { .. }) => return,
-            }
-            glance.wake();
-        })
-        .detach();
+        Self::wake_on(&live, cx);
+        Self::wake_on(&nearby, cx);
+        Self::wake_on(&docks, cx);
+        Self::wake_on(&rail, cx);
+        cx.subscribe(&in_game, |glance, _, event: &InGameEvent, cx| glance.in_game_event(event, cx)).detach();
         // The app quits once its last window closes.
         cx.on_release(|glance, cx| glance.close(cx)).detach();
+        let (wake, woken) = mpsc::unbounded();
         // Detached: a window still opening when the glance goes is removed, and the loop ends with `wake`.
         cx.spawn(async move |glance, cx| {
             let _ = calls(glance, woken, cx).await;
@@ -227,7 +165,43 @@ impl Glance {
         let _ = self.wake.unbounded_send(());
     }
 
+    fn wake_on<T: 'static>(entity: &Entity<T>, cx: &mut Context<Self>) {
+        cx.observe(entity, |glance, _, _| glance.wake()).detach();
+    }
+
+    fn set_playing(&mut self, playing: Playing) {
+        match (self.playing, playing) {
+            (Playing::Idle, Playing::Away | Playing::Front(_)) => self.greet = true,
+            (_, Playing::Idle) => self.greet = false,
+            _ => {}
+        }
+        self.playing = playing;
+        self.refit();
+        self.wake();
+    }
+
+    fn in_game_event(&mut self, event: &InGameEvent, cx: &mut App) {
+        match event {
+            // A new canvas mirrors anew; a gone one's frame callback draws nothing.
+            InGameEvent::Gone => {
+                for at in 0..self.panes.len() {
+                    if let Some(popup) = &self.panes[at].popup {
+                        popup.delivered.set(false);
+                    }
+                    self.unmirror(at, cx);
+                }
+            }
+            InGameEvent::Canvas(CanvasEvent::Ready) | InGameEvent::Off | InGameEvent::Stalled => {}
+            InGameEvent::Canvas(CanvasEvent::Resized { .. }) => self.refit(),
+            InGameEvent::Canvas(CanvasEvent::Input { .. }) => return,
+        }
+        self.wake();
+    }
+
     fn set_hidden(&mut self, hidden: bool) {
+        if hidden == self.hidden {
+            return;
+        }
         self.hidden = hidden;
         for popup in self.panes.iter().filter_map(|pane| pane.popup.as_ref()) {
             topmost::exclude_from_capture(popup.hwnd, hidden);
@@ -272,19 +246,8 @@ impl Glance {
 
     fn next_of(&mut self, at: usize, game: Option<isize>, due: bool, cx: &mut App) -> Option<Call> {
         let kind = self.panes[at].kind;
-        let shows = match kind {
-            Kind::Minimap => self.live.read(cx).placed(),
-            Kind::Nearby => self.nearby.read(cx).popup().is_some(),
-            Kind::Tracking => self.live.read(cx).tracks(cx),
-            Kind::Toasts => !self.notes.read(cx).rail().read(cx).is_empty(),
-        };
-        let want = game.filter(|_| shows).and_then(|game| {
-            let monitor = topmost::monitor_of(game)?;
-            let screen = size(px(monitor.size.0 as f32 / monitor.scale), px(monitor.size.1 as f32 / monitor.scale));
-            let bounds = docks::below_header(self.docks.read(cx).bounds(kind.dock(), screen)).to_device_pixels(monitor.scale);
-            let (left, top) = (monitor.origin.0 + bounds.origin.x.0, monitor.origin.1 + bounds.origin.y.0);
-            Some((Area { left, top, width: bounds.size.width.0, height: bounds.size.height.0 }, game))
-        });
+        let shows = self.shows(kind, cx);
+        let want = game.filter(|_| shows).and_then(|game| Some((self.area(kind, game, cx)?, game)));
         let refit = mem::take(&mut self.panes[at].refit);
         let Some(popup) = &self.panes[at].popup else { return want.map(|_| Call::Open(at)) };
         // A toast's or the notes' window goes with them.
@@ -324,6 +287,25 @@ impl Glance {
             Mode::InGame => Call::Embed { hwnd, rect },
             Mode::Topmost => Call::Place { hwnd, rect, uncloak },
         })
+    }
+
+    /// It has something to show now.
+    fn shows(&self, kind: Kind, cx: &App) -> bool {
+        match kind {
+            Kind::Minimap => self.live.read(cx).placed(),
+            Kind::Nearby => self.nearby.read(cx).popup().is_some(),
+            Kind::Tracking => self.live.read(cx).tracks(cx),
+            Kind::Toasts => !self.notes.read(cx).rail().read(cx).is_empty(),
+        }
+    }
+
+    /// Its dock's place on the monitor `game` is on, in the screen's pixels.
+    fn area(&self, kind: Kind, game: isize, cx: &App) -> Option<Area> {
+        let monitor = topmost::monitor_of(game)?;
+        let screen = size(px(monitor.size.0 as f32 / monitor.scale), px(monitor.size.1 as f32 / monitor.scale));
+        let bounds = docks::below_header(self.docks.read(cx).bounds(kind.dock(), screen)).to_device_pixels(monitor.scale);
+        let (left, top) = (monitor.origin.0 + bounds.origin.x.0, monitor.origin.1 + bounds.origin.y.0);
+        Some(Area { left, top, width: bounds.size.width.0, height: bounds.size.height.0 })
     }
 
     /// The pane's window's frames go into the game at `place`, a place in its client area.
@@ -379,56 +361,4 @@ impl Glance {
             popup.window.update(cx, |_, window, _| window.remove_window()).ok();
         }
     }
-}
-
-async fn calls(glance: WeakEntity<Glance>, mut woken: mpsc::UnboundedReceiver<()>, cx: &mut AsyncApp) -> Result<()> {
-    while woken.next().await.is_some() {
-        while woken.try_recv().is_ok() {}
-        while let Some(call) = glance.update(cx, |glance, cx| glance.next(cx))? {
-            match call {
-                Call::Open(at) => {
-                    let (kind, maps, layer, rail) = glance.read_with(cx, |glance, cx| {
-                        let rail = glance.notes.read(cx).rail().clone();
-                        (glance.panes[at].kind, glance.maps.clone(), glance.layer.clone(), rail)
-                    })?;
-                    let popup = open(kind, maps, layer, rail, cx).await?;
-                    let (hwnd, window) = (popup.hwnd, popup.window);
-                    // Before the first show, so it never takes the input.
-                    topmost::pass_through(hwnd);
-                    // The window opens a tick later: capture is read now, and the next pass closes it if no longer due.
-                    let hidden = glance.read_with(cx, |glance, _| glance.hidden);
-                    let kept = hidden.and_then(|hidden| {
-                        topmost::exclude_from_capture(hwnd, hidden);
-                        glance.update(cx, |glance, _| glance.panes[at].popup = Some(popup))
-                    });
-                    if kept.is_err() {
-                        window.update(cx, |_, window, _| window.remove_window()).ok();
-                    }
-                    kept?;
-                }
-                Call::Mirror { pane, game, rect } => {
-                    // The game is gone: the window stays topmost until the next change of what plays.
-                    let Some(area) = topmost::client_area(game) else { continue };
-                    glance.update(cx, |glance, cx| glance.mirror(pane, fit(rect, area), cx))?;
-                }
-                Call::Embed { hwnd, rect } => {
-                    topmost::cloak(hwnd, true);
-                    topmost::show(hwnd, rect);
-                }
-                Call::Place { hwnd, rect, uncloak } => {
-                    topmost::place(hwnd, rect);
-                    if uncloak {
-                        topmost::cloak(hwnd, false);
-                    }
-                }
-                Call::Hide { hwnd, uncloak } => {
-                    topmost::hide(hwnd);
-                    if uncloak {
-                        topmost::cloak(hwnd, false);
-                    }
-                }
-            }
-        }
-    }
-    Ok(())
 }

@@ -1,12 +1,13 @@
-use std::path::Path;
-use std::sync::mpsc::{Sender, SyncSender};
-use std::time::Duration;
+use std::{
+    path::Path,
+    sync::mpsc::{Sender, SyncSender},
+    time::Duration,
+};
 
 use anyhow::{Result, bail};
 use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 
-use crate::Frame;
-use crate::reader::Reader;
+use crate::{Frame, reader::Reader};
 
 /// The decoder thread: reports whether the file opened, then decodes
 /// until the `Playback` is dropped.

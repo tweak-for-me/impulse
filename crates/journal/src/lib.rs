@@ -10,7 +10,7 @@ use std::{
     panic,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -19,6 +19,7 @@ use chrono::{DateTime, Local};
 use futures::channel::mpsc::{self, Receiver, Sender};
 pub use log::Level;
 use log::{LevelFilter, Log, Metadata};
+use parking_lot::Mutex;
 use windows_registry::{Key, LOCAL_MACHINE};
 
 pub const CAPACITY: usize = 5000;
@@ -122,7 +123,7 @@ pub fn since(from: u64) -> Vec<Arc<Record>> {
     let Some(journal) = JOURNAL.get() else {
         return Vec::new();
     };
-    let state = journal.lock();
+    let state = journal.state.lock();
     let skip = state.records.partition_point(|record| record.seq < from);
     state.records.iter().skip(skip).cloned().collect()
 }
@@ -132,7 +133,7 @@ pub fn subscribe() -> Receiver<()> {
     // One slot coalesces a burst into a single wake-up.
     let (sender, receiver) = mpsc::channel(1);
     if let Some(journal) = JOURNAL.get() {
-        journal.lock().listener = Some(sender);
+        journal.state.lock().listener = Some(sender);
     }
     receiver
 }
@@ -148,20 +149,13 @@ pub fn closing() {
 /// Empties the log files. The writer's lock is held, so no line lands in the middle.
 pub fn clear() -> io::Result<()> {
     let Some(journal) = JOURNAL.get() else { return Ok(()) };
-    let mut state = journal.lock();
+    let mut state = journal.state.lock();
     // No writer when the file could not be opened or a write failed: the files still go.
     state.file.as_mut().map_or_else(|| file::clear(&journal.dir), file::Sink::clear)
 }
 
 pub fn dir() -> Option<&'static Path> {
     JOURNAL.get().map(|journal| journal.dir.as_path())
-}
-
-impl Journal {
-    // A panic while logging must not silence the panic hook's own record.
-    fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
-    }
 }
 
 impl Log for Journal {
@@ -198,7 +192,7 @@ impl Log for Journal {
             return;
         }
         let time = Local::now();
-        let mut state = self.lock();
+        let mut state = self.state.lock();
         let record = Arc::new(Record { seq: state.next_seq, time, level: record.level(), source: source.to_owned(), message });
         state.next_seq += 1;
         let line = record.line();

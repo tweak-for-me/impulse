@@ -1,6 +1,6 @@
 use std::{
     fs,
-    io::{self, Write},
+    io::Write,
     sync::{
         Arc, Weak,
         atomic::{AtomicU64, Ordering::Relaxed},
@@ -51,10 +51,8 @@ impl Batch {
         let cache = kind.dir(&self.paths);
         let path = file(&cache, url);
         let _claim = Claim::take(&path, TIMEOUT)?;
-        match fs::metadata(&path) {
-            Ok(meta) => return Ok(if meta.len() == 0 { Saved::Missing } else { Saved::Cached(meta.len()) }),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
+        if let Some(meta) = disk::found(fs::metadata(&path))? {
+            return Ok(if meta.len() == 0 { Saved::Missing } else { Saved::Cached(meta.len()) });
         }
         self.check()?;
         if self.budget.left() == 0 {
@@ -91,7 +89,7 @@ impl Batch {
         if web(url) {
             return fetch::guarded_chunks(url, &|_| true, fetch::MAX_BODY, TIMEOUT, write);
         }
-        let (status, body) = request(url, &self.registry, &Download::Persist)?;
+        let (status, body) = request(url, &self.registry, Download::Persist)?;
         if status == 200 {
             write(&body)?;
         }

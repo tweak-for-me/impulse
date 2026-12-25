@@ -75,7 +75,7 @@ impl TrayIcon {
             while let Some(event) = received.next().await {
                 // Outside an update: showing the window runs GPUI's callbacks at once, and an update refuses them.
                 if matches!(event, Event::Open) {
-                    tray::show(hwnd);
+                    topmost::bring(hwnd);
                     continue;
                 }
                 icon.update(cx, |icon, cx| icon.clicked(event, hwnd, cx)).ok();
@@ -109,7 +109,7 @@ impl TrayIcon {
             return cx.quit();
         }
         self.quitting = true;
-        tray::hide(hwnd);
+        topmost::hide(hwnd);
         cx.spawn(async move |_, cx| {
             cx.background_executor().timer(STOP_WAIT).await;
             cx.update(|cx| cx.quit());
@@ -128,7 +128,7 @@ impl TrayIcon {
         }
         match self.layer.read(cx).is_over() {
             true => self.layer.read(cx).leave(),
-            false => tray::hide(hwnd),
+            false => topmost::hide(hwnd),
         }
         false
     }

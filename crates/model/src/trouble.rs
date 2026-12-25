@@ -2,11 +2,12 @@
 //! work that fails quietly too.
 
 use std::sync::{
-    LazyLock, Mutex,
+    LazyLock,
     atomic::{AtomicU32, Ordering},
 };
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use parking_lot::Mutex;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trouble {
@@ -33,7 +34,7 @@ pub fn report(trouble: Trouble) {
 
 /// The troubles reported, the first ones too; only the first call gets them.
 pub fn heard() -> Option<UnboundedReceiver<Trouble>> {
-    HEARD.1.lock().ok()?.take()
+    HEARD.1.lock().take()
 }
 
 #[cfg(test)]

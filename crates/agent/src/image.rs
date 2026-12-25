@@ -151,7 +151,8 @@ mod tests {
 
     #[test]
     fn links_resolve_to_the_file_that_was_opened() {
-        let root = std::env::temp_dir().join(format!("impulse-image-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         let (real, link) = (root.join("real"), root.join("link"));
         fs::create_dir_all(&real).unwrap();
         fs::write(real.join("a.dll"), b"x").unwrap();
@@ -162,6 +163,5 @@ mod tests {
         let resolved = final_path(&through_link).unwrap();
         let expected = fs::canonicalize(real.join("a.dll")).unwrap();
         assert_eq!(resolved.to_string_lossy(), expected.to_string_lossy().trim_start_matches(r"\\?\"));
-        fs::remove_dir_all(&root).unwrap();
     }
 }

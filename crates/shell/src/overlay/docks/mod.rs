@@ -5,16 +5,15 @@
 mod frame;
 mod tweaks;
 
+use client::storage::{Paths, Stored};
 use gpui_kit::{Bounds, Context, MouseButton, MouseMoveEvent, Pixels, Point, Size, point, px, size};
+use i18n::Key;
 use serde::{Deserialize, Serialize};
 
-use client::storage::{Paths, Stored};
+use crate::ui::assets::Icon;
 use frame::HEADER;
 pub(super) use frame::{Docked, bar_button, bar_slot, below_header, frame, input, tall, toggles};
 pub(super) use tweaks::{Tweaks, WIDTH as TWEAKS_WIDTH, key_row, list, pref, stops_row, switch_row};
-
-use crate::ui::assets::Icon;
-use i18n::Key;
 
 pub(super) struct Spec {
     pub id: &'static str,

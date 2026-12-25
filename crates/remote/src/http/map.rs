@@ -1,5 +1,7 @@
 //! Private GETs use the socket's device grant, never a client-supplied path to a file or source.
 
+use std::io::Write;
+
 use async_net::TcpStream;
 use client::api::{
     Ask, ServerSide,
@@ -8,7 +10,6 @@ use client::api::{
 use flate2::{Compression, write::GzEncoder};
 use futures::{AsyncReadExt, FutureExt, select_biased};
 use http::StatusCode;
-use std::io::Write;
 
 use super::{Request, answer, ask, device, encoding::GZIP, image, refuse, within};
 

@@ -314,22 +314,19 @@ impl InGame {
                 cx.background_executor().timer(MAIN_WINDOW_POLL).await;
             }
             let answer = if stale(&in_game, cx) { None } else { Some(unblock(move || registry.enter(&game, &process)).await) };
-            in_game
-                .update(cx, |in_game, cx| {
-                    in_game.asking = false;
-                    match answer {
-                        Some(answer) if generation == in_game.generation => {
-                            if answer.is_ok() {
-                                in_game.entered = Some(entering);
-                            }
-                            in_game.arrived(generation, answer, cx)
-                        }
-                        _ => in_game.ask(cx),
-                    }
-                })
-                .ok();
+            in_game.update(cx, |in_game, cx| in_game.answered(generation, entering, answer, cx)).ok();
         })
         .detach();
+    }
+
+    /// `answer` to the ask of `generation`, `None` when it was given up: a late one is asked again.
+    fn answered(&mut self, generation: u64, process: Process, answer: Option<Result<Canvas, Failure>>, cx: &mut Context<Self>) {
+        self.asking = false;
+        let Some(answer) = answer.filter(|_| generation == self.generation) else { return self.ask(cx) };
+        if answer.is_ok() {
+            self.entered = Some(process);
+        }
+        self.arrived(generation, answer, cx);
     }
 
     /// The run is going or gone, another one is live or the mode changed: the canvas goes, a late answer with it.

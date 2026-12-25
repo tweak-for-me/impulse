@@ -6,15 +6,17 @@ mod global;
 mod layer;
 mod legacy;
 mod numpad;
+#[cfg(test)]
+mod tests;
 mod wire;
 
 use model::{Cheat, Chord, Key, Kind, Ref};
 
-pub use clashes::{Bound, Clashes};
+pub use clashes::Bound;
 pub use global::Global;
 pub use layer::Flags;
 pub use numpad::Adapted;
-pub use wire::{VERSION as WIRE, readable};
+pub(crate) use wire::{VERSION as WIRE, readable};
 
 use self::layer::{Kept, Layer, Record, Saved, Valued, slot_key};
 use crate::storage::{Paths, Stored, stamp};
@@ -211,7 +213,6 @@ impl Store {
     /// never unbound, and a collection keeps its own.
     /// A value key has no default: `Default` unbinds it too.
     pub fn choose(&mut self, target: &Target, choice: Choice) -> bool {
-        let vks = |vks: &mut dyn Iterator<Item = u8>| Kept::Bound(vks.map(u16::from).collect());
         if let Target::Value { .. } = target {
             let keys = match choice {
                 Choice::Bound(chord) => Some(chord.vks().map(u16::from).collect()),
@@ -225,10 +226,10 @@ impl Store {
             (Target::Global(global), Choice::Unbound) if global.required() => return false,
             (_, Choice::Unbound) => Kept::Unbound,
             (Target::Global(_), Choice::Bound(chord)) => match Key::from_vks(chord.vks()) {
-                Some(key) => vks(&mut key.vks()),
+                Some(key) => Kept::bound(key.vks()),
                 None => return false,
             },
-            (_, Choice::Bound(chord)) => vks(&mut chord.vks()),
+            (_, Choice::Bound(chord)) => Kept::bound(chord.vks()),
         };
         let at = self.stamp();
         self.saved.edit(|saved| {
@@ -302,6 +303,3 @@ pub fn cap(kind: Kind, slot: usize, body: &str) -> String {
 pub fn bound_caps(kind: Kind, slots: &[Option<Chord>]) -> Vec<String> {
     slots.iter().enumerate().filter_map(|(slot, chord)| chord.map(|chord| cap(kind, slot, &chord.to_string()))).collect()
 }
-
-#[cfg(test)]
-mod tests;

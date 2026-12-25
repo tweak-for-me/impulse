@@ -3,25 +3,24 @@
 
 mod view;
 
-use crate::{
-    map::Maps,
-    sources::{Sources, SourcesChanged},
-    ui::{key, text::app_text},
-};
 use std::{path::Path, sync::Arc, time::Duration};
 
 use blocking::unblock;
-use gpui_kit::{Context, Entity, EventEmitter, Task};
-use i18n::Key;
-use model::{Clear, Ref, SourceId, Store};
-
 use client::{
     Registry,
     map::{state, unused},
     media::{Media, limit},
     storage::{Paths, Stored},
 };
+use gpui_kit::{Context, Entity, EventEmitter, Task};
+use i18n::Key;
+use model::{Clear, Ref, SourceId, Store};
 
+use crate::{
+    map::Maps,
+    sources::{Sources, SourcesChanged},
+    ui::{key, text::app_text},
+};
 pub use view::ResourcesView;
 
 const SWEEP_EVERY: Duration = Duration::from_secs(600);

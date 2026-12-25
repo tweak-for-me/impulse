@@ -9,7 +9,7 @@ use tweak_ui::{
     widgets::{Press, Size, WithTip, clipped, icon, icon_button, segmented, text},
 };
 
-use super::{CheatList, Printed, controls::column, shown::Shown};
+use super::{CheatList, Printed, row::column, shown::Shown};
 use crate::ui::{
     assets::Icon,
     key,

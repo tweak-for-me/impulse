@@ -1,7 +1,9 @@
 //! A guest that uses every feature of the v1 wire, for the `plugins` crate's tests to build and run.
 
-use sdk::guest::{Context, Provider, http_get, mercator};
-use sdk::wire::{Category, Error, ErrorKind, Group, Icon, Label, Map, MapOffer, Picture, Pin, Point, Region, TileSet, Title};
+use sdk::{
+    guest::{Context, Provider, http_get, mercator},
+    wire::{Category, Error, ErrorKind, Group, Icon, Label, Map, MapOffer, Picture, Pin, Point, Region, TileSet, Title},
+};
 
 struct Guest;
 

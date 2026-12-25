@@ -14,7 +14,7 @@ use sdk::manifest::Manifest;
 use sha2::{Digest, Sha256};
 use zip::{CompressionMethod, ZipArchive};
 
-use crate::{MODULE, manifest, scope::Scope};
+use crate::{MODULE, manifest, refused, scope::Scope};
 
 const MOST_CATALOGS: usize = 16;
 const CATALOG: u64 = 256 << 10;
@@ -80,7 +80,7 @@ impl Bundle {
         } else if pick.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("zip")) {
             Box::new(Archive::open(pick)?)
         } else {
-            return Err(refused(format!("{} is neither a folder nor a .zip", pick.display())));
+            return Err(refused(anyhow!("{} is neither a folder nor a .zip", pick.display())));
         };
         let manifest_bytes = files.get(MANIFEST, manifest::MANIFEST)?;
         let (manifest, scope) = manifest::parse(&manifest_bytes)?;
@@ -104,9 +104,9 @@ impl Bundle {
                 Some(found)
             })
             .collect();
-        let mut hashes = BTreeMap::from([(MANIFEST.to_owned(), hash(&manifest_bytes)), (manifest.module.clone(), hash(&module))]);
-        hashes.extend(catalogs.iter().map(|(tag, text)| (format!("locales/{tag}.ftl"), hash(text.as_bytes()))));
-        Ok(Self { manifest, scope, module, manifest_bytes, catalogs, hashes })
+        let mut bundle = Self { manifest, scope, module, manifest_bytes, catalogs, hashes: BTreeMap::new() };
+        bundle.hashes = bundle.files().into_iter().map(|(name, bytes)| (name, hash(bytes))).collect();
+        Ok(bundle)
     }
 }
 
@@ -115,10 +115,6 @@ fn catalog(files: &mut dyn Reader, name: &str) -> Result<(String, String)> {
     ensure!(manifest::language_tag(tag), "{name}: not a language tag");
     let source = String::from_utf8(files.get(&format!("locales/{name}"), CATALOG)?).with_context(|| format!("{name} is not text"))?;
     Ok((tag.to_owned(), source))
-}
-
-fn refused(detail: String) -> anyhow::Error {
-    anyhow!(detail).context(Failure::new(FailureKind::Refused))
 }
 
 /// Where the files come from.
@@ -152,13 +148,13 @@ struct Archive {
 impl Archive {
     fn open(path: &Path) -> Result<Self> {
         let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
-        let zip = ZipArchive::new(BufReader::new(file)).context("not a zip").context(Failure::new(FailureKind::Refused))?;
+        let zip = ZipArchive::new(BufReader::new(file)).context("not a zip").map_err(refused)?;
         let entries = zip.len();
         if entries > ENTRIES {
-            return Err(refused(format!("{entries} entries, past {ENTRIES}")));
+            return Err(refused(anyhow!("{entries} entries, past {ENTRIES}")));
         }
         let names: Vec<_> = (0..entries).filter_map(|n| Some((zip.name_for_index(n)?.ok()?.replace('\\', "/"), n))).collect();
-        let top = root(&names).map_err(|e| refused(format!("{e}")))?;
+        let top = root(&names).map_err(refused)?;
         let index = names.into_iter().filter_map(|(name, n)| Some((name.strip_prefix(&top)?.to_owned(), n))).collect();
         Ok(Self { zip, index })
     }
@@ -181,16 +177,16 @@ fn root(names: &[(String, usize)]) -> Result<String> {
 impl Reader for Archive {
     fn get(&mut self, name: &str, most: u64) -> Result<Vec<u8>> {
         let n = *self.index.get(name).ok_or_else(|| anyhow!("{name} is not in the zip")).context(Failure::new(FailureKind::NotFound))?;
-        let entry = self.zip.by_index(n).map_err(|e| refused(format!("{name} in the zip: {e}")))?;
+        let entry = self.zip.by_index(n).map_err(|e| refused(anyhow!("{name} in the zip: {e}")))?;
         let plain = matches!(entry.compression(), CompressionMethod::Stored | CompressionMethod::Deflated);
         if !(entry.is_file() && plain && !entry.encrypted()) {
-            return Err(refused(format!("{name} in the zip is not a plain file")));
+            return Err(refused(anyhow!("{name} in the zip is not a plain file")));
         }
         if entry.size() > most {
-            return Err(refused(format!("{name} is past {most} bytes")));
+            return Err(refused(anyhow!("{name} is past {most} bytes")));
         }
         // The header may lie about the size: the read is bounded too.
-        disk::bounded(entry, most).map_err(|e| refused(format!("read {name} from the zip: {e}")))
+        disk::bounded(entry, most).map_err(|e| refused(anyhow!("read {name} from the zip: {e}")))
     }
 
     fn locales(&self) -> Vec<String> {
@@ -206,13 +202,6 @@ mod tests {
     use zip::write::SimpleFileOptions;
 
     use super::*;
-
-    fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("impulse-bundle-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
 
     fn manifest() -> Vec<u8> {
         let json =
@@ -251,7 +240,8 @@ mod tests {
 
     #[test]
     fn a_folder_and_a_zip_of_the_same_files_have_the_same_digest_and_a_bad_catalog_is_skipped() {
-        let dir = folder("same");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let manifest = manifest();
         write_folder(&dir.join("plugin"), &files(&manifest));
         let mut inside = files(&manifest);
@@ -263,12 +253,12 @@ mod tests {
         for zip in ["top.zip", "root.ZIP"] {
             assert_eq!(Bundle::read(&dir.join(zip)).unwrap().digest(), from_folder.digest(), "{zip}");
         }
-        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
     fn a_catalog_whose_name_differs_only_by_case_from_an_earlier_one_is_skipped() {
-        let dir = folder("case");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let manifest = manifest();
         let all: [(&str, &[u8]); 4] =
             [("manifest.json", &manifest), ("maps.wasm", b"\0asm"), ("locales/en-US.ftl", b"a = A"), ("locales/en-us.ftl", b"a = B")];
@@ -276,26 +266,26 @@ mod tests {
         let bundle = Bundle::read(&dir.join("case.zip")).unwrap();
         assert_eq!(bundle.texts().iter().map(|(tag, _)| &**tag).collect::<Vec<_>>(), ["en-US"]);
         assert!(bundle.hashes().contains_key("locales/en-US.ftl") && !bundle.hashes().contains_key("locales/en-us.ftl"));
-        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
     fn a_module_past_its_bound_or_a_pick_of_another_kind_is_refused() {
-        let dir = folder("bounds");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let manifest = manifest();
         let big = vec![0u8; MODULE as usize + 1];
         write_zip(&dir.join("big.zip"), "", &[("manifest.json", &manifest), ("maps.wasm", &big)]);
         write_folder(&dir.join("plain"), &[("manifest.json", &manifest), ("maps.wasm", &big)]);
-        write_folder(&dir, &[("notes.txt", b"x")]);
+        write_folder(dir, &[("notes.txt", b"x")]);
         for pick in ["big.zip", "plain", "notes.txt"] {
             assert_eq!(Bundle::read(&dir.join(pick)).err().map(|e| e.kind), Some(FailureKind::Refused), "{pick}");
         }
-        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
     fn at_most_sixteen_catalogs_load_and_one_past_its_size_is_skipped() {
-        let dir = folder("many");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let manifest = manifest();
         let mut all = vec![("manifest.json", manifest.as_slice()), ("maps.wasm", b"\0asm".as_slice())];
         let names: Vec<_> = (0..20).map(|n| format!("locales/l{n:02}.ftl")).collect();
@@ -305,6 +295,5 @@ mod tests {
         let big = vec![b'a'; CATALOG as usize + 1];
         write_folder(&dir.join("big"), &[("manifest.json", &manifest), ("maps.wasm", b"\0asm"), ("locales/big.ftl", &big)]);
         assert!(Bundle::read(&dir.join("big")).unwrap().texts().is_empty());
-        let _ = fs::remove_dir_all(dir);
     }
 }

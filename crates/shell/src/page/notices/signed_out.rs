@@ -119,36 +119,35 @@ impl SignedOut {
 
     /// The dialog is up while the notice is due.
     fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let has = self.dialog.is_open(cx);
-        match (self.is_open(cx), has) {
+        match (self.is_open(cx), self.dialog.is_open(cx)) {
             (true, false) => {
                 self.form = self.registry.form();
                 let title = if self.form.is_some() { key::SIGNED_OUT_FORM_TITLE } else { key::SIGNED_OUT_TITLE };
-                let closed = cx.weak_entity();
-                let notice =
-                    titled(title, self.form.is_some().then_some(FORM_WIDTH), cx.entity(), cx).ignore_scrim().on_close(move |window, cx| {
-                        closed
-                            .update(cx, |view, cx| {
-                                // Still due: the user closed it, and an attempt of theirs ends with it; else it went as its
-                                // cause did. The notice waiting behind hears both.
-                                if view.is_open(cx) {
-                                    view.dismissed = true;
-                                    view.account.update(cx, |account, cx| account.cancel(cx));
-                                }
-                                view.called = false;
-                                view.password.update(cx, |state, cx| {
-                                    state.set_value("", window, cx);
-                                    state.set_masked(true, window, cx);
-                                });
-                                cx.notify();
-                            })
-                            .ok();
-                    });
-                self.dialog = show(notice, window, cx);
+                let width = self.form.is_some().then_some(FORM_WIDTH);
+                let view = cx.weak_entity();
+                let closed = move |window: &mut Window, cx: &mut App| {
+                    _ = view.update(cx, |view, cx| view.closed(window, cx));
+                };
+                self.dialog = show(titled(title, width, cx.entity(), cx).ignore_scrim().on_close(closed), window, cx);
             }
             (false, true) => self.close(window, cx),
             _ => {}
         }
+        cx.notify();
+    }
+
+    fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Still due: the user closed it, and an attempt of theirs ends with it; else it went as its cause did. The notice
+        // waiting behind hears both.
+        if self.is_open(cx) {
+            self.dismissed = true;
+            self.account.update(cx, |account, cx| account.cancel(cx));
+        }
+        self.called = false;
+        self.password.update(cx, |state, cx| {
+            state.set_value("", window, cx);
+            state.set_masked(true, window, cx);
+        });
         cx.notify();
     }
 

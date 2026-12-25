@@ -16,7 +16,7 @@ use tweak_ui::{
 };
 
 use super::{
-    icon_picker::{IconPicker, drop_images, named},
+    icon_picker::{IconPicker, named},
     swatches, worn,
 };
 use crate::{
@@ -25,7 +25,8 @@ use crate::{
         markers::{Images, legible},
     },
     ui::{
-        dialog::{Kept, captioned, form, form_buttons, show, titled},
+        art::drop_images,
+        dialog::{Kept, captioned, form, form_buttons, show_at, titled},
         input::{filter_input, form_input, trimmed},
         key,
         select::select_face,
@@ -85,7 +86,7 @@ impl GroupEditor {
             let shown = move |_: &Target, cx: &App| shown.upgrade().and_then(|editor| editor.read(cx).icon.clone());
             IconPicker::new(board.clone(), aim, choose, shown, window, cx)
         });
-        cx.on_release_in(window, |editor: &mut Self, window, _| drop_images(&mut editor.images, window)).detach();
+        cx.on_release_in(window, |editor: &mut Self, window, _| drop_images(editor.images.clear(), window)).detach();
         let (images, dialog, group) = (Images::default(), None, None);
         let choosing = false;
         Self { board, target, group, name, category_name, homes, home, color, icon: None, icons, images, choosing, dialog, _typed: typed }
@@ -101,9 +102,7 @@ impl GroupEditor {
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let title = if self.group.is_some() { key::MAP_GROUP_EDIT_TITLE } else { key::MAP_GROUP_NEW };
-        self.dialog = show(titled(title, Some(WIDTH), cx.entity(), cx), window, cx);
-        // After the dialog took the focus for its card.
-        self.name.update(cx, |name, cx| name.focus(window, cx));
+        self.dialog = show_at(&self.name, titled(title, Some(WIDTH), cx.entity(), cx), window, cx);
     }
 
     pub fn close(&self, window: &mut Window, cx: &mut App) {

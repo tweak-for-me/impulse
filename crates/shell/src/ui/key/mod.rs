@@ -16,11 +16,21 @@ mod sync;
 mod tables;
 mod update;
 
+pub use about::*;
+pub use cheats::*;
+pub use help::*;
 use i18n::Key;
-pub use {
-    about::*, cheats::*, help::*, log_view::*, look::*, map::*, overlay::*, page::*, remote::*, run::*, settings::*, sync::*, tables::*,
-    update::*,
-};
+pub use log_view::*;
+pub use look::*;
+pub use map::*;
+pub use overlay::*;
+pub use page::*;
+pub use remote::*;
+pub use run::*;
+pub use settings::*;
+pub use sync::*;
+pub use tables::*;
+pub use update::*;
 
 pub const OFF: Key = Key("off");
 pub const ON: Key = Key("on");

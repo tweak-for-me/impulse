@@ -8,7 +8,7 @@ use gpui_kit::{App, Context, Entity, ScrollHandle, Window, prelude::*};
 use tweak_ui::widgets::toast;
 
 use super::{
-    Page, Provided, artwork,
+    Page, Provided, artwork, commands,
     hero::Hero,
     list,
     notices::{Notices, Opened, Settled, SignedOut},
@@ -26,7 +26,7 @@ use crate::{
     library::{Games, TablesList},
     log_view::{LogEvent, LogView},
     map::{MapEvent, MapView},
-    overlay::{Entered, Hud, OverlaySettings, pin_caps},
+    overlay::{Entered, Hud, OverlaySettings, Slices, pin_caps},
     plugins::PluginsView,
     remote::RemoteView,
     resources::{ResourcesEvent, ResourcesView},
@@ -52,7 +52,7 @@ impl Page {
         let (elevated, hosted) = (provided.elevation.elevated, provided.elevation.hosted.take());
         let owners = Owners::new(registry, plugins, paths, provided, window, cx);
         let notices = Notices::new(&owners, hosted, window, cx);
-        let Owners { settings, library, trainers, runs, hotkeys, maps, ask, picker, layer, .. } = &owners;
+        let Owners { settings, library, trainers, runs, hotkeys, ask, picker, layer, .. } = &owners;
 
         let artwork = artwork::Backdrop::new(&owners.paths, library, window, cx);
         let first_run = first_run(&owners, notices.signed_out.clone(), window, cx);
@@ -67,8 +67,8 @@ impl Page {
         let cheat_list =
             cx.new(|cx| CheatList::new(library.clone(), trainers.clone(), runs.clone(), hotkeys.clone(), picker.clone(), window, cx));
         let settings_view = settings_view(&owners, window, cx);
-        let (actions, commands) = list::actions(library.clone(), trainers.clone(), runs.clone(), ask.clone());
-        let games = Games::new(library.clone(), commands, Box::new(list::history(trainers.clone())));
+        let (actions, searched) = commands::actions(library.clone(), trainers.clone(), runs.clone(), ask.clone());
+        let games = Games::new(library.clone(), searched, Box::new(list::history(trainers.clone())));
         let search = cx.new(|_| Search::new(vec![Box::new(games), SettingsView::finds(settings_view.downgrade())]));
         let table_select = {
             let page = cx.weak_entity();
@@ -81,25 +81,7 @@ impl Page {
         let help = help(&owners, map.clone(), window, cx);
         let sidebar = list::sidebar(&owners, &help, actions, window, cx);
         let pane = cx.new(|cx| Pane::new(&owners, map.clone(), cheat_list.clone(), hero.clone(), table_select, &sidebar, cx));
-        let hud = cx.new(|cx| {
-            Hud::new(
-                layer.clone(),
-                library.clone(),
-                trainers.clone(),
-                runs.clone(),
-                ask.clone(),
-                hotkeys.clone(),
-                maps.clone(),
-                map.clone(),
-                cheat_list.clone(),
-                picker.clone(),
-                owners.in_game.clone(),
-                settings,
-                &owners.paths,
-                window,
-                cx,
-            )
-        });
+        let hud = hud(&owners, map.clone(), cheat_list.clone(), window, cx);
         let tray = cx.new(|cx| TrayIcon::new(library.clone(), runs.clone(), layer.clone(), settings.clone(), window, cx));
         let page = Self {
             owners,
@@ -234,6 +216,23 @@ fn settings_view(owners: &Owners, window: &mut Window, cx: &mut Context<Page>) -
         tables: cx.new(|cx| TablesList::new(library.clone(), cx)).into(),
     };
     cx.new(|cx| SettingsView::new(settings.clone(), folders.clone(), engines.clone(), tabs, setup.clone(), window, cx))
+}
+
+fn hud(owners: &Owners, map: Entity<MapView>, cheat_list: Entity<CheatList>, window: &mut Window, cx: &mut App) -> Entity<Hud> {
+    let slices = Slices {
+        layer: owners.layer.clone(),
+        library: owners.library.clone(),
+        trainers: owners.trainers.clone(),
+        runs: owners.runs.clone(),
+        ask: owners.ask.clone(),
+        hotkeys: owners.hotkeys.clone(),
+        maps: owners.maps.clone(),
+        map,
+        cheat_list,
+        in_game: owners.in_game.clone(),
+        settings: owners.settings.clone(),
+    };
+    cx.new(|cx| Hud::new(slices, &owners.picker, &owners.paths, window, cx))
 }
 
 fn help(owners: &Owners, map: Entity<MapView>, window: &mut Window, cx: &mut Context<Page>) -> Entity<Help> {

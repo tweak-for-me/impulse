@@ -12,6 +12,7 @@ use agent::Program;
 use anyhow::{Context, Result, bail};
 use blocking::unblock;
 use model::Process;
+use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::install::PUBLISHERS;
 
@@ -20,7 +21,6 @@ const POLL_MS: &str = "1000";
 // The host ends this long after the session, so the service in it tears down first.
 const LINGER: Duration = Duration::from_secs(2);
 const LINGER_GAME_GONE: Duration = Duration::from_secs(10);
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// A running host; ended off the dropping thread a moment after it is dropped. It also exits once the game does.
 pub struct TrainerHost {

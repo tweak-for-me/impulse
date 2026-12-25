@@ -1,34 +1,25 @@
 //! The open game's cheat list: its rows, controls, collections and saved bar. The page and the HUD draw the same list.
 
-mod actions;
 mod collections;
-mod controls;
-mod heads;
-mod keys;
 mod list;
-mod list_menu;
-mod navigation;
-mod notes;
 mod owner;
-mod picked;
 mod printed;
 mod row;
 mod shown;
-mod table;
 mod view;
 
-use std::sync::Arc;
+use std::{collections::HashSet, mem, sync::Arc};
 
 use client::library::{Game, GameId};
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, IntoElement, Pixels, Point, Render, ScrollHandle, Subscription, Task, Window,
+    App, Context, Entity, EventEmitter, FocusHandle, IntoElement, Pixels, Point, Render, ScrollHandle, Subscription, Task, Window,
     component::input::InputState,
 };
 
 use crate::{
     hotkeys::Hotkeys,
     library::{GamePicker, Library, LibraryEvent},
-    run::{ReadLease, Readout, RunEvent, Runs},
+    run::{ReadLease, Readout, RunEvent, RunId, Runs},
     settings::ModsChoices,
     trainer::{TrainerEvent, Trainers},
     ui::{flash::flash, input::filter_with, key, redraw_on, text::Texts},
@@ -49,7 +40,7 @@ enum Menu {
     New(Entity<Form>),
     /// The edited collection's color and icon.
     Look,
-    Keys(usize, Option<Entity<keys::Adding>>),
+    Keys(usize, Option<Entity<row::Adding>>),
 }
 
 /// A collection's edit ended, with the name's field: whoever drew it takes the focus back.
@@ -76,11 +67,11 @@ pub struct CheatList {
     chosen: Option<Chosen>,
     // In the HUD's MODS dock, which frames the list, with what its rows show; on the page, `None`.
     docked: Option<ModsChoices>,
-    active_in: std::collections::HashSet<Option<crate::run::RunId>>,
+    active_in: HashSet<Option<RunId>>,
     narrow_depth: Option<usize>,
     reveal: Option<usize>,
-    picked: Option<picked::Picked>,
-    tree_focus: gpui_kit::FocusHandle,
+    picked: Option<list::Picked>,
+    tree_focus: FocusHandle,
     /// Show them: only the live run's refused rows, until cleared.
     only_refused: bool,
     /// The window's frames reach the screen.
@@ -108,27 +99,9 @@ impl CheatList {
             cx.notify();
         })
         .detach();
-        cx.observe(&runs, |list, runs, cx| {
-            // Show them lasts while the run has a refusal: a later one, or the next run's, does not filter the list unasked.
-            let runs = runs.read(cx);
-            if list.only_refused {
-                list.shown = None;
-                list.only_refused = runs.live_game().and_then(|game| runs.refusals(game, cx)).is_some();
-            }
-            list.follow_readout(cx);
-            cx.notify();
-        })
-        .detach();
-        cx.subscribe_in(&library, window, |list, _, event: &LibraryEvent, window, cx| {
-            if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
-                // Another trainer's names: the old filter would hide them.
-                list.filter.update(cx, |filter, cx| filter.set_value("", window, cx));
-                list.drop_state(cx);
-                list.print(cx);
-                list.follow_readout(cx);
-            }
-        })
-        .detach();
+        cx.observe(&runs, Self::runs_notified).detach();
+        cx.subscribe_in(&runs, window, Self::run_changed).detach();
+        cx.subscribe_in(&library, window, Self::library_event).detach();
         cx.subscribe_in(&trainers, window, Self::trainer_changed).detach();
         cx.observe_window_visibility(window, |list, visibility, _, cx| {
             list.visible = visibility.is_visible();
@@ -137,7 +110,6 @@ impl CheatList {
         .detach();
         // Categories are worded in the user's language.
         cx.observe_global::<Texts>(Self::reworded).detach();
-        cx.subscribe_in(&runs, window, Self::run_changed).detach();
         let (filter, typed) = filter_with(key::CHEATS_FILTER, window, cx, |list, _, _| list.shown = None);
         typed.detach();
         Self {
@@ -158,7 +130,7 @@ impl CheatList {
             flashed: None,
             chosen: None,
             docked: None,
-            active_in: Default::default(),
+            active_in: HashSet::new(),
             narrow_depth: None,
             reveal: None,
             picked: None,
@@ -274,7 +246,7 @@ impl CheatList {
     fn reworded(&mut self, cx: &mut Context<Self>) {
         let of = |list: &Self| list.printed.as_ref().map(|printed| (printed.sheet, printed.run));
         let (was, edition) = (of(self), self.edition);
-        let picks = self.printed.as_mut().map(|printed| std::mem::take(&mut printed.picks));
+        let picks = self.printed.as_mut().map(|printed| mem::take(&mut printed.picks));
         self.print(cx);
         // The same rows in other words: an open menu or dialog still acts on them.
         if of(self) == was {
@@ -283,6 +255,27 @@ impl CheatList {
         if let (Some(printed), Some(picks)) = (&mut self.printed, picks) {
             printed.picks = picks;
         }
+    }
+
+    fn library_event(&mut self, _: &Entity<Library>, event: &LibraryEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
+            // Another trainer's names: the old filter would hide them.
+            self.filter.update(cx, |filter, cx| filter.set_value("", window, cx));
+            self.drop_state(cx);
+            self.print(cx);
+            self.follow_readout(cx);
+        }
+    }
+
+    fn runs_notified(&mut self, runs: Entity<Runs>, cx: &mut Context<Self>) {
+        // Show them lasts while the run has a refusal: a later one, or the next run's, does not filter the list unasked.
+        if self.only_refused {
+            let runs = runs.read(cx);
+            self.shown = None;
+            self.only_refused = runs.live_game().and_then(|game| runs.refusals(game, cx)).is_some();
+        }
+        self.follow_readout(cx);
+        cx.notify();
     }
 
     fn run_changed(&mut self, _: &Entity<Runs>, event: &RunEvent, window: &mut Window, cx: &mut Context<Self>) {

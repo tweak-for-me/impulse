@@ -3,24 +3,19 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use model::SourceId;
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use sha2::{Digest, Sha256};
 
-use crate::settings::Values;
+use crate::{bundle::hash, settings::Values};
 
 /// A plugin's answers live under its source id: a bare manifest id such as `con` is a Windows device name.
 pub fn folder(caches: &Path, source: &SourceId) -> PathBuf {
     caches.join(source.as_str())
-}
-
-/// Bytes kept in a cache folder (blocking).
-pub fn size(dir: &Path) -> u64 {
-    disk::size(dir)
 }
 
 // The disk one plugin's answers may take: the least recently written go first.
@@ -53,12 +48,7 @@ pub struct Retired(Mutex<bool>);
 impl Retired {
     /// From now on nothing is written; a write that already passed the check is done when this returns.
     pub fn retire(&self) {
-        *self.held() = true;
-    }
-
-    // A poisoned flag is still a plain bool.
-    fn held(&self) -> MutexGuard<'_, bool> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        *self.0.lock() = true;
     }
 }
 
@@ -81,7 +71,7 @@ impl Cache {
     /// Empties the folder (blocking).
     pub fn clear(&self) {
         // A clear routed to a removed plugin must not erase a reinstall's answers in the same folder.
-        let retired = self.retired.held();
+        let retired = self.retired.0.lock();
         if *retired {
             return;
         }
@@ -108,7 +98,7 @@ impl Cache {
 
     /// Blocking; a failed write is logged and the answer is asked again next time.
     pub fn put(&self, key: &str, kept: &[u8]) {
-        let retired = self.retired.held();
+        let retired = self.retired.0.lock();
         if *retired {
             return;
         }
@@ -144,7 +134,7 @@ impl Cache {
 
     // A key is the guest's id, of any length or letters: hashed into a file name.
     fn file(&self, key: &str) -> PathBuf {
-        self.dir.join(format!("{:x}.json", Sha256::digest(key)))
+        self.dir.join(format!("{}.json", hash(key.as_bytes())))
     }
 }
 
@@ -158,9 +148,10 @@ mod tests {
 
     #[test]
     fn an_answer_is_stale_for_another_stamp_and_once_old_without_a_revision_and_hidden_for_another_wire() {
-        let dir = std::env::temp_dir().join(format!("impulse-plugin-cache-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let stamp = Stamp { api: 1, version: "1.0".into(), locale: "fr".into(), settings: Values::new(), revision: Some("r1".into()) };
-        let cache = Cache::new(dir.clone(), Duration::from_secs(3600), Arc::default());
+        let cache = Cache::new(dir.to_owned(), Duration::from_secs(3600), Arc::default());
         cache.put("map:a", &Cache::encode(stamp.clone(), &7).unwrap());
         assert_eq!(cache.read::<u32>("map:a", &stamp), Some((7, true)));
         let stale = [
@@ -177,8 +168,7 @@ mod tests {
         let unrevised = Stamp { revision: None, ..stamp };
         cache.put("map:u", &Cache::encode(unrevised.clone(), &8).unwrap());
         assert_eq!(cache.read::<u32>("map:u", &unrevised), Some((8, true)), "young enough without a revision");
-        assert_eq!(Cache::new(dir.clone(), Duration::ZERO, Arc::default()).read::<u32>("map:u", &unrevised), Some((8, false)));
+        assert_eq!(Cache::new(dir.to_owned(), Duration::ZERO, Arc::default()).read::<u32>("map:u", &unrevised), Some((8, false)));
         assert_eq!(cache.read::<u32>("map:b", &unrevised), None);
-        let _ = fs::remove_dir_all(dir);
     }
 }

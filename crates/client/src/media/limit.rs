@@ -67,12 +67,11 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::storage::Stored;
+    use crate::storage::{Stored, temp_paths};
 
     #[test]
     fn the_oldest_files_go_first_and_the_limit_survives_a_restart() {
-        let dir = std::env::temp_dir().join(format!("impulse-limit-{}", std::process::id()));
-        let paths = Paths::new(dir.clone());
+        let paths = temp_paths();
         let (pictures, videos) = (paths.pictures(), paths.videos());
         let start = SystemTime::now() - Duration::from_secs(1000);
         for (index, (folder, name)) in [(&videos, "old"), (&pictures, "mid"), (&videos, "new")].into_iter().enumerate() {
@@ -96,6 +95,5 @@ mod tests {
         assert_eq!(Stored::<Kept>::load(paths.resources()).limit, Some(2 << 30));
         Stored::<Kept>::load(paths.resources()).edit(|kept| kept.limit = None);
         assert_eq!(Stored::<Kept>::load(paths.resources()).limit, None);
-        let _ = fs::remove_dir_all(&dir);
     }
 }

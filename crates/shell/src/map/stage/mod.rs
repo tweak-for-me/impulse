@@ -12,10 +12,6 @@ mod player;
 mod spot;
 mod tiles;
 
-use crate::ui::{
-    key, notice_card, redraw_on,
-    text::{failed, t},
-};
 use std::{ops::RangeInclusive, path::PathBuf, rc::Rc, sync::Arc, time::Instant};
 
 use client::map::{geometry::extent, player::Marker as PlayerLook};
@@ -35,7 +31,15 @@ use super::{
     more::More,
     player::PlayerMarker,
 };
-use crate::{Load, ui::Look};
+use crate::{
+    Load,
+    ui::{
+        Look,
+        art::drop_images,
+        key, notice_card, redraw_on,
+        text::{failed, t},
+    },
+};
 use camera::{Camera, Glide, Pixel};
 pub(super) use download::DownloadView;
 use input::Drag;
@@ -88,6 +92,21 @@ pub(super) struct PaintLook {
     pub player: (PlayerLook, Hsla),
     pub font: Font,
     pub palette: MarkerPalette,
+}
+
+impl PaintLook {
+    fn of(cx: &App) -> Self {
+        let tk = tokens(cx);
+        let player = PlayerMarker::get(cx);
+        Self {
+            accent: tk.color.accent.base,
+            shadow: Hsla { a: 0.9, ..if tk.dark { tk.stage.base } else { tk.color.text_1 } },
+            count_size: tk.text(tk.character.of_text(Text::Meta).size),
+            player: (player, player.color.map_or(tk.color.accent.base, |color| rgb(color).into())),
+            font: Font { weight: FontWeight::BOLD, ..tk.ui_font() },
+            palette: MarkerPalette::of(cx),
+        }
+    }
 }
 
 pub struct Stage {
@@ -297,9 +316,7 @@ impl Stage {
         (self.shown.markers, self.player) = (None, None);
         self.drop_tiles();
         self.stale.extend(self.images.clear());
-        for image in self.stale.drain(..) {
-            let _ = window.drop_image(image);
-        }
+        drop_images(self.stale.drain(..), window);
     }
 
     /// A fresher copy of the same map keeps its tiles; its icons may have changed.
@@ -366,49 +383,38 @@ impl Stage {
         let lowest = level(tiles.min_zoom);
         (lowest / 2.).min(whole.max(lowest / 8.))..=level(tiles.max_zoom) * 2.
     }
+
+    /// In the map's place while there is none; the corner stays, for REFRESH.
+    fn waiting(&self, [tag, heading, body]: [SharedString; 3], board: &Board, cx: &Context<Self>) -> AnyElement {
+        div()
+            .relative()
+            .size_full()
+            .p(tokens(cx).u(6.))
+            // Keeps the focus in the map, so Escape still closes it.
+            .track_focus(&self.focus)
+            .child(notice_card(tag, heading, body, cx))
+            .children(self.corner(None, board, cx))
+            .into_any_element()
+    }
 }
 
 impl Render for Stage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        for image in self.tiles.begin_frame().into_iter().chain(self.stale.drain(..)) {
-            let _ = window.drop_image(image);
-        }
-        let tk = tokens(cx);
+        drop_images(self.tiles.begin_frame().into_iter().chain(self.stale.drain(..)), window);
         let board = self.board.clone();
         let board = board.read(cx);
-        // Keeps the focus in the map, so Escape still closes it; the corner stays, for REFRESH.
-        let corner = |stage: &Self, map: Option<&Map>| stage.corner(map, board, cx);
-        let waiting = |tag: SharedString, heading: SharedString, body: SharedString| -> AnyElement {
-            div()
-                .relative()
-                .size_full()
-                .p(tk.u(6.))
-                .track_focus(&self.focus)
-                .child(notice_card(tag, heading, body, cx))
-                .children(corner(self, None))
-                .into_any_element()
-        };
         let map = match &board.map {
             Load::Ready(map) => map.clone(),
             Load::Pending => {
-                return waiting(t(cx, key::MAP_LOADING_TAG), t(cx, key::MAP_LOADING), t(cx, key::MAP_LOADING_BODY));
+                let words = [key::MAP_LOADING_TAG, key::MAP_LOADING, key::MAP_LOADING_BODY].map(|key| t(cx, key));
+                return self.waiting(words, board, cx);
             }
             Load::Failed(failure) => {
-                let body = failed(cx, key::MAP_FAILED_BODY, failure);
-                return waiting(t(cx, key::MAP_FAILED_TAG), t(cx, key::MAP_FAILED), body);
+                let words = [t(cx, key::MAP_FAILED_TAG), t(cx, key::MAP_FAILED), failed(cx, key::MAP_FAILED_BODY, failure)];
+                return self.waiting(words, board, cx);
             }
         };
-        let palette = MarkerPalette::of(cx);
-        let player = PlayerMarker::get(cx);
-        let look = PaintLook {
-            accent: tk.color.accent.base,
-            shadow: Hsla { a: 0.9, ..if tk.dark { tk.stage.base } else { tk.color.text_1 } },
-            count_size: tk.text(tk.character.of_text(Text::Meta).size),
-            player: (player, player.color.map_or(tk.color.accent.base, |color| rgb(color).into())),
-            font: Font { weight: FontWeight::BOLD, ..tk.ui_font() },
-            palette,
-        };
-        let view = cx.entity();
+        let (view, look) = (cx.entity(), PaintLook::of(cx));
         let stage = div().id("map-stage").relative().size_full().overflow_hidden().bg(rgb(map.background));
         let canvas = canvas(
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
@@ -426,7 +432,7 @@ impl Render for Stage {
             .child(layer)
             .child(self.readout(board, cx))
             .children(self.strip(board, cx))
-            .children(corner(self, Some(&map)))
+            .children(self.corner(Some(&map), board, cx))
             .into_any_element()
     }
 }

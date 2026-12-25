@@ -86,13 +86,10 @@ fn the_array_an_older_build_saved_as_sounds_is_ignored() {
 
 #[test]
 fn load_language_picks_only_the_active_shipped_override() {
-    let dir = std::env::temp_dir().join(format!("impulse-settings-locale-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
     std::fs::write(dir.join("fr.ftl"), "off = Arrêt\n").unwrap();
 
-    assert_eq!(load_language(&dir, Language::find("fr").unwrap()).as_deref(), Some("off = Arrêt\n"));
-    assert!(load_language(&dir, Language::find("de").unwrap()).is_none());
-
-    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(load_language(dir, Language::find("fr").unwrap()).as_deref(), Some("off = Arrêt\n"));
+    assert!(load_language(dir, Language::find("de").unwrap()).is_none());
 }

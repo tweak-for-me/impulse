@@ -67,7 +67,7 @@ fn serve(file: Vec<u8>, etag: Arc<Mutex<&'static str>>) -> String {
                 from + body.len() - 1,
                 file.len(),
                 body.len(),
-                lock(&etag)
+                etag.lock()
             );
             stream.write_all(&[head.as_bytes(), body].concat()).unwrap();
         }
@@ -81,10 +81,10 @@ fn reads_root_and_leaf_tiles_and_detects_a_changed_etag() {
     let archive = Archive::open(serve(archive(10), etag.clone())).unwrap();
     assert_eq!(archive.tile(0).unwrap(), b"zero!");
     assert_eq!(archive.tile(3).unwrap(), b"tiles");
-    assert_eq!(lock(&archive.leaves).len(), 1);
+    assert_eq!(archive.leaves.lock().len(), 1);
     assert_eq!(Failure::from(archive.tile(9).unwrap_err()).kind, FailureKind::NotFound);
 
-    *lock(&etag) = "b";
+    *etag.lock() = "b";
     assert!(archive.tile(0).unwrap_err().downcast_ref::<Replaced>().is_some());
 }
 

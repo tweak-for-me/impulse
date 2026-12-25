@@ -26,15 +26,17 @@ impl Drawn {
         if side <= 0 || rgba.len() != (side * side * 4) as usize {
             return Err(io::Error::other("the icon's pixels do not fill its size"));
         }
-        // SAFETY: plain data, valid all zero.
-        let mut info: BITMAPINFO = unsafe { mem::zeroed() };
-        info.bmiHeader.biSize = mem::size_of::<BITMAPINFOHEADER>() as u32;
-        info.bmiHeader.biWidth = side;
-        // Negative: rows from the top, as `draw` gives them.
-        info.bmiHeader.biHeight = -side;
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
-        info.bmiHeader.biCompression = BI_RGB;
+        let header = BITMAPINFOHEADER {
+            biSize: mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: side,
+            // Negative: rows from the top, as `draw` gives them.
+            biHeight: -side,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..Default::default()
+        };
+        let info = BITMAPINFO { bmiHeader: header, ..Default::default() };
         let mut bits = ptr::null_mut();
         // SAFETY: `info` is a full header; `bits` gets the section's pixels.
         let color = unsafe { CreateDIBSection(ptr::null_mut(), &info, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0) };

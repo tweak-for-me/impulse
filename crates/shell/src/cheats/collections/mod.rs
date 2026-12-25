@@ -8,9 +8,11 @@ mod strip;
 use client::{
     bindings::Target,
     profile::{COLLECTIONS_LIMIT, Collection},
+    trainer::Sheet,
 };
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, Hsla, IntoElement, Stateful, Subscription, Window,
+    base::Align,
     component::{h_flex, input::InputState},
     div,
     prelude::*,
@@ -147,12 +149,12 @@ impl CheatList {
         }
     }
 
-    fn to_collection(&self, id: u32, cx: &mut Context<Self>, change: impl FnOnce(&client::trainer::Sheet, &mut Collection)) {
+    fn to_collection(&self, id: u32, cx: &mut Context<Self>, change: impl FnOnce(&Sheet, &mut Collection)) {
         self.to_trainer(cx, |trainers, game, cx| trainers.edit_collection(game, id, change, cx));
     }
 
     /// `to_collection`, of the one being edited.
-    pub(super) fn to_edited(&self, cx: &mut Context<Self>, change: impl FnOnce(&client::trainer::Sheet, &mut Collection)) {
+    pub(super) fn to_edited(&self, cx: &mut Context<Self>, change: impl FnOnce(&Sheet, &mut Collection)) {
         if let Some(id) = self.edited(cx).map(|collection| collection.id) {
             self.to_collection(id, cx, change);
         }
@@ -208,7 +210,7 @@ impl CheatList {
         let (form, owner) = (self.form(false, cx), self.owner(cx));
         let open = form.is_some();
         let form = popover(t(cx, key::CHEATS_NEW_COLLECTION), add, move |_, _, _| div().children(form))
-            .align(gpui_kit::base::Align::Start)
+            .align(Align::Start)
             .width(px(form::WIDTH))
             .open(open)
             .on_open_change(move |open, window, cx| {

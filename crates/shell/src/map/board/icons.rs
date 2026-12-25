@@ -13,7 +13,7 @@ use gpui_kit::{Context, Task};
 use image::RgbaImage;
 
 use super::{Board, Target};
-use crate::map::icons;
+use crate::map::pictures::icons;
 
 impl Board {
     /// The pin wears `icon`; `None`, its group's.

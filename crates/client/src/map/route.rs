@@ -49,7 +49,7 @@ pub fn course(frame: &Frame, player: [f64; 3], height: bool, at: Point, position
 
 /// The one after `current` in the order of distance, around to the nearest; the nearest when `current` is not among
 /// them. `None` when there is no other.
-pub fn next<T: PartialEq>(mut near: Vec<(f64, T)>, current: Option<&T>) -> Option<T> {
+pub(crate) fn next<T: PartialEq>(mut near: Vec<(f64, T)>, current: Option<&T>) -> Option<T> {
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     let after = match current.and_then(|current| near.iter().position(|(_, pin)| pin == current)) {
         Some(at) if near.len() > 1 => (at + 1) % near.len(),

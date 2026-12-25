@@ -1,11 +1,12 @@
-use super::*;
-use crate::map::stage::pins::pin;
 use client::{
     map::state::{Layers, PinEdit},
     storage::Paths,
 };
 use image::{Frame as ImageFrame, RgbaImage};
 use model::{Category, Group, Level};
+
+use super::*;
+use crate::map::stage::pins::pin;
 
 fn image() -> Arc<RenderImage> {
     Arc::new(RenderImage::new([ImageFrame::new(RgbaImage::new(26, 38))]))
@@ -30,7 +31,7 @@ fn fixture(count: usize) -> (Map, Board) {
         teleport: false,
         unfinished: false,
     };
-    let mut board = Board::new(Paths::new(Default::default()), Default::default());
+    let mut board = Board::new(Paths::new(""), Default::default());
     board.layers = Rc::new(Layers::new(&map, &board.saved));
     (map, board)
 }

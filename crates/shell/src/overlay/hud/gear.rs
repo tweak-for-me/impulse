@@ -6,10 +6,12 @@ use tweak_ui::widgets::{Side, popover};
 
 use client::bindings::Global;
 
-use crate::overlay::layout::EDGE;
 use crate::{
     hotkeys::{GlobalCap, Hotkeys},
-    overlay::docks::{TWEAKS_WIDTH, bar_button, bar_slot, key_row, list},
+    overlay::{
+        docks::{TWEAKS_WIDTH, bar_button, bar_slot, key_row, list},
+        layout::EDGE,
+    },
     ui::{assets::Icon, key, text::t},
 };
 

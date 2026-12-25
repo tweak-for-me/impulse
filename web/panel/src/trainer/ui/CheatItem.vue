@@ -3,7 +3,7 @@ import { TwBadge, TwButton, TwCallout, TwIcon, TwKbd, TwListRow } from '@tweak/u
 import { computed } from 'vue';
 
 import type { CheatRow, Collection, Control } from '@/api';
-import { useLanguage, useT } from '@/i18n/texts';
+import { useExact, useT } from '@/i18n/texts';
 import type { Values } from '@/session/state';
 import { send } from '@/session/store';
 import Highlight from '@/shared/Highlight.vue';
@@ -38,7 +38,7 @@ const props = defineProps<{
 const WIDTHS: Partial<Record<Control['kind'], string>> = { number: 'w-64 shrink-0', selection: 'w-48 shrink-0', text: 'w-64 shrink-0' };
 
 const t = useT();
-const tag = useLanguage();
+const exact = useExact();
 const wide = useWide();
 const row = computed(() => props.cheats[props.cheat]!);
 const guides = computed(() => row.value.depth);
@@ -88,8 +88,7 @@ const refusal = computed(() => {
     const action = row.value.actions.find((cheat) => refused.has(cheat));
     return refused.get(props.cheat) ?? (action == null ? null : refused.get(action));
 });
-const format = (found: number | undefined) =>
-    found == null ? null : new Intl.NumberFormat(tag.value, { maximumFractionDigits: 20 }).format(found);
+const format = (found: number | undefined) => (found === undefined ? null : exact(found));
 const sent = computed(() => format(props.reports.sent.get(props.cheat)));
 // A number's own control shows what the app set; what the game holds is a second reading beside it.
 const game = computed(() => (row.value.control.kind === 'number' ? format(reported.value) : null));

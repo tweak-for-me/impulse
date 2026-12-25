@@ -9,7 +9,7 @@ use tweak_ui::{
     widgets::{Dropdown, MenuEvent, Press, Size, Variant, WithTip, badge, button, tip},
 };
 
-use super::{Setting, SettingsView, setting, view::Menu};
+use super::{Setting, Settings, SettingsView, setting, view::Menu};
 use crate::ui::{
     key,
     select::select_face,
@@ -44,24 +44,17 @@ impl SettingsView {
         let tk = tokens(cx);
         let status =
             h_flex().items_center().gap(tk.u(2.)).when(has_override, |row| row.child(badge(t(cx, key::LANGUAGE_OVERRIDE), Role::Accent)));
+        let tool = |id: &'static str, label, about, act: fn(&mut Settings, &mut Context<Settings>)| {
+            button(id, t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx)
+                .on_press(cx.listener(move |view, _, _, cx| view.settings.update(cx, act)))
+                .tip(tip(t(cx, about)))
+        };
         let tools = h_flex()
             .items_center()
             .gap(tk.u(1.5))
-            .child(
-                button("language-folder", t(cx, key::LANGUAGE_FOLDER), Variant::Outline, Role::Neutral, Size::Sm, cx)
-                    .on_press(cx.listener(|view, _, _, cx| view.settings.update(cx, |settings, cx| settings.open_locales(cx))))
-                    .tip(tip(t(cx, key::LANGUAGE_FOLDER_TIP))),
-            )
-            .child(
-                button("language-export", t(cx, key::LANGUAGE_EXPORT), Variant::Outline, Role::Neutral, Size::Sm, cx)
-                    .on_press(cx.listener(|view, _, _, cx| view.settings.update(cx, |settings, cx| settings.export_language(cx))))
-                    .tip(tip(t(cx, key::LANGUAGE_EXPORT_TIP))),
-            )
-            .child(
-                button("language-reload", t(cx, key::LANGUAGE_RELOAD), Variant::Outline, Role::Neutral, Size::Sm, cx)
-                    .on_press(cx.listener(|view, _, _, cx| view.settings.update(cx, |settings, cx| settings.reload(cx))))
-                    .tip(tip(t(cx, key::LANGUAGE_RELOAD_TIP))),
-            );
+            .child(tool("language-folder", key::LANGUAGE_FOLDER, key::LANGUAGE_FOLDER_TIP, |settings, cx| settings.open_locales(cx)))
+            .child(tool("language-export", key::LANGUAGE_EXPORT, key::LANGUAGE_EXPORT_TIP, |settings, cx| settings.export_language(cx)))
+            .child(tool("language-reload", key::LANGUAGE_RELOAD, key::LANGUAGE_RELOAD_TIP, Settings::reload));
         let bar = h_flex().flex_wrap().items_center().justify_between().gap(tk.u(2.)).pb(tk.u(2.5)).child(status).child(tools);
         div()
             .flex()

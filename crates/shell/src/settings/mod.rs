@@ -1,5 +1,6 @@
 //! The user's preferences in `settings.json` and the look in `theme.json`, kept here alone, and the Settings dialog.
 
+mod app;
 mod appearance;
 mod choices;
 mod folders;
@@ -7,8 +8,11 @@ mod index;
 mod language;
 mod look;
 mod proxy;
+mod rows;
 mod search;
 mod sources;
+#[cfg(test)]
+mod tests;
 mod view;
 
 use std::{
@@ -37,7 +41,8 @@ use client::{
 use folders::Shown;
 pub(super) use folders::{FolderSet, Folders};
 pub(super) use index::{Listed, Setting, TabView, setting, setting_about};
-pub(super) use view::{Destination as SettingsLink, Looked, SettingsView, Tab as SettingsTab, Tabs, entry, entry_with, label, row};
+pub(super) use rows::{entry, entry_with, label, row};
+pub(super) use view::{Destination as SettingsLink, Looked, SettingsView, Tab as SettingsTab, Tabs};
 
 use super::{
     sources::{Sources, SourcesChanged},
@@ -406,6 +411,3 @@ fn fonts(language: Language) -> Patch {
     }
     patch
 }
-
-#[cfg(test)]
-mod tests;

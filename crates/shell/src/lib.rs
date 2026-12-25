@@ -36,7 +36,7 @@ mod update;
 
 use std::{path::Path, sync::Arc};
 
-use client::{Load, Registry, media::Media, storage::Paths};
+use client::{Load, Registry, locales::UserFont, media::Media, storage::Paths};
 use gpui_kit::{App, Window};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -49,9 +49,9 @@ pub use settings::PrefsFile;
 pub use sync::CloudSync;
 pub use ui::assets::Assets;
 
-pub fn init(data_dir: &Path, registry: Arc<Registry>, fonts: Vec<client::locales::UserFont>, cx: &mut App) {
+pub fn init(data_dir: &Path, registry: Arc<Registry>, fonts: Vec<UserFont>, cx: &mut App) {
     crash::install();
-    let paths = Paths::new(data_dir.to_owned());
+    let paths = Paths::new(data_dir);
     ui::fonts::init(fonts, cx);
     tweak_ui::widgets::bind_keys(cx);
     let cache = Media::Pictures.dir(&paths);

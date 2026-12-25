@@ -1,7 +1,7 @@
 //! The WebSocket of a device: the library's handshake over the bytes already read, then views out and commands in.
 
 use std::{
-    io,
+    io, mem,
     pin::Pin,
     task::{Context, Poll},
     time::{Duration, Instant},
@@ -37,40 +37,29 @@ pub async fn serve(stream: TcpStream, read: Vec<u8>, device: u32, side: &ServerS
     // The first look sends every view.
     let mut look = true;
     loop {
-        if look {
+        if mem::take(&mut look) {
             let Some(views) = seen.pending() else { break };
             for json in views {
                 if !sent(&mut socket, Message::text(json.as_ref())).await {
                     return;
                 }
             }
-            look = false;
         }
         select! {
             message = socket.next().fuse() => {
                 heard = Instant::now();
                 match message {
-                    Some(Ok(Message::Text(text))) => match serde_json::from_str(text.as_str()) {
-                        Ok(command) => {
-                            // A map just asked for is sent now.
-                            look = matches!(command, Command::WatchMap { .. });
-                            // One command at a time: a stalled app ends the socket.
-                            if let Some(ask) = asked(command, device, &mut seen)
-                                && within(side.ask(ask)).await != Some(true)
-                            {
-                                break;
-                            }
-                        }
-                        // The error quotes the message.
-                        Err(_) => log::debug!("remote: a command that does not read"),
+                    Some(Ok(Message::Text(text))) => match run(text.as_str(), device, &mut seen, side).await {
+                        Some(again) => look = again,
+                        None => break,
                     },
                     // The next read sends the library's reply.
                     Some(Ok(Message::Close(_))) => {
                         drop(seen);
                         return drop(within(socket.next()).await);
                     }
-                    Some(Err(_)) | None => break,
                     Some(Ok(_)) => {}
+                    Some(Err(_)) | None => break,
                 }
             }
             woken = wake.next() => match woken {
@@ -86,6 +75,20 @@ pub async fn serve(stream: TcpStream, read: Vec<u8>, device: u32, side: &ServerS
     }
     drop(seen);
     let _ = within(socket.close(None)).await;
+}
+
+/// Runs the command in `text`; whether the views are looked at again now. `None`: the app stalled on it.
+async fn run(text: &str, device: u32, seen: &mut Seen, side: &ServerSide) -> Option<bool> {
+    let Ok(command) = serde_json::from_str(text) else {
+        // Not the error, which quotes the message.
+        log::debug!("remote: a command that does not read");
+        return Some(false);
+    };
+    // A map just asked for is sent now.
+    let look = matches!(command, Command::WatchMap { .. });
+    let Some(ask) = asked(command, device, seen) else { return Some(look) };
+    // One command at a time: a stalled app ends the socket.
+    (within(side.ask(ask)).await == Some(true)).then_some(look)
 }
 
 /// What `command` asks of the app; the map's go by the socket's own watch, and end there without one.

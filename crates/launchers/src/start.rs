@@ -6,9 +6,9 @@ use anyhow::{Context, Result};
 use model::{Failure, FailureKind, Origin};
 
 use crate::{
-    amazon,
     command::{Ask, Command},
-    custom, ea, epic, gog, rockstar, steam, ubisoft, xbox,
+    custom,
+    stores::{amazon, ea, epic, gog, rockstar, steam, ubisoft, xbox},
 };
 
 /// How a store's games start.
@@ -173,8 +173,8 @@ mod tests {
 
     #[test]
     fn the_first_plain_application_of_a_manifest_is_started() {
-        let dir = env::temp_dir().join(format!("impulse-manifest-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let started = |first: &str| {
             let manifest =
                 format!(r#"<Package><Applications><Application Id="{first}"/><Application Id="Other"/></Applications></Package>"#);
@@ -183,18 +183,17 @@ mod tests {
         };
         assert_eq!(started("HaloMCC"), r"shell:AppsFolder\Halo_8w!HaloMCC");
         assert_eq!(started("a&amp;b"), r"shell:AppsFolder\Halo_8w!App");
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn a_picked_executable_of_an_unregistered_package_starts_itself() {
-        let dir = env::temp_dir().join(format!("impulse-unregistered-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let bin = dir.join(r"Game\Binaries");
         fs::create_dir_all(&bin).unwrap();
         fs::write(dir.join("AppxManifest.xml"), r#"<Identity Name="No.Such.Game" Publisher="CN=Impulse Test"/>"#).unwrap();
         let exe = bin.join("game.exe");
-        let picked = command(&Origin::Picked(exe.clone()), &dir, None, None, |_| None).unwrap().unwrap();
-        fs::remove_dir_all(&dir).unwrap();
+        let picked = command(&Origin::Picked(exe.clone()), dir, None, None, |_| None).unwrap().unwrap();
         assert_eq!(picked.target, exe.into_os_string());
     }
 

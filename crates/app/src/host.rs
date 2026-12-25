@@ -5,7 +5,8 @@ use std::{env, path::PathBuf, process::Command};
 
 use gpui_kit::App;
 
-const GAME: &str = "--game";
+/// Ends our own arguments: the game and its own follow.
+pub const GAME: &str = "--game";
 
 pub struct Hosted {
     pub exe: PathBuf,

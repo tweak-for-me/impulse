@@ -7,7 +7,7 @@ use rustc_hash::FxHashMap;
 use super::Listing;
 use crate::map::{
     Place, ProgressTally,
-    state::{CurrentView, GroupDiff, Tally, pack_of},
+    state::{CurrentView, GroupDiff, Tally, UserPin, pack_of},
 };
 
 type Ids = Rc<[Rc<str>]>;
@@ -57,9 +57,25 @@ struct Detail<'a> {
     packs: FxHashMap<&'a str, (Tally, Vec<Rc<str>>)>,
 }
 
+impl<'a> Detail<'a> {
+    fn add(&mut self, pin: &'a UserPin, found: bool, grouped: bool) {
+        let loose = match pack_of(&pin.id) {
+            Some(pack) => {
+                let (count, loose) = self.packs.entry(pack).or_default();
+                count.add(found);
+                loose
+            }
+            None => &mut self.mine,
+        };
+        if !grouped {
+            loose.push(pin.id.clone());
+        }
+    }
+}
+
 impl<'a> Listing<'a> {
     /// A pass over every pin: all a phone's list needs of it.
-    pub fn counts(&self) -> Counts {
+    pub(crate) fn counts(&self) -> Counts {
         self.walk(None)
     }
 
@@ -99,59 +115,59 @@ impl<'a> Listing<'a> {
     }
 
     fn walk(&self, mut detail: Option<&mut Detail<'a>>) -> Counts {
-        let (map, saved, layers) = (self.map, self.saved, self.layers);
-        let mut groups: Vec<_> = layers.categories.iter().map(|c| vec![Tally::default(); c.groups.len()]).collect();
-        let inspect = self.search.scope.is_some();
+        let groups = self.layers.categories.iter().map(|category| vec![Tally::default(); category.groups.len()]).collect();
+        let mut counts = Counts { places: Vec::new(), available: Tally::default(), progress: Tally::default(), groups };
         let mut progress = ProgressTally::default();
-        let mut available = Tally::default();
-        let mut places = Vec::new();
-        for (i, pin) in map.pins.iter().enumerate() {
-            let hides = layers.hides(i);
+        self.walk_map(&mut counts, &mut progress, detail.as_deref_mut());
+        self.walk_own(&mut counts, &mut progress, detail);
+        counts.progress = progress.tally;
+        counts
+    }
+
+    fn walk_map(&self, counts: &mut Counts, progress: &mut ProgressTally<'a>, mut detail: Option<&mut Detail<'a>>) {
+        let inspect = self.search.scope.is_some();
+        for (index, pin) in self.map.pins.iter().enumerate() {
+            let hides = self.layers.hides(index);
             if let Some(detail) = detail.as_deref_mut().filter(|_| hides) {
-                detail.hidden.push(i);
+                detail.hidden.push(index);
             }
-            if !self.matches(i) {
+            if !self.matches(index) {
                 continue;
             }
-            let found = saved.found(&pin.id);
+            let found = self.saved.found(&pin.id);
             if !hides {
-                available.add(found);
+                counts.available.add(found);
             }
-            if !self.passes(i, found, inspect) {
+            if !self.passes(index, found, inspect) {
                 continue;
             }
             // A scoped desktop list can inspect a replaced pin, but never counts it.
             if !hides {
-                groups[pin.group.0][pin.group.1].add(found);
+                counts.groups[pin.group.0][pin.group.1].add(found);
                 progress.add(Some(&pin.id), found);
             }
-            places.push(Place::Map(i));
+            counts.places.push(Place::Map(index));
         }
-        let marks = self.marks();
-        for pin in saved.pins().filter(|pin| marks.matches(pin)) {
-            let found = saved.found_mine(pin);
-            available.add(found);
+    }
+
+    /// The user's pins and the packs'.
+    fn walk_own(&self, counts: &mut Counts, progress: &mut ProgressTally<'a>, mut detail: Option<&mut Detail<'a>>) {
+        let (marks, inspect) = (self.marks(), self.search.scope.is_some());
+        for pin in self.saved.pins().filter(|pin| marks.matches(pin)) {
+            let found = self.saved.found_mine(pin);
+            counts.available.add(found);
             if !marks.passes(pin, found, inspect) {
                 continue;
             }
             progress.add(pin.stands_for(), found);
-            let group = layers.group_of(pin);
+            let group = self.layers.group_of(pin);
             if let Some((category, slot)) = group {
-                groups[category][slot].add(found);
+                counts.groups[category][slot].add(found);
             }
             if let Some(detail) = detail.as_deref_mut() {
-                if let Some(id) = pack_of(&pin.id) {
-                    let (count, loose) = detail.packs.entry(id).or_default();
-                    count.add(found);
-                    if group.is_none() {
-                        loose.push(pin.id.clone());
-                    }
-                } else if group.is_none() {
-                    detail.mine.push(pin.id.clone());
-                }
+                detail.add(pin, found, group.is_some());
             }
-            places.push(Place::Mine(pin.id.clone()));
+            counts.places.push(Place::Mine(pin.id.clone()));
         }
-        Counts { places, available, progress: progress.tally, groups }
     }
 }

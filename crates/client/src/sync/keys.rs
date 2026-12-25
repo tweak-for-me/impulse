@@ -1,15 +1,13 @@
 //! A PC's hotkeys in the store: one small object, `keys-<device>.json`, only that PC writes (`bindings::Store::document`).
 //! A round reads the others' that changed, merges them, and writes this PC's when it differs from the last written.
 
-use std::io::Read;
-
-use blocking::unblock;
-use model::{Cloud, Failure, FailureKind, Object};
+use model::{Cloud, Failure, Object};
 use sha2::{Digest, Sha256};
 
 use super::{
     Report,
-    cursor::{Cursor, DEVICE_BYTES},
+    cursor::Cursor,
+    own::{Changed, Kind},
 };
 use crate::{
     bindings,
@@ -17,45 +15,19 @@ use crate::{
     storage::{Stored, hex},
 };
 
-/// The most a document may weigh: it is bytes another PC wrote.
-const MAX_KEYS: u64 = 4 << 20;
-
-pub(super) fn name(device: &str) -> String {
-    format!("keys-{device}.json")
-}
-
-pub(super) fn is_name(name: &str) -> bool {
-    let device = name.strip_prefix("keys-").and_then(|rest| rest.strip_suffix(".json"));
-    device.is_some_and(|device| device.len() == 2 * DEVICE_BYTES && device.bytes().all(|byte| byte.is_ascii_hexdigit()))
-}
+pub(super) const KIND: Kind = Kind { prefix: "keys-", suffix: ".json", most: 4 << 20, what: "hotkeys of the store" };
 
 /// Reads the documents among `objects` that changed since the last round into `merge`, which answers this PC's; writes
 /// that unless the store holds it, or this PC's own is of a newer format.
 pub(super) async fn round(
     cloud: &dyn Cloud,
     objects: &[Object],
-    own: &str,
     cursor: &mut Stored<Cursor>,
     merge: &mut impl AsyncFnMut(Vec<Vec<u8>>) -> anyhow::Result<Vec<u8>>,
     report: &mut Report,
 ) -> Result<(), Failure> {
-    let (mut documents, mut read, mut own_newer) = (Vec::new(), Vec::new(), false);
-    let changed: Vec<&Object> = objects.iter().filter(|object| !cursor.merged(object)).collect();
-    for object in changed {
-        let newer = match cursor.unread(object) {
-            Some(newer) => newer,
-            None => match fetch(cloud, object).await? {
-                Ok(document) => {
-                    documents.push(document);
-                    read.push((object.handle.clone(), object.checksum.clone()));
-                    continue;
-                }
-                Err(unread) => cursor.get_mut().skip(object, &unread, "hotkeys of the store"),
-            },
-        };
-        *if newer { &mut report.newer } else { &mut report.damaged } += 1;
-        own_newer |= newer && object.name == own;
-    }
+    let Changed { opened, own_newer } = KIND.changed(cloud, objects, cursor, report, open).await?;
+    let (read, documents): (Vec<_>, Vec<_>) = opened.into_iter().unzip();
     let ours = match merge(documents).await {
         Ok(ours) => ours,
         Err(e) => {
@@ -64,42 +36,23 @@ pub(super) async fn round(
             return Ok(());
         }
     };
-    cursor.get_mut().seen.extend(read);
+    read.into_iter().for_each(|object| cursor.get_mut().took(object));
     if own_newer {
         return Ok(());
     }
-    let mine: Vec<&Object> = objects.iter().filter(|object| object.name == own).collect();
+    let own = KIND.own(objects, cursor);
     let digest = hex(&Sha256::digest(&ours));
-    if mine.is_empty() || cursor.keys_written != digest {
-        let written = cloud.put(own, ours, mine.first().map(|object| object.handle.as_str())).await?;
-        let cursor = cursor.get_mut();
-        cursor.keys_written = digest;
-        cursor.seen.insert(written.handle, written.checksum);
+    if own.is_empty() || cursor.keys_written != digest {
+        KIND.write(cloud, &own, cursor, ours).await?;
+        cursor.get_mut().keys_written = digest;
     }
-    // A name made twice, by a write whose answer was lost: one stays.
-    for extra in mine.iter().skip(1) {
-        if let Err(e) = cloud.delete(&extra.handle).await {
-            log::warn!("a repeated object of the store not removed: {e}");
-        }
-    }
+    KIND.remove_repeats(cloud, &own).await;
     Ok(())
 }
 
-/// The document `object` holds, read off this thread; `Unread` when it is none, or of a newer format.
-async fn fetch(cloud: &dyn Cloud, object: &Object) -> Result<Result<Vec<u8>, Unread>, Failure> {
-    if object.size > MAX_KEYS {
-        return Ok(Err(Unread::Damaged(format!("{} bytes, past the bound", object.size))));
-    }
-    let body = cloud.open(&object.handle).await?;
-    unblock(move || {
-        let mut bytes = Vec::new();
-        let broke = |e: std::io::Error| Failure { detail: format!("read hotkeys: {}", e.kind()), ..Failure::new(FailureKind::Offline) };
-        body.take(MAX_KEYS + 1).read_to_end(&mut bytes).map_err(broke)?;
-        if bytes.len() as u64 > MAX_KEYS {
-            return Ok(Err(Unread::Damaged("past the bound".to_owned())));
-        }
-        let shape = |bytes: &[u8]| bindings::readable(bytes).map_err(|e| Unread::Damaged(format!("not a document: {e}")));
-        Ok(state::readable(&bytes, bindings::WIRE).and_then(|()| shape(&bytes)).map(|()| bytes))
-    })
-    .await
+/// `document` when it is one `bindings` takes; else why it is not.
+fn open(document: Vec<u8>) -> Result<Vec<u8>, Unread> {
+    state::readable(&document, bindings::WIRE)?;
+    bindings::readable(&document).map_err(|e| Unread::Damaged(format!("not a document: {e}")))?;
+    Ok(document)
 }

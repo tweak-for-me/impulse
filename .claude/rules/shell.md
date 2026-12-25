@@ -9,7 +9,7 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 
 ## Invariants
 - An upward need comes as a slot or a function given at construction, never a name of the slice above (`run` cannot name `hotkeys`).
-- One of each: `Settings`' `look.rs` writes `theme.json` and `looks.json`; `Cues` calls `sound`; `Runs::restart_elevated` restarts as administrator; `Present(Mode)` opens the update dialog; `Syncer::connected` says whether to speak of the store; `About::Link` holds the project's addresses. `shell` never names `drive`.
+- One of each: `Settings`' `look` writes `theme.json` and `looks.json`; `Cues` calls `sound`; `Runs::restart_elevated` restarts as administrator; `Present(Mode)` opens the update dialog; `Syncer::connected` says whether to speak of the store; `About::Link` holds the project's addresses. `shell` never names `drive`.
 - Kit only: colors, type and spacing are `tokens(cx)`, `Text` roles and widgets. A text's role says what it is and its size is never set again; text in a fixed row is `clipped`. What the kit lacks is ours in `ui/` (`dialog`, `input`, `select`, `flash`, `menu`).
 - A dialog is one of the window's `Dialogs`: its owner opens it and keeps the handle (`Kept`); the view draws the body only.
 - A caption is `t(cx, key::X)`. A kept text follows a language change; a new `Texts` in the same language reloads nothing.
@@ -21,7 +21,7 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - A cheat's key hidden from the game (`Bound::hide`) is hidden only while the live game is in front, judged as it fires: another app in front still gets it.
 - A held toggle keeps its release through a sibling joining or leaving. Key-up, capture or replacing its binding ends it. A late release belongs to the original attempt.
 - Speed: what repaints often is its own entity; nothing `notify`s the page per frame or per record; rows are made on input, never in `render`; nothing loops while a run lasts; only lifecycle events (`changes_state`) rearm or republish. `Remote` publishes on the owners' events, never their notifies, once per burst.
-- A map watch's screen (`remote::screen`) lists by its own `View`, never the desktop's, and starts over on another map copy (`base`). Each device keeps explicit layer switches across games and the style per map, never a preset's changes. The list counts the published content (scene and Found) and takes its views from the newest board state.
+- A map watch's screen (`remote::map::screen`) lists by its own `View`, never the desktop's, and starts over on another map copy (`base`). Each device keeps explicit layer switches across games and the style per map, never a preset's changes. The list counts the published content (scene and Found) and takes its views from the newest board state.
 - Personal and pack photo previews require the PC's opt-in. Changing it retires the scene and its grants before a replacement can publish.
 - Nothing reaches an account before its source's consent: `agreements.rs` alone opens it, from `Prefs` (`Settings::agreed`); what is owed and its record are `Settings`' (`owed`, `agree`), asked by the first run on a first start and by the agreements' dialog after; the risk agreement (everyone's) gates the remote panel. The sign-in password lives only in its field. Only `http(s)` links open.
 - A tour's target is a `ui::anchor` const; the view names no tour. Its texts are `tour-{id}-{step}`, in the steps' order.

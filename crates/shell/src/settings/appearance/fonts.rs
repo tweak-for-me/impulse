@@ -9,7 +9,7 @@ use tweak_ui::{
     widgets::{Anchored, Dropdown, MenuEvent, Press, icon, icon_button},
 };
 
-use super::item;
+use super::rows::item;
 use crate::{
     settings::{Setting, SettingsView, index::Fold, view::Menu},
     ui::{assets::Icon, input::field, key, text::t},

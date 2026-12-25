@@ -139,27 +139,45 @@ fn serve(rule: Rule, stop: &Stop, mut seen: impl FnMut(Option<Process>) -> bool)
                 }
             }
         }
-        let handles = [stop.0.0, held.as_ref().map_or(ptr::null_mut(), |handle| handle.0)];
-        let count = if held.is_some() { 2 } else { 1 };
-        let timeout = due.map_or(INFINITE, |at| {
-            u32::try_from(at.saturating_duration_since(Instant::now()).as_millis().saturating_add(1)).unwrap_or(INFINITE - 1)
-        });
-        // SAFETY: `handles` holds `count` live handles: the stop event and the match's process, both owned here.
-        let woken = unsafe { MsgWaitForMultipleObjectsEx(count, handles.as_ptr(), timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
-        match woken {
-            WAIT_OBJECT_0 => return Ok(()),
-            w if count == 2 && w == WAIT_OBJECT_0 + 1 => due = Some(Instant::now()),
-            w if w == WAIT_OBJECT_0 + count => {
+        match wait(stop, held.as_ref(), due)? {
+            Woken::Stopped => return Ok(()),
+            Woken::Exited => due = Some(Instant::now()),
+            Woken::Messages => {
                 pump();
                 if STATE.with_borrow_mut(|state| mem::take(&mut state.as_mut().expect("set above").pending)) {
                     let soon = Instant::now() + SETTLE;
                     due = Some(due.map_or(soon, |at| at.min(soon)));
                 }
             }
-            WAIT_TIMEOUT => {}
-            _ => bail!("cannot wait for windows or the process: {}", io::Error::last_os_error()),
+            Woken::Due => {}
         }
     }
+}
+
+enum Woken {
+    Stopped,
+    /// The match exited.
+    Exited,
+    Messages,
+    Due,
+}
+
+/// Waits for the stop event, the exit of `held`, this thread's messages or the time `due`.
+fn wait(stop: &Stop, held: Option<&Handle>, due: Option<Instant>) -> Result<Woken> {
+    let handles = [stop.0.0, held.map_or(ptr::null_mut(), |handle| handle.0)];
+    let count = if held.is_some() { 2 } else { 1 };
+    let timeout = due.map_or(INFINITE, |at| {
+        u32::try_from(at.saturating_duration_since(Instant::now()).as_millis().saturating_add(1)).unwrap_or(INFINITE - 1)
+    });
+    // SAFETY: `handles` holds `count` live handles: the stop event and the match's process, both borrowed for the call.
+    let woken = unsafe { MsgWaitForMultipleObjectsEx(count, handles.as_ptr(), timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
+    Ok(match woken {
+        WAIT_OBJECT_0 => Woken::Stopped,
+        woken if woken == WAIT_OBJECT_0 + count => Woken::Messages,
+        woken if woken == WAIT_OBJECT_0 + 1 => Woken::Exited,
+        WAIT_TIMEOUT => Woken::Due,
+        _ => bail!("cannot wait for windows or the process: {}", io::Error::last_os_error()),
+    })
 }
 
 enum Found {
@@ -188,8 +206,7 @@ fn scan(rule: &Rule) -> Result<Found> {
 }
 
 fn pump() {
-    // SAFETY: an all-zero MSG is a valid output buffer.
-    let mut message: MSG = unsafe { mem::zeroed() };
+    let mut message = MSG::default();
     // SAFETY: `message` outlives the call; no window filter.
     while unsafe { PeekMessageW(&mut message, ptr::null_mut(), 0, 0, PM_REMOVE) } != 0 {
         // SAFETY: `message` was filled by `PeekMessageW`.
@@ -316,8 +333,8 @@ mod tests {
 
     #[test]
     fn a_program_with_no_window_is_seen_while_another_of_its_install_runs() {
-        let dir = env::temp_dir().join(format!("impulse-nearby-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let start = |name: &str| {
             let exe = dir.join(name);
             fs::copy(env::current_exe().unwrap(), &exe).unwrap();
@@ -329,7 +346,7 @@ mod tests {
         };
         let mut client = start("client.exe");
         let (tx, rx) = mpsc::channel();
-        let watching = watch(Rule { location: dir.clone(), ..rule("server.exe") }, move |process| tx.send(process).is_ok()).unwrap();
+        let watching = watch(Rule { location: dir.to_owned(), ..rule("server.exe") }, move |process| tx.send(process).is_ok()).unwrap();
         let before = rx.recv_timeout(WITHIN);
         let mut server = start("server.exe");
         let seen = rx.recv_timeout(WITHIN);
@@ -339,7 +356,6 @@ mod tests {
         }
         let gone = rx.recv_timeout(WITHIN);
         drop(watching);
-        fs::remove_dir_all(&dir).unwrap();
         assert_eq!(before.unwrap(), None);
         assert_eq!(seen.unwrap().unwrap().pid, server.id());
         assert_eq!(gone.unwrap(), None);

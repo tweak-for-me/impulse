@@ -16,8 +16,12 @@ futures.workspace = true
 getrandom.workspace = true
 log.workspace = true
 model.workspace = true
+parking_lot.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
 ureq = { workspace = true, features = ["socks-proxy"] }
 url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

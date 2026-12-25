@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use anyhow::{Result, bail};
-use client::map::state::{Merged, Saved};
+use client::map::state::{Merge, Merged, Saved};
 use gpui_kit::Context;
 use model::Ref;
 
@@ -26,8 +26,8 @@ impl Board {
         let changed = if documents.is_empty() { None } else { self.saved_mut().merge_documents(documents)? };
         if let Some(change) = changed {
             cx.emit(match change {
-                client::map::state::Merge::Progress => super::MapChange::Progress,
-                client::map::state::Merge::Content => super::MapChange::Content,
+                Merge::Progress => super::MapChange::Progress,
+                Merge::Content => super::MapChange::Content,
             });
             self.recount();
             self.want_icons(cx);

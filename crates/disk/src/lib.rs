@@ -109,6 +109,14 @@ impl Drop for Staged {
     }
 }
 
+/// `None` for a file or a folder that is not there.
+pub fn found<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+    match result {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        result => result.map(Some),
+    }
+}
+
 /// All of `from`; past `most` bytes it is an error, `FileTooLarge`.
 pub fn bounded(from: impl Read, most: u64) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
@@ -157,40 +165,37 @@ mod tests {
 
     #[test]
     fn a_folders_size_counts_what_lies_deeper_and_a_missing_one_is_nothing() {
-        let dir = std::env::temp_dir().join(format!("impulse-disk-size-{}", process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         fs::create_dir_all(dir.join("a/b")).unwrap();
         fs::write(dir.join("one"), [0; 5]).unwrap();
         fs::write(dir.join("a/b/two"), [0; 7]).unwrap();
-        assert_eq!((size(&dir), size(&dir.join("one")), size(&dir.join("none"))), (12, 5, 0));
-        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!((size(dir), size(&dir.join("one")), size(&dir.join("none"))), (12, 5, 0));
     }
 
     #[test]
     fn replace_takes_a_long_name_and_leaves_no_temporary_file_when_it_fails() {
-        let dir = std::env::temp_dir().join(format!("impulse-disk-replace-{}", process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let long = dir.join(format!("{}.json", "a".repeat(250)));
         replace(&long, b"ok").unwrap();
         assert_eq!(fs::read(&long).unwrap(), b"ok");
         let blocked = dir.join("dir");
         fs::create_dir_all(&blocked).unwrap();
         assert!(replace(&blocked, b"data").is_err());
-        assert!(fs::read_dir(&dir).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with(TEMP)));
-        fs::remove_dir_all(&dir).unwrap();
+        assert!(fs::read_dir(dir).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with(TEMP)));
     }
 
     #[test]
     fn a_staged_file_is_there_once_published_and_gone_when_dropped() {
-        let dir = std::env::temp_dir().join(format!("impulse-disk-stage-{}", process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let mut kept = stage(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let mut kept = stage(dir).unwrap();
         kept.write_all(b"kept").unwrap();
         kept.publish(&dir.join("kept")).unwrap();
-        stage(&dir).unwrap().write_all(b"dropped").unwrap();
-        let names: Vec<_> = fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        stage(dir).unwrap().write_all(b"dropped").unwrap();
+        let names: Vec<_> = fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().file_name()).collect();
         assert_eq!((names, fs::read(dir.join("kept")).unwrap()), (vec!["kept".into()], b"kept".to_vec()));
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -201,13 +206,12 @@ mod tests {
 
     #[test]
     fn same_dir_treats_different_windows_casing_as_equal() {
-        let dir = std::env::temp_dir().join(format!("impulse-disk-case-{}", process::id()));
-        let sub = dir.join("WandApp");
+        let temp = tempfile::tempdir().unwrap();
+        let sub = temp.path().join("WandApp");
         fs::create_dir_all(&sub).unwrap();
         let upper = PathBuf::from(sub.to_string_lossy().to_uppercase());
         let lower = PathBuf::from(sub.to_string_lossy().to_lowercase());
         assert!(same_dir(&upper, &lower));
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[cfg(windows)]
@@ -215,9 +219,8 @@ mod tests {
     fn rename_retries_past_a_transient_sharing_lock() {
         use std::os::windows::fs::OpenOptionsExt;
 
-        let dir = std::env::temp_dir().join(format!("impulse-disk-retry-{}", process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let (from, to) = (dir.join("from"), dir.join("to"));
         fs::write(&from, b"new").unwrap();
         fs::write(&to, b"old").unwrap();
@@ -230,6 +233,5 @@ mod tests {
         rename(&from, &to).unwrap();
         holder.join().unwrap();
         assert_eq!(fs::read(&to).unwrap(), b"new");
-        fs::remove_dir_all(dir).unwrap();
     }
 }

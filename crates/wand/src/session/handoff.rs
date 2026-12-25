@@ -1,7 +1,5 @@
 //! Wand's own token, read from its localStorage store and used as it is: never refreshed or revoked here.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use anyhow::{Context, Result, anyhow};
 use model::{Failure, FailureKind};
 use serde::Deserialize;
@@ -26,8 +24,7 @@ pub(super) fn read() -> Result<Session> {
         let missing = Failure::new(FailureKind::SignedOut).saying(text(NOT_INSTALLED));
         return Err(anyhow!("Wand has no profile on this PC").context(missing));
     }
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
-    session(found, now)
+    session(found, crate::now().as_secs_f64())
 }
 
 pub(super) fn signed_out() -> Failure {

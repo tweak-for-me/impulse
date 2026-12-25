@@ -1,15 +1,8 @@
 //! One game process, with independent trainer attempts and cleanup per engine.
 
-mod ask;
-mod blocked;
 mod cheats;
-mod clock;
-mod elevation;
 mod events;
-mod process;
 mod readout;
-mod resume;
-mod seen;
 mod session;
 mod start;
 mod tracker;
@@ -17,24 +10,21 @@ mod view;
 
 use std::{sync::Arc, time::Instant};
 
-pub use ask::{Ask, Closed as AskClosed};
-pub use blocked::Blocked;
 use client::{
     engines::{self, Engines},
     library::{self, Game, GameId, Holds},
     run::Stage,
-    trainer::SheetId,
+    trainer::{Sheet, SheetId},
 };
-use clock::Clock;
-pub use elevation::{Elevation, Hosted, Pending};
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use model::{EngineId, Failure, Process, Ref, Rival, Session};
-pub use process::process_items;
 pub use readout::{ReadLease, ReadingsChanged, Readout};
-use resume::Resume;
 use session::{Playing, TrainerSession};
+pub use start::{Blocked, Elevation, Hosted, Pending, process_items};
+use start::{Programs, Resume, Seen};
 pub use tracker::{Fix, Lease, Tracked, Tracker};
-pub use view::{busy, ended_callout, run_button, run_note, session_panel};
+use view::Clock;
+pub use view::{Ask, AskClosed, busy, ended_callout, run_button, run_note, session_panel};
 
 use crate::{
     library::{Library, LibraryEvent},
@@ -161,8 +151,8 @@ pub struct Runs {
     restart: fn(&GameId) -> anyhow::Result<bool>,
     handing_over: bool,
     hosted: Vec<GameId>,
-    seen: Option<seen::Seen>,
-    programs: process::Programs,
+    seen: Option<Seen>,
+    programs: Programs,
 }
 
 impl EventEmitter<GameEvent> for Runs {}
@@ -215,7 +205,7 @@ impl Runs {
             handing_over: false,
             hosted: Vec::new(),
             seen: None,
-            programs: process::Programs::default(),
+            programs: Programs::default(),
         };
         if let Some(game) = resume {
             runs.resume(game, cx);
@@ -235,7 +225,7 @@ impl Runs {
         self.slots.iter().filter_map(|slot| Some(LiveRun { id: slot.id, sheet: slot.sheet, engine: &slot.engine, run: &slot.live()?.run }))
     }
 
-    pub fn live_sheets<'a>(&self, cx: &'a App) -> impl Iterator<Item = (RunId, &'a client::trainer::Sheet)> {
+    pub fn live_sheets<'a>(&self, cx: &'a App) -> impl Iterator<Item = (RunId, &'a Sheet)> {
         let trainers = self.trainers.read(cx);
         self.live_slots().filter_map(move |slot| Some((slot.id, trainers.exact(slot.sheet)?)))
     }

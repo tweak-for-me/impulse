@@ -118,18 +118,6 @@ impl Trigger {
     }
 }
 
-impl From<Chord> for Trigger {
-    fn from(chord: Chord) -> Self {
-        Self::Chord(chord)
-    }
-}
-
-impl From<Key> for Trigger {
-    fn from(key: Key) -> Self {
-        Self::Key(key)
-    }
-}
-
 #[cfg(test)]
 pub(crate) const CTRL_SHIFT_O: Key = Key::new(Modifiers { control: true, shift: true, alt: false, win: false }, b'O');
 

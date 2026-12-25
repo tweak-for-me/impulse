@@ -203,12 +203,6 @@ pub(crate) fn test_install(root: &Path, folder: &str, complete: bool) -> PathBuf
 mod tests {
     use super::*;
 
-    fn fixture(name: &str) -> PathBuf {
-        let root = env::temp_dir().join(format!("impulse-wand-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        root
-    }
-
     #[test]
     fn the_rival_is_wands_app_in_a_recognized_install_only() {
         let rival = Rival { name: Text::Plain(NAME.to_owned()), images: rival_images(Path::new(r"C:\Users\u\AppData\Local")) };
@@ -228,7 +222,8 @@ mod tests {
 
     #[test]
     fn versions_compare_as_numbers_across_brands() {
-        let local = fixture("brands");
+        let temp = tempfile::tempdir().unwrap();
+        let local = temp.path();
         test_install(&local.join("Wand"), "app-12.9.0", true);
         test_install(&local.join("Wand"), "app-12.72.0", true);
         let old = test_install(&local.join("WeMod"), "app-12.100.0", true);
@@ -236,16 +231,16 @@ mod tests {
         test_install(&local.join("Wand"), "app-dev", true);
         fs::create_dir_all(local.join("Wand").join("packages")).unwrap();
 
-        let labels: Vec<_> = installs_in(&local).iter().map(Install::label).collect();
+        let labels: Vec<_> = installs_in(local).iter().map(Install::label).collect();
         assert_eq!(labels, ["12.100.0", "12.72.0", "12.9.0"]);
-        assert_eq!(installs_in(&local)[0].root, old);
+        assert_eq!(installs_in(local)[0].root, old);
         assert!(installs_in(&local.join("missing")).is_empty());
-        fs::remove_dir_all(&local).unwrap();
     }
 
     #[test]
     fn a_picked_folder_resolves_from_an_install_a_folder_inside_or_the_root() {
-        let local = fixture("resolve");
+        let temp = tempfile::tempdir().unwrap();
+        let local = temp.path();
         let squirrel = local.join("Wand");
         test_install(&squirrel, "app-12.72.0", true);
         let newest = test_install(&squirrel, "app-12.100.0-beta", true);
@@ -255,20 +250,19 @@ mod tests {
             assert_eq!(found.root, newest, "{}", picked.display());
         }
         assert_eq!(resolve(&squirrel.join("app-12.72.0")).unwrap().label(), "12.72.0");
-        assert!(resolve(&local).is_none());
+        assert!(resolve(local).is_none());
         assert!(resolve(Path::new(r"relative\app-1.0")).is_none());
         assert!(resolve(Path::new("")).is_none());
-        fs::remove_dir_all(&local).unwrap();
     }
 
     #[test]
     fn a_hand_placed_install_is_named_by_its_folder() {
-        let local = fixture("portable");
-        let portable = test_install(&local, "Wand portable", true);
+        let temp = tempfile::tempdir().unwrap();
+        let local = temp.path();
+        let portable = test_install(local, "Wand portable", true);
 
         let found = resolve(&portable).unwrap();
         assert_eq!(found.label(), "Wand portable");
-        assert!(resolve(&local).is_none(), "its parent is neither an install nor a Squirrel root");
-        fs::remove_dir_all(&local).unwrap();
+        assert!(resolve(local).is_none(), "its parent is neither an install nor a Squirrel root");
     }
 }

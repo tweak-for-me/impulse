@@ -18,7 +18,7 @@ fn install(all: &[model::Game]) -> Found {
 }
 
 fn shared(all: &Arc<Vec<model::Game>>, found: Found) -> Library {
-    list(all, vec![found], Vec::new(), Vec::new(), &paths())
+    list(all, vec![found], Vec::new(), Vec::new(), &temp_paths())
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn an_unlisted_edition_finds_both_installed_copies_of_the_same_title() {
     edition.name = "Alpha Deluxe".into();
     Arc::make_mut(&mut all).push(edition);
     let epic = found(Origin::Launcher(StoreId::parse("epic:3").unwrap()), "d:/alpha", &[(&all[2].id, None)]);
-    let games = list(&all, vec![gog(&[(&all[0].id, None)]), epic], Vec::new(), Vec::new(), &paths());
+    let games = list(&all, vec![gog(&[(&all[0].id, None)]), epic], Vec::new(), Vec::new(), &temp_paths());
     let finds = games.finds();
     let hits = searched(&finds, "deluxe");
     assert_eq!(hits.len(), 2);
@@ -130,11 +130,11 @@ fn a_move_takes_each_member_and_its_unavailable_pick_to_the_new_folder() {
     let mut partial = found.clone();
     partial.matches.remove(0);
     let moves = vec![(old.clone(), new.clone())];
-    let list = rows::list(&all, vec![partial.clone()], vec![missing], moves, &mut members, &paths());
+    let list = rows::list(&all, vec![partial.clone()], vec![missing], moves, &mut members, &temp_paths());
     assert_eq!(list.games.len(), 1);
     assert_eq!(list.games[0].id, new.member(title(&all[1])));
     assert_eq!(list.picks_moved[&key].row, Some(list.games[0].id.clone()));
-    let paths = temp_paths("partial");
+    let paths = temp_paths();
     installs::keep(&paths, &[partial], &members);
     let picked = Picked::load(&paths);
     let cached = kept(&all, &picked.snapshot(), &paths).unwrap();
@@ -143,15 +143,12 @@ fn a_move_takes_each_member_and_its_unavailable_pick_to_the_new_folder() {
     for game in &all[..2] {
         assert_eq!(list.moved_to(&old.member(title(game))), restored.row_of(&game.id));
     }
-    fs::remove_dir_all(paths.installs().parent().unwrap()).unwrap();
 }
 
 #[test]
 fn a_shared_pick_moves_to_its_exact_executable_and_stays_there_on_rescan() {
-    let paths = temp_paths("picked-member");
-    let file = paths.installs();
-    let dir = file.parent().unwrap();
-    fs::create_dir_all(dir).unwrap();
+    let paths = temp_paths();
+    let dir = paths.root();
     let exe = dir.join("game.exe");
     fs::write(&exe, []).unwrap();
     let mut all = pair();
@@ -183,12 +180,11 @@ fn a_shared_pick_moves_to_its_exact_executable_and_stays_there_on_rescan() {
         assert!(game.install_in_use().unwrap().origin.is_picked());
         assert_eq!(listed.row_of(&all[0].id), Some(&base.member(title(&all[0]))));
     }
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_missing_members_trainer_and_pick_never_go_to_the_ranked_default() {
-    let paths = temp_paths("absent-member");
+    let paths = temp_paths();
     let mut all = pair();
     Arc::make_mut(&mut all).push(record("s:4", "c", "gog:1", None));
     let partial = gog(&[(&all[1].id, Some(7)), (&all[3].id, None)]);
@@ -207,24 +203,23 @@ fn a_missing_members_trainer_and_pick_never_go_to_the_ranked_default() {
     let picked = library.games.iter().find(|game| game.id == wanted).unwrap();
     assert_eq!(picked.record_id(), Some(&all[2].id));
     assert!(picked.install_in_use().unwrap().origin.is_picked());
-    fs::remove_dir_all(paths.installs().parent().unwrap()).unwrap();
 }
 
 #[test]
 fn a_new_member_of_a_known_collection_keeps_a_scoped_id_even_when_alone() {
     let mut all = pair();
     let mut members = Default::default();
-    rows::list(&all, vec![install(&all)], Vec::new(), Vec::new(), &mut members, &paths());
+    rows::list(&all, vec![install(&all)], Vec::new(), Vec::new(), &mut members, &temp_paths());
     Arc::make_mut(&mut all).push(record("s:4", "c", "gog:1", None));
     let third = gog(&[(&all[3].id, None)]);
     let wanted = GameId::of(&third.install).member(title(&all[3]));
-    let only = rows::list(&all, vec![third], Vec::new(), Vec::new(), &mut members, &paths());
+    let only = rows::list(&all, vec![third], Vec::new(), Vec::new(), &mut members, &temp_paths());
     assert_eq!(only.games[0].id, wanted);
 }
 
 #[test]
 fn merged_state_follows_the_chosen_title_only_once() {
-    let paths = temp_paths("merged");
+    let paths = temp_paths();
     let all = pair();
     let base = GameId::of(&install(&all).install);
     let mut selections = Selections::load(&paths);
@@ -242,5 +237,4 @@ fn merged_state_follows_the_chosen_title_only_once() {
         assert_eq!(selections.in_use(id), None);
         assert_eq!(links.get(id), None);
     }
-    fs::remove_dir_all(paths.installs().parent().unwrap()).unwrap();
 }

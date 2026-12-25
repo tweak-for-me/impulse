@@ -14,13 +14,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-use std::{
-    collections::HashSet,
-    io::ErrorKind,
-    path::Path,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{collections::HashSet, io::ErrorKind, path::Path, sync::Arc, time::Duration};
 
 use blocking::unblock;
 use futures::{FutureExt, future::BoxFuture, stream::BoxStream};
@@ -28,14 +22,14 @@ use model::{
     Caches, Clear, Downloads, Failure, FailureKind, Files, Locale, Map, MapOffer, Maps, Ref, Snapshot, Source, SourceId, Text, Title,
     Titles,
 };
+use parking_lot::Mutex;
 use sdk::{manifest::Manifest, wire};
 
-pub use bundle::Bundle;
+use bundle::Bundle;
 use cache::{Cache, Retired};
-use net::net;
 use runtime::Net;
 use scope::Scope;
-pub use settings::Values;
+use settings::Values;
 pub use store::Store;
 
 // Far past a Rust guest's size (a real one is about 170 KB).
@@ -64,18 +58,9 @@ struct Inner {
 }
 
 impl Plugin {
-    /// The plugin in `bundle`, its answers kept in `caches/<its source id>`; `values`: the user's settings for it
-    /// (blocking).
-    pub fn open(bundle: &Bundle, caches: &Path, values: &Values) -> Result<Self, Failure> {
-        Self::with(bundle, caches, values, net, Arc::default())
-    }
-
-    /// As `open`, its cache retired with every other one that shares `retired`.
-    fn open_retirable(bundle: &Bundle, caches: &Path, values: &Values, retired: Arc<Retired>) -> Result<Self, Failure> {
-        Self::with(bundle, caches, values, net, retired)
-    }
-
-    fn with(
+    /// The plugin in `bundle`, its answers kept in `caches/<its source id>` until that id's `retired` is set; `values`:
+    /// the user's settings for it (blocking).
+    fn open(
         bundle: &Bundle,
         caches: &Path,
         values: &Values,
@@ -96,7 +81,7 @@ impl Plugin {
 
     /// How its last guest call ended, if it failed; a call that succeeds clears it.
     pub fn failure(&self) -> Option<Failure> {
-        self.0.failure.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+        self.0.failure.lock().clone()
     }
 }
 
@@ -120,7 +105,7 @@ impl Caches for Plugin {
         unblock(move || {
             let name = Text::Plain(inner.manifest.name.clone());
             let hint = Text::Plain(inner.manifest.hosts.join(", "));
-            let bytes = cache::size(inner.cache.dir());
+            let bytes = disk::size(inner.cache.dir());
             vec![model::Store { id: Ref::new(&inner.scope.source, ANSWERS), name, hint, bytes, clear: Clear::Now }]
         })
         .boxed()
@@ -171,6 +156,11 @@ impl Downloads for Plugin {
         let url = format!("https:{}", ours.id());
         (self.0.net)(&url, DOWNLOAD, DOWNLOAD_TIME).map_err(|e| Failure::from(runtime::guest(&self.0.scope.source, e)))
     }
+}
+
+/// `error` as the plugin's own fault.
+fn refused(error: anyhow::Error) -> anyhow::Error {
+    error.context(Failure::new(FailureKind::Refused))
 }
 
 /// A file of at most `most` bytes (blocking): a plugin's folder and its cache may hold anything. Missing: `NotFound`;

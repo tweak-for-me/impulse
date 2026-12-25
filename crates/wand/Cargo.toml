@@ -22,6 +22,7 @@ futures.workspace = true
 h2.workspace = true
 http.workspace = true
 log.workspace = true
+parking_lot.workspace = true
 rusty-leveldb.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["raw_value"] }
@@ -46,4 +47,5 @@ zip.workspace = true
 
 [dev-dependencies]
 agent = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

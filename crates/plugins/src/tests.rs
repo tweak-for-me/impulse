@@ -1,5 +1,5 @@
 //! The test guest (`tests/guest`), built for wasm32 and run as a plugin: the SDK's side of the ABI, the import of a
-//! real answer and the cache. Needs `rustup target add wasm32-unknown-unknown`; no network.
+//! real answer and the cache. `rust-toolchain.toml` brings the target; no network.
 
 use std::{
     path::{Path, PathBuf},
@@ -30,11 +30,7 @@ pub(crate) fn plugin() -> &'static Path {
             .arg(here.join("tests/guest/Cargo.toml"))
             .output()
             .unwrap();
-        assert!(
-            built.status.success(),
-            "the test guest (needs the wasm32-unknown-unknown target): {}",
-            String::from_utf8_lossy(&built.stderr)
-        );
+        assert!(built.status.success(), "the test guest: {}", String::from_utf8_lossy(&built.stderr));
         let dir = std::env::temp_dir().join(format!("impulse-test-guest-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::copy(here.join("tests/guest/manifest.json"), dir.join("manifest.json")).unwrap();
@@ -61,7 +57,7 @@ fn open(cache: &Path, values: serde_json::Value, net: impl FnOnce(Arc<Scope>) ->
 }
 
 fn with_flag(cache: &Path, values: serde_json::Value, net: impl FnOnce(Arc<Scope>) -> Net, retired: Arc<Retired>) -> Plugin {
-    Plugin::with(&Bundle::read(plugin()).unwrap(), cache, values.as_object().unwrap(), net, retired).unwrap_or_else(|e| panic!("{e}"))
+    Plugin::open(&Bundle::read(plugin()).unwrap(), cache, values.as_object().unwrap(), net, retired).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// A net that serves the guest's `net` map and counts every request: each guest call of it is one.
@@ -81,15 +77,10 @@ fn ask(plugin: &Plugin, map: &str, revision: &str, locale: &str) -> Vec<Snapshot
     block_on(plugin.map(&offer, &Locale::new(locale)).collect())
 }
 
-fn cache(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("impulse-guest-cache-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
-}
-
 #[test]
 fn a_real_guest_serves_a_map_that_passes_the_import() {
-    let plugin = open(&cache("serve"), serde_json::json!({"level": 7, "night": "on"}), fake);
+    let temp = tempfile::tempdir().unwrap();
+    let plugin = open(temp.path(), serde_json::json!({"level": 7, "night": "on"}), fake);
     assert_eq!(plugin.id().as_str(), "plugin-test-guest");
     let [Snapshot::Cached(None), Snapshot::Fresh(Ok(map))] = &ask(&plugin, "city", "r1", "fr-CA")[..] else {
         panic!("cached none, then fresh")
@@ -111,23 +102,26 @@ fn a_real_guest_serves_a_map_that_passes_the_import() {
 
 #[test]
 fn a_kept_answer_shows_first_and_is_asked_again_only_when_stale() {
-    let dir = cache("keep");
-    let plugin = open(&dir, serde_json::json!({}), fake);
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let plugin = open(dir, serde_json::json!({}), fake);
     assert!(matches!(&ask(&plugin, "city", "r1", "fr")[..], [Snapshot::Cached(None), Snapshot::Fresh(Ok(_))]));
     assert!(matches!(&ask(&plugin, "city", "r1", "fr")[..], [Snapshot::Cached(Some(_))]), "fresh: no call");
     for (what, revision, locale) in [("another revision", "r2", "fr"), ("another locale", "r1", "en")] {
         assert!(matches!(&ask(&plugin, "city", revision, locale)[..], [Snapshot::Cached(Some(_)), Snapshot::Fresh(Ok(_))]), "{what}");
     }
-    let changed = open(&dir, serde_json::json!({"level": 3}), fake);
+    let changed = open(dir, serde_json::json!({"level": 3}), fake);
     assert!(matches!(&ask(&changed, "city", "r1", "fr")[..], [Snapshot::Cached(Some(_)), Snapshot::Fresh(Ok(_))]), "another setting");
 }
 
 #[test]
 fn a_request_goes_through_the_host_and_the_guests_errors_keep_their_kind() {
-    let plugin = open(&cache("net"), serde_json::json!({}), fake);
+    let temp = tempfile::tempdir().unwrap();
+    let plugin = open(temp.path(), serde_json::json!({}), fake);
     let [_, Snapshot::Fresh(Ok(map))] = &ask(&plugin, "net", "r1", "en")[..] else { panic!("the body reaches the guest") };
     assert_eq!(map.pins[0].name, "fetched");
-    let refused = open(&cache("refused"), serde_json::json!({}), refusing);
+    let temp = tempfile::tempdir().unwrap();
+    let refused = open(temp.path(), serde_json::json!({}), refusing);
     let [_, Snapshot::Fresh(Err(failure))] = &ask(&refused, "net", "r1", "en")[..] else { panic!("the host's error reaches the guest") };
     assert_eq!(failure.kind, FailureKind::Refused);
     let [_, Snapshot::Fresh(Err(failure))] = &ask(&plugin, "gone", "r1", "en")[..] else { panic!("a map the guest lacks") };
@@ -141,7 +135,8 @@ fn offer(plugin: &Plugin, map: &str) -> MapOffer {
 #[test]
 fn titles_and_offers_are_the_guests_under_its_own_source_and_kept() {
     let calls = Arc::new(AtomicUsize::new(0));
-    let plugin = open(&cache("discover"), serde_json::json!({}), counting(&calls));
+    let temp = tempfile::tempdir().unwrap();
+    let plugin = open(temp.path(), serde_json::json!({}), counting(&calls));
     let en = Locale::new("en");
     let [Snapshot::Cached(None), Snapshot::Fresh(Ok(titles))] = &block_on(plugin.titles(&en).collect::<Vec<_>>())[..] else {
         panic!("cached none, then fresh")
@@ -163,7 +158,8 @@ fn titles_and_offers_are_the_guests_under_its_own_source_and_kept() {
 #[test]
 fn a_reader_content_with_the_cached_copy_makes_no_guest_call() {
     let calls = Arc::new(AtomicUsize::new(0));
-    let plugin = open(&cache("lazy"), serde_json::json!({}), counting(&calls));
+    let temp = tempfile::tempdir().unwrap();
+    let plugin = open(temp.path(), serde_json::json!({}), counting(&calls));
     let first = block_on(plugin.map(&offer(&plugin, "net"), &Locale::new("en")).next());
     assert!(matches!(first, Some(Snapshot::Cached(None))));
     // Let a task that was started eagerly finish before looking.
@@ -176,7 +172,8 @@ fn a_reader_content_with_the_cached_copy_makes_no_guest_call() {
 #[test]
 fn refresh_marks_a_fresh_copy_stale_until_the_next_answer() {
     let calls = Arc::new(AtomicUsize::new(0));
-    let plugin = open(&cache("refresh"), serde_json::json!({}), counting(&calls));
+    let temp = tempfile::tempdir().unwrap();
+    let plugin = open(temp.path(), serde_json::json!({}), counting(&calls));
     let ask = |plugin: &Plugin| block_on(plugin.map(&offer(plugin, "net"), &Locale::new("en")).collect::<Vec<_>>()).len();
     assert_eq!((ask(&plugin), calls.load(Ordering::SeqCst)), (2, 1));
     assert_eq!((ask(&plugin), calls.load(Ordering::SeqCst)), (1, 1), "fresh");
@@ -197,7 +194,8 @@ fn a_download_fetches_the_https_url_behind_a_plugin_url_and_refuses_others() {
             }
         })
     };
-    let plugin = open(&cache("download"), serde_json::json!({}), net);
+    let temp = tempfile::tempdir().unwrap();
+    let plugin = open(temp.path(), serde_json::json!({}), net);
     assert_eq!(plugin.download("plugin-test-guest://tiles.example.com/a.png").unwrap(), b"png");
     let kind = |url: &str| plugin.download(url).unwrap_err().kind;
     assert_eq!(kind("plugin-test-guest://tiles.example.com/missing.png"), FailureKind::NotFound);
@@ -215,8 +213,9 @@ fn a_download_fetches_the_https_url_behind_a_plugin_url_and_refuses_others() {
 
 #[test]
 fn a_plugin_reads_its_catalogs_and_keeps_its_answers_in_a_folder_of_its_id() {
-    let dir = cache("texts");
-    let plugin = open(&dir, serde_json::json!({}), fake);
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let plugin = open(dir, serde_json::json!({}), fake);
     let texts = plugin.texts();
     assert_eq!(texts.len(), 1);
     assert!(&*texts[0].0 == "en" && texts[0].1.contains("level-label = Level"));
@@ -227,7 +226,8 @@ fn a_plugin_reads_its_catalogs_and_keeps_its_answers_in_a_folder_of_its_id() {
 
 #[test]
 fn a_failed_call_is_the_plugins_failure_until_a_call_succeeds() {
-    let plugin = open(&cache("failure"), serde_json::json!({}), fake);
+    let temp = tempfile::tempdir().unwrap();
+    let plugin = open(temp.path(), serde_json::json!({}), fake);
     assert!(plugin.failure().is_none());
     let [_, Snapshot::Fresh(Err(_))] = &ask(&plugin, "gone", "r1", "en")[..] else { panic!("a map the guest lacks") };
     assert_eq!(plugin.failure().map(|failure| failure.kind), Some(FailureKind::NotFound));
@@ -237,9 +237,10 @@ fn a_failed_call_is_the_plugins_failure_until_a_call_succeeds() {
 
 #[test]
 fn a_retired_plugin_writes_no_answer_and_clearing_empties_its_folder() {
-    let dir = cache("retire");
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
     let retired = Arc::new(Retired::default());
-    let plugin = with_flag(&dir, serde_json::json!({}), fake, retired.clone());
+    let plugin = with_flag(dir, serde_json::json!({}), fake, retired.clone());
     let folder = dir.join("plugin-test-guest");
     let [store] = &block_on(plugin.stores())[..] else { panic!("one store") };
     assert_eq!((store.id.to_string().as_str(), store.bytes), ("plugin-test-guest:answers", 0));

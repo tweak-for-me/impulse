@@ -3,11 +3,12 @@
 
 use std::{rc::Rc, sync::Arc};
 
-use client::library::{Choice, Game};
+use client::library::{Choice, Game, GameId};
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Window, base::Align, component::h_flex, prelude::*, px,
 };
 use i18n::Arg;
+use model::SourceId;
 use tweak_ui::{
     Text, tokens,
     widgets::{Dropdown, MenuEvent, WithTip, icon, select, text, tip},
@@ -53,46 +54,15 @@ impl TableSelect {
     fn select(&self, game: &Arc<Game>, current: Option<&Choice>, cx: &Context<Self>) -> Option<AnyElement> {
         let tk = tokens(cx);
         let source = game.engine.as_ref().and_then(|engine| self.library.read(cx).import_kind(engine)).map(|(source, _)| source.clone())?;
-        let count = game.active_tab().map_or(0, |tab| tab.kept.len() + usize::from(current.is_some()));
         let shown = match current {
             Some(table) => SharedString::from(table.name.as_ref()),
             None => t(cx, key::PAGE_TABLE_NONE),
         };
         let face = h_flex().gap(tk.u(1.5)).child(icon(Icon::FileImport.path(), 13., tk.color.text_2)).child(shown.clone());
         let trigger = select("table", face, cx).min_w(px(160.));
-        let (id, view, open_sources) = (game.id.clone(), cx.weak_entity(), self.open_sources.clone());
-        let picked = game.clone();
+        let (view, drawn) = (cx.weak_entity(), game.clone());
         let on_event = move |event, window: &mut Window, cx: &mut App| {
-            view.update(cx, |view, cx| {
-                if !view.available(&picked, cx) {
-                    return;
-                }
-                match event {
-                    MenuEvent::Open(open) => {
-                        view.open = open.then(|| {
-                            let labels = picked
-                                .active_tab()
-                                .into_iter()
-                                .flat_map(|tab| tab.choices())
-                                .map(|choice| SharedString::from(choice.name.as_ref()));
-                            let footer = [t(cx, key::PAGE_TABLE_IMPORT), t(cx, key::PAGE_TABLE_ALL)];
-                            (picked.clone(), labels.chain(footer).collect())
-                        })
-                    }
-                    MenuEvent::Pick(at) => {
-                        view.open = None;
-                        match table(&picked, at) {
-                            Some(choice) => {
-                                view.library.update(cx, |library, cx| library.set_trainer(&id, Some(choice.clone()), cx));
-                            }
-                            None if at == count => import(&view.library, Some(id.clone()), source.clone(), None, cx),
-                            None => open_sources(window, cx),
-                        }
-                    }
-                }
-                cx.notify();
-            })
-            .ok();
+            _ = view.update(cx, |view, cx| view.menu_event(event, &drawn, &source, window, cx));
         };
         let current = current.map(|_| 0);
         let name = t(cx, key::PAGE_TABLES);
@@ -101,25 +71,16 @@ impl TableSelect {
             let menu = Dropdown::new(move |_| trigger, name, [shown], current, on_event).disabled(held);
             return Some(if held { menu.tip(tip(t(cx, key::SOURCES_HELD))).into_any_element() } else { menu.into_any_element() });
         };
-        let (id, view, tables) = (game.id.clone(), cx.weak_entity(), game.clone());
+        let (view, drawn, tables) = (cx.weak_entity(), game.clone(), game.clone());
         let on_act = move |at: usize, _action: usize, window: &mut Window, cx: &mut App| {
-            let Some(trainer) = table(&tables, at).map(|choice| choice.offer.id.clone()) else { return };
-            let Ok(Some(library)) = view.update(cx, |view, cx| {
-                view.open = None;
-                cx.notify();
-                view.available(&tables, cx).then(|| view.library.clone())
-            }) else {
-                return;
-            };
-            remove_from_game(&library, &id, &trainer, window, cx);
+            _ = view.update(cx, |view, cx| view.remove(&drawn, at, window, cx));
         };
-        let remove = t(cx, key::PAGE_TABLE_REMOVE);
-        let tables = game.clone();
+        let (count, remove) = (choices(game).count(), t(cx, key::PAGE_TABLE_REMOVE));
         let menu = Dropdown::windowed(move |_| trigger, name, labels.clone(), current, px(360.), on_event)
             .group(0, t(cx, key::PAGE_TABLES_YOURS), None)
             .footer(count)
             .details(move |at, cx| {
-                let choice = table(&tables, at).unwrap();
+                let choice = choices(&tables).nth(at).unwrap();
                 let meta = tf(cx, key::PAGE_TABLE_MODS, &[("count", Arg::Num(choice.offer.cheats.into()))]);
                 (meta, vec![(Icon::Close.path(), remove.clone())])
             })
@@ -131,10 +92,52 @@ impl TableSelect {
             .open(true);
         Some(menu.into_any_element())
     }
+
+    /// `game`: as the menu was drawn for it.
+    fn menu_event(&mut self, event: MenuEvent, game: &Arc<Game>, source: &SourceId, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.available(game, cx) {
+            return;
+        }
+        match event {
+            MenuEvent::Open(open) => self.open = open.then(|| (game.clone(), labels(game, cx))),
+            MenuEvent::Pick(at) => {
+                self.open = None;
+                self.pick(game, at, source, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Row `at` of the menu, as `labels` lists them.
+    fn pick(&self, game: &Game, at: usize, source: &SourceId, window: &mut Window, cx: &mut Context<Self>) {
+        match choices(game).nth(at) {
+            Some(choice) => {
+                self.library.update(cx, |library, cx| library.set_trainer(&game.id, Some(choice.clone()), cx));
+            }
+            None if at == choices(game).count() => import(&self.library, Some(game.id.clone()), source.clone(), None, cx),
+            None => (self.open_sources)(window, cx),
+        }
+    }
+
+    fn remove(&mut self, game: &Arc<Game>, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(choice) = choices(game).nth(at) else { return };
+        self.open = None;
+        cx.notify();
+        if self.available(game, cx) {
+            remove_from_game(&self.library, &game.id, &choice.offer.id, window, cx);
+        }
+    }
 }
 
-fn table(game: &Game, at: usize) -> Option<&Choice> {
-    game.active_tab()?.choices().nth(at)
+/// The tables of the engine `game` uses.
+fn choices(game: &Game) -> impl Iterator<Item = &Choice> {
+    game.active_tab().into_iter().flat_map(|tab| tab.choices())
+}
+
+/// The menu's rows: the tables, the import and the list of all.
+fn labels(game: &Game, cx: &App) -> Rc<[SharedString]> {
+    let tables = choices(game).map(|choice| SharedString::from(choice.name.as_ref()));
+    tables.chain([t(cx, key::PAGE_TABLE_IMPORT), t(cx, key::PAGE_TABLE_ALL)]).collect()
 }
 
 impl Render for TableSelect {
@@ -161,7 +164,7 @@ impl Render for TableSelect {
 
 impl TableSelect {
     /// The mods of `current`, and how many wait for a script and cannot be set once its sheet is in.
-    fn counts(&self, game: &client::library::GameId, current: &Choice, cx: &App) -> Div {
+    fn counts(&self, game: &GameId, current: &Choice, cx: &App) -> Div {
         let tk = tokens(cx);
         let sheet = self.trainers.read(cx).sheet(game).filter(|sheet| sheet.trainer == current.offer.id).map(|sheet| sheet.counts());
         let dot = || text(Text::Meta, "·", cx).text_color(tk.color.text_4);

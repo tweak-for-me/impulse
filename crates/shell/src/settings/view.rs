@@ -1,41 +1,36 @@
 //! Settings: a rail beside the active page, a search over the rail. Other slices supply their own pages.
 
+use client::looks::Refused;
 use gpui_kit::{
-    AnyElement, App, Axis, Context, Div, Entity, EventEmitter, IntoElement, Render, ScrollHandle, SharedString, StyleRefinement, Window,
-    component::{h_flex, input::InputState, scroll::ScrollableElement, v_flex},
+    AnyView, App, Axis, Context, Div, Entity, EventEmitter, IntoElement, Render, ScrollHandle, StyleRefinement, Window,
+    component::{input::InputState, scroll::ScrollableElement, v_flex},
     div,
     prelude::*,
     px,
 };
 use i18n::Key;
 use tweak_ui::{
-    Role, Text, tokens,
-    widgets::{
-        Anchor, DialogHandle, Shade, Spotted, anchor, badge, clipped, dialog, hint, pages, pop_inner_radius, rows, spot, switch, tabs, text,
-    },
+    Role, tokens,
+    widgets::{Anchor, DialogHandle, Spotted, badge, dialog, pages, pop_inner_radius, spot, tabs},
 };
 
 use super::{
-    Folders, Prefs, Setting, Settings, Shown, TabView,
+    Folders, Prefs, Settings, Shown, TabView,
     appearance::{LookFields, Matches},
-    index::{Fold, section},
-    language::LANGUAGE,
-    proxy::{PROXY, proxy_field},
-    search::{Finder, Named, row_of},
-    setting,
-    sources::ENGINES,
+    index::Fold,
+    proxy::proxy_field,
+    search::Finder,
 };
 use crate::{
     engines::Engines,
-    setup::{self, Setup},
+    setup::Setup,
     ui::{
         assets::Icon,
         dialog::{Kept, headed, show},
-        key, redraw_on, section_head,
+        key, redraw_on,
         text::t,
     },
 };
-use client::{looks::Refused, profile::OverlayMode};
 
 /// Links from outside Settings and from its search.
 #[derive(Clone, Copy)]
@@ -118,7 +113,7 @@ pub struct Tabs {
     pub plugins: TabView,
     pub about: TabView,
     /// Under Sources: the tables imported, which the search does not list.
-    pub tables: gpui_kit::AnyView,
+    pub tables: AnyView,
 }
 
 impl Tabs {
@@ -167,7 +162,7 @@ pub struct SettingsView {
     pub(super) finder: Finder,
     /// The setting the search last opened, flashing.
     spotted: Option<Spotted>,
-    setup: Entity<Setup>,
+    pub(super) setup: Entity<Setup>,
 }
 
 impl EventEmitter<Looked> for SettingsView {}
@@ -332,74 +327,7 @@ impl SettingsView {
             .child(self.search_field(cx))
             .child(pages)
     }
-
-    pub(super) fn sources_listed() -> Vec<Setting> {
-        vec![ENGINES]
-    }
-
-    pub(super) fn app_listed() -> Vec<Setting> {
-        vec![LANGUAGE, CLOSE_TO_TRAY, ASK_UNCONFIRMED, HIDE_FROM_CAPTURE, PROXY]
-    }
-
-    fn sources(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let engines = self.engine_rows(cx);
-        let folders = self.folder_rows(cx);
-        let parts = self.setup.read(cx).parts();
-        let tk = tokens(cx);
-        let folders = (!folders.is_empty()).then(|| section(key::SOURCES_FOLDERS, cx).children(folders));
-        let components = (!parts.is_empty()).then(|| {
-            let anchored =
-                setup::rows(&self.setup, |_| true, cx).into_iter().zip(parts).map(|(row, part)| anchor(row_of(PART, &part.id), row));
-            v_flex()
-                .pb(tk.u(2.))
-                .border_b_1()
-                .border_color(tk.color.stroke_1)
-                .child(section_head(key::SETUP_TITLE, parts.len(), cx).children(setup::updates(&self.setup, cx)))
-                .child(rows().flush().rows(anchored))
-        });
-        v_flex().child(engines).children(folders).children(components)
-    }
-
-    /// The components as the search finds them, by what their rows say.
-    pub(super) fn components_named(&self, cx: &App) -> Vec<Named> {
-        let parts = self.setup.read(cx).parts().iter();
-        parts.map(|part| Named::new(row_of(PART, &part.id), &part.name, &part.about, cx)).collect()
-    }
-
-    fn app(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let language = self.language_row(cx);
-        let prefs = self.settings.read(cx).prefs();
-        let (close_to_tray, hidden, ask_unconfirmed) = (!prefs.quit_on_close, prefs.hide_from_capture, !prefs.skip_unconfirmed_warning);
-        let in_game = prefs.overlay().here() == OverlayMode::InGame;
-        let toggle = |id: &'static str, entry: Setting, on: bool, set: fn(&mut Prefs, bool)| {
-            setting(&entry, cx).child(
-                switch(id, t(cx, entry.title), on, cx)
-                    .on_press(cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| set(prefs, !on), cx))),
-            )
-        };
-        // The in-game overlay is drawn in the game's own picture, which a capture takes whole.
-        let capture =
-            Setting { hint: Some(if in_game { key::HIDE_FROM_CAPTURE_INSIDE } else { key::HIDE_FROM_CAPTURE_HINT }), ..HIDE_FROM_CAPTURE };
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .child(language)
-            .child(toggle("close-to-tray", CLOSE_TO_TRAY, close_to_tray, |p, on| p.quit_on_close = !on))
-            // On until ALWAYS PLAY was pressed in the question itself.
-            .child(toggle("unconfirmed-ask", ASK_UNCONFIRMED, ask_unconfirmed, |p, on| p.skip_unconfirmed_warning = !on))
-            .child(toggle("hide-from-capture", capture, hidden, |p, on| p.hide_from_capture = on))
-            .child(self.proxy_row(cx).border_b_0())
-    }
 }
-
-/// A component's row, by its id.
-const PART: Anchor = Anchor::new("sources-part");
-const CLOSE_TO_TRAY: Setting = Setting::new(key::CLOSE_TO_TRAY, key::CLOSE_TO_TRAY_HINT);
-const ASK_UNCONFIRMED: Setting = Setting::new(key::RUN_UNCONFIRMED_ASK, key::RUN_UNCONFIRMED_ASK_HINT);
-/// Found by its name alone: its hint depends on where the overlay is drawn.
-const HIDE_FROM_CAPTURE: Setting = Setting::bare(key::HIDE_FROM_CAPTURE);
 
 impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -432,66 +360,4 @@ impl Render for SettingsView {
                 .vertical_scrollbar(&self.tabs.scroll),
         )
     }
-}
-
-/// A setting's name over what it does (none: no line).
-pub fn label(title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> Div {
-    described(title, about.into(), false, None, cx)
-}
-
-/// `cut`: the hint stays on one line, cut where the box ends, its whole in a tip.
-/// `after`: a mark of the caller's after the name.
-fn described(title: impl Into<SharedString>, about: SharedString, cut: bool, after: Option<AnyElement>, cx: &App) -> Div {
-    let tk = tokens(cx);
-    let title = text(Text::Name, title, cx).text_color(tk.color.text_1);
-    let label = div().flex().flex_col().gap(px(3.)).child(h_flex().gap(tk.u(1.5)).child(title).children(after));
-    if about.is_empty() {
-        return label;
-    }
-    let about = match cut {
-        true => clipped(about.clone(), Text::Hint, about).text_color(tk.color.text_3).into_any_element(),
-        false => hint(about, cx).into_any_element(),
-    };
-    label.child(about)
-}
-
-/// A setting's row: the control the caller adds keeps its width; the hint takes one line. Without one the row is tighter.
-pub fn row(title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> Div {
-    let tk = tokens(cx);
-    let about = about.into();
-    let (least, pad) = if about.is_empty() { (0., 1.) } else { (56., 2.5) };
-    div()
-        .flex()
-        .items_center()
-        .min_h(px(least))
-        .py(tk.u(pad))
-        .gap(tk.u(4.))
-        .border_b_1()
-        .border_color(tk.color.stroke_1)
-        .child(described(title, about, true, None, cx).flex_1().min_w_0())
-}
-
-/// A store's row: its mark, name, what it holds and its size; the caller adds the action.
-pub fn entry(mark: Option<Shade>, title: SharedString, about: SharedString, size: SharedString, cx: &App) -> Div {
-    entry_with(mark, title, about, size, None, cx)
-}
-
-/// `entry` with a tag after the name: what the store's content is in.
-pub fn entry_with(
-    mark: Option<Shade>,
-    title: SharedString,
-    about: SharedString,
-    size: SharedString,
-    tag: Option<AnyElement>,
-    cx: &App,
-) -> Div {
-    let tk = tokens(cx);
-    h_flex()
-        .min_h(px(52.))
-        .gap(tk.u(3.))
-        .border_b_1()
-        .border_color(tk.color.stroke_1)
-        .children(mark.map(|mark| mark.square(10.)))
-        .child(described(title, about, false, tag, cx).flex_1().min_w_0())
-        .child(text(Text::Code, size, cx).text_color(tk.color.text_1))
 }

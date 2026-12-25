@@ -44,6 +44,37 @@ fn blocks(ftl: &str) -> Vec<Block<'_>> {
 /// `ftl` in English's shape. A message it has stays as written; one whose id is in `changed` or already marked gets
 /// the mark with English's text now. What only `ftl` has (a message English dropped, its own notes) goes.
 pub fn sync(english: &str, ftl: &str, changed: &BTreeSet<String>) -> String {
+    let translated = translated(ftl);
+    let mut out = String::with_capacity(english.len() * 3 / 2);
+    let mut push = |prefix: &str, lines: &[&str]| {
+        for line in lines {
+            out.extend([prefix, line, "\n"]);
+        }
+    };
+    for block in blocks(english) {
+        let (id, lines) = match block {
+            Block::Line(line) => {
+                push("", &[line]);
+                continue;
+            }
+            Block::Entry(id, lines) => (id, lines),
+        };
+        let Some((own, marked)) = translated.get(id) else {
+            push("# ", &lines);
+            continue;
+        };
+        if *marked || changed.contains(id) {
+            let now = lines[0].split_once('=').map_or("", |(_, value)| value.trim());
+            push("# ", &[format!("{OUTDATED} {now}").trim_end()]);
+            push("# ", &lines[1..]);
+        }
+        push("", own);
+    }
+    out
+}
+
+/// Each message of `ftl` as written, and whether it is marked `OUTDATED`.
+fn translated(ftl: &str) -> BTreeMap<&str, (Vec<&str>, bool)> {
     let mut translated = BTreeMap::new();
     let mut marked = false;
     for block in blocks(ftl) {
@@ -52,33 +83,11 @@ pub fn sync(english: &str, ftl: &str, changed: &BTreeSet<String>) -> String {
                 marked = !line.is_empty() && (marked || line.strip_prefix("# ").is_some_and(|note| note.starts_with(OUTDATED)))
             }
             Block::Entry(id, lines) => {
-                translated.entry(id).or_insert((lines, std::mem::take(&mut marked)));
+                translated.entry(id).or_insert((lines, mem::take(&mut marked)));
             }
         }
     }
-    let mut out = String::with_capacity(english.len() * 3 / 2);
-    let mut push = |prefix: &str, line: &str| {
-        out.push_str(prefix);
-        out.push_str(line);
-        out.push('\n');
-    };
-    for block in blocks(english) {
-        match block {
-            Block::Line(line) => push("", line),
-            Block::Entry(id, lines) => match translated.get(id) {
-                Some((own, marked)) => {
-                    if *marked || changed.contains(id) {
-                        let now = lines[0].split_once('=').map_or("", |(_, value)| value.trim());
-                        push(&format!("# {OUTDATED}"), &if now.is_empty() { String::new() } else { format!(" {now}") });
-                        lines[1..].iter().for_each(|line| push("# ", line));
-                    }
-                    own.iter().for_each(|line| push("", line));
-                }
-                None => lines.iter().for_each(|line| push("# ", line)),
-            },
-        }
-    }
-    out
+    translated
 }
 
 /// English's texts as `<id> <hash>` lines: what the next sync compares against.

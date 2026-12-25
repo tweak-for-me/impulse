@@ -11,6 +11,9 @@ use super::{Page, owners::Owners};
 use crate::{
     about::Link,
     hotkeys::Hotkeys,
+    library::Library,
+    log_view::LogView,
+    run::Runs,
     ui::{
         anchor,
         assets::Icon,
@@ -26,26 +29,6 @@ impl Page {
     pub(super) fn status_bar(&self, cx: &App) -> impl IntoElement {
         let tk = tokens(cx);
         let Owners { library, runs, hotkeys, updates, .. } = &self.owners;
-        let (log, runs) = (self.log.clone(), runs.read(cx));
-        let (errors, warnings) = log.read(cx).problems();
-        let open = log.read(cx).is_open();
-        let problem = |count: usize, mark: Hsla, ink: Hsla| {
-            h_flex()
-                .gap(tk.u(1.5))
-                .child(div().size(px(7.)).flex_none().bg(mark))
-                .child(text(Text::Meta, count.to_string(), cx).text_color(ink))
-        };
-        let running = runs.live_game().and_then(|live| library.read(cx).game(live));
-        let log_label = t(cx, key::PAGE_LOG);
-        let log_hover = tk.color.text_1;
-        let log_button = status_button("log", log_label.clone(), cx)
-            .gap(tk.u(2.5))
-            .text_color(if open { log_hover } else { tk.color.text_3 })
-            .when(open, |item| item.bg(tk.color.hover))
-            .on_press(move |_, window, cx| log.update(cx, |log, cx| log.toggle(window, cx)))
-            .child(text(Text::Meta, log_label, cx))
-            .when(errors > 0, |item| item.child(problem(errors, tk.color.danger.base, tk.color.danger.ink)))
-            .when(warnings > 0, |item| item.child(problem(warnings, tk.color.warning.base, tk.color.warning.ink)));
         bar(Edge::Top, cx)
             .flex()
             .items_center()
@@ -55,32 +38,51 @@ impl Page {
             .gap(tk.u(5.5))
             .text_color(tk.color.text_3)
             .child(anchor(anchor::LINKS, links(cx)))
-            .map(|bar| match running {
-                Some(game) => {
-                    let sheets = runs.live_sheets(cx).map(|(_, sheet)| sheet);
-                    let (active, total) =
-                        sheets.fold((0, 0), |(active, total), sheet| (active + sheet.active(), total + sheet.cheats().len()));
-                    bar.child(
-                        h_flex()
-                            .gap(tk.u(2.))
-                            .child(div().size(px(7.)).flex_none().bg(tk.color.accent.base))
-                            .child(text(Text::Meta, t(cx, key::PAGE_LIVE), cx).text_color(tk.color.accent.ink)),
-                    )
-                    .child(text(Text::Meta, game.name.clone(), cx))
-                    .child(text(
-                        Text::Meta,
-                        tf(cx, key::PAGE_ACTIVE, &[("active", Arg::Num(active as f64)), ("total", Arg::Num(total as f64))]),
-                        cx,
-                    ))
-                }
-                None => bar.child(text(Text::Meta, t(cx, key::PAGE_IDLE), cx)),
-            })
+            .children(run_status(library.read(cx), runs.read(cx), cx))
             .child(div().flex_1())
             .children(chip(updates, cx))
-            .child(anchor(anchor::LOG, log_button))
+            .child(anchor(anchor::LOG, log_button(&self.log, cx)))
             .child(anchor(anchor::HOTKEYS, hotkeys_status(hotkeys.read(cx), cx)))
             .child(version(updates, cx))
     }
+}
+
+/// The live game with its active mods, or that nothing runs.
+fn run_status(library: &Library, runs: &Runs, cx: &App) -> Vec<Div> {
+    let tk = tokens(cx);
+    let Some(game) = runs.live_game().and_then(|live| library.game(live)) else {
+        return vec![text(Text::Meta, t(cx, key::PAGE_IDLE), cx)];
+    };
+    let live = h_flex()
+        .gap(tk.u(2.))
+        .child(div().size(px(7.)).flex_none().bg(tk.color.accent.base))
+        .child(text(Text::Meta, t(cx, key::PAGE_LIVE), cx).text_color(tk.color.accent.ink));
+    let sheets = runs.live_sheets(cx).map(|(_, sheet)| sheet);
+    let (active, total) = sheets.fold((0, 0), |(active, total), sheet| (active + sheet.active(), total + sheet.cheats().len()));
+    let counts = [("active", Arg::Num(active as f64)), ("total", Arg::Num(total as f64))];
+    vec![live, text(Text::Meta, game.name.clone(), cx), text(Text::Meta, tf(cx, key::PAGE_ACTIVE, &counts), cx)]
+}
+
+/// Opens and closes the log, with its errors and warnings.
+fn log_button(log: &Entity<LogView>, cx: &App) -> impl IntoElement {
+    let tk = tokens(cx);
+    let (label, open) = (t(cx, key::PAGE_LOG), log.read(cx).is_open());
+    let (errors, warnings) = log.read(cx).problems();
+    let problem = |count: usize, mark: Hsla, ink: Hsla| {
+        h_flex()
+            .gap(tk.u(1.5))
+            .child(div().size(px(7.)).flex_none().bg(mark))
+            .child(text(Text::Meta, count.to_string(), cx).text_color(ink))
+    };
+    let log = log.clone();
+    status_button("log", label.clone(), cx)
+        .gap(tk.u(2.5))
+        .text_color(if open { tk.color.text_1 } else { tk.color.text_3 })
+        .when(open, |item| item.bg(tk.color.hover))
+        .on_press(move |_, window, cx| log.update(cx, |log, cx| log.toggle(window, cx)))
+        .child(text(Text::Meta, label, cx))
+        .when(errors > 0, |item| item.child(problem(errors, tk.color.danger.base, tk.color.danger.ink)))
+        .when(warnings > 0, |item| item.child(problem(warnings, tk.color.warning.base, tk.color.warning.ink)))
 }
 
 /// The build's version; a click opens the changelog.

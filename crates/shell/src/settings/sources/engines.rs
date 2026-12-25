@@ -21,12 +21,12 @@ use crate::{
 };
 
 /// The section, found by its name: the engines it lists are no fixed settings.
-pub(in crate::settings) const ENGINES: Setting = Setting::bare(key::SOURCES_ENGINES);
+pub(super) const ENGINES: Setting = Setting::bare(key::SOURCES_ENGINES);
 /// An engine's row, by its id.
 const ENGINE: Anchor = Anchor::new("sources-engine");
 
 impl SettingsView {
-    pub(in crate::settings) fn engine_rows(&self, cx: &mut Context<Self>) -> Anchored<Div> {
+    pub(super) fn engine_rows(&self, cx: &mut Context<Self>) -> Anchored<Div> {
         let tk = tokens(cx);
         let engines = self.engines.read(cx);
         let on = engines.enabled().count();

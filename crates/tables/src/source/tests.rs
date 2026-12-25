@@ -1,4 +1,4 @@
-use std::{env, fs, path::PathBuf, process, time::Duration};
+use std::{env, fs, path::PathBuf, time::Duration};
 
 use futures::StreamExt;
 use model::{Failure, Folders, ImportStep, Imports, Locale, Ref, Setup, Snapshot, Text, Trainer, Trainers};
@@ -24,9 +24,9 @@ async fn finish<T>(steps: impl futures::Stream<Item = ImportStep<T>>) -> (Vec<Te
 #[ignore = "copies and starts Cheat Engine"]
 fn a_table_imports_once_through_cheat_engine_and_its_sheet_is_kept() {
     let install = PathBuf::from(env::var("IMPULSE_CE").expect("IMPULSE_CE: a CE folder"));
-    let root = env::temp_dir().join(format!("impulse-tables-source-{}", process::id()));
-    let _ = fs::remove_dir_all(&root);
-    let tables = Tables::new(&root);
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let tables = Tables::new(root);
     async_io::block_on(async {
         let folder = tables.set_folder(&Ref::new(&crate::source(), "cheat-engine"), install).await;
         assert!(folder.status.is_ok());
@@ -54,7 +54,6 @@ fn a_table_imports_once_through_cheat_engine_and_its_sheet_is_kept() {
         assert!(finish(tables.import(html)).await.1.is_err());
     });
     drop(tables);
-    let _ = fs::remove_dir_all(root);
 }
 
 /// Live, on a game the user runs (ask them first): `IMPULSE_TABLE` imported and its sheet printed; with `IMPULSE_PID`,
@@ -97,9 +96,9 @@ fn a_table_runs_on_a_running_game() {
 #[ignore = "copies and starts Cheat Engine"]
 fn a_checked_file_replaces_a_table_only_when_committed_and_a_deleted_one_goes() {
     let install = PathBuf::from(env::var("IMPULSE_CE").expect("IMPULSE_CE: a CE folder"));
-    let root = env::temp_dir().join(format!("impulse-tables-replace-{}", process::id()));
-    let _ = fs::remove_dir_all(&root);
-    let tables = Tables::new(&root);
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let tables = Tables::new(root);
     async_io::block_on(async {
         tables.set_folder(&Ref::new(&crate::source(), "cheat-engine"), install).await;
         let (old, new) = (root.join("one.CT"), root.join("two.CT"));
@@ -121,7 +120,6 @@ fn a_checked_file_replaces_a_table_only_when_committed_and_a_deleted_one_goes() 
         assert!(tables.index.get(table.offer.id.id()).is_none());
     });
     drop(tables);
-    let _ = fs::remove_dir_all(root);
 }
 
 #[test]

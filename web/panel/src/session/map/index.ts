@@ -5,12 +5,10 @@ import type { MapCommand, MapList, MapScene, MapStatus } from '@/api';
 import { mapChannel, send, useSession } from '../store';
 import { bits } from './bits';
 import { controls } from './controls';
-
-export type { MapControls } from './controls';
-
 import { type MapResources, Reader } from './reader';
 
 export { bits } from './bits';
+export type { MapControls } from './controls';
 export { imageReads, type MapImages, MapReadError, type MapResources } from './reader';
 export type ReadyMap = Extract<Snapshot, { status: 'ready' }>;
 

@@ -68,7 +68,7 @@ impl Store {
             let before: Vec<_> =
                 plan.iter().map(|(slot, _)| (slot.clone(), layer.kept(slot, floor).cloned().unwrap_or(Kept::Base))).collect();
             for (slot, to) in plan {
-                layer.slots.insert(slot, Record { keys: Kept::Bound(to.vks().map(u16::from).collect()), at });
+                layer.slots.insert(slot, Record { keys: Kept::bound(to.vks()), at });
             }
             before
         });
@@ -122,14 +122,12 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
     use model::{Args, Kind, Shown};
 
     use super::*;
     use crate::{
         bindings::{Choice, Target},
-        storage::Paths,
+        storage::temp_paths,
     };
 
     fn chord(vks: &[u16]) -> Chord {
@@ -153,12 +151,6 @@ mod tests {
         }
     }
 
-    fn store(name: &str) -> (Store, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("impulse-numpad-{name}-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        (Store::load(&Paths::new(dir.clone())), dir)
-    }
-
     #[test]
     fn numpad_keys_move_to_alt_digits_and_the_next_modifiers_where_taken() {
         let alt = |vks: &[u16]| chord(&[&[ALT], vks].concat());
@@ -167,7 +159,8 @@ mod tests {
         assert_eq!(moves(chord(&[0x6A]))[0], chord(&[ALT, SHIFT, 0x38]), "* is Shift+8");
         assert!(moves(chord(&[0x70])).is_empty());
 
-        let (mut store, dir) = store("move");
+        let paths = temp_paths();
+        let mut store = Store::load(&paths);
         let g = Ref::parse("s:g").unwrap();
         let toggle = |id, key| cheat(id, Kind::Toggle, vec![Some(key)]);
         let cheats = [
@@ -190,12 +183,12 @@ mod tests {
         let adapted = store.adapt_numpad(&g, &pair, &[store.slots(&g, &pair[0])]).unwrap();
         assert_eq!(adapted.moved, 2);
         assert_eq!(store.slots(&g, &pair[0]), [Some(alt(&[0x31])), Some(chord(&[ALT, SHIFT, 0x31]))]);
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn undo_puts_back_the_slots_not_changed_since() {
-        let (mut store, dir) = store("undo");
+        let paths = temp_paths();
+        let mut store = Store::load(&paths);
         let g = Ref::parse("s:g").unwrap();
         let cheats = [cheat("a", Kind::Toggle, vec![Some(chord(&[0x61]))]), cheat("b", Kind::Toggle, vec![Some(chord(&[0x62]))])];
         let slots = |store: &Store| cheats.iter().map(|cheat| store.slots(&g, cheat)).collect::<Vec<_>>();
@@ -210,6 +203,5 @@ mod tests {
         let adapted = store.adapt_numpad(&g, &cheats, &slots(&store)).unwrap();
         store.reset(&crate::bindings::Scope::Trainer(g.clone()));
         assert_eq!(store.undo(adapted), None, "a reset since leaves nothing to undo");
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

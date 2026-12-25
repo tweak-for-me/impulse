@@ -99,35 +99,28 @@ fn bounded(path: &Path, most: u64) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, path::PathBuf};
-
     use super::*;
-
-    fn dir(label: &str) -> PathBuf {
-        let dir = env::temp_dir().join(format!("impulse-locales-{label}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("fonts")).unwrap();
-        dir
-    }
 
     #[test]
     fn a_languages_file_is_read_whole_unless_too_big_or_not_utf8() {
-        let dir = dir("read");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         fs::write(dir.join("pt-BR.ftl"), "hello = Olá\r\nbye = Tchau\r\n").unwrap();
         fs::write(dir.join("de.ftl"), vec![b'a'; MAX_FTL as usize + 1]).unwrap();
         fs::write(dir.join("fr.ftl"), [0xff, 0xfe, b'x']).unwrap();
-        assert_eq!(read(&dir, "pt-BR").as_deref(), Some("hello = Olá\nbye = Tchau\n"));
-        assert!(read(&dir, "de").is_none() && read(&dir, "fr").is_none() && read(&dir, "it").is_none());
-        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(read(dir, "pt-BR").as_deref(), Some("hello = Olá\nbye = Tchau\n"));
+        assert!(read(dir, "de").is_none() && read(dir, "fr").is_none() && read(dir, "it").is_none());
     }
 
     #[test]
     fn fonts_are_the_ttf_and_otf_files() {
-        let dir = dir("fonts");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        fs::create_dir(dir.join("fonts")).unwrap();
         for name in ["Custom.TTF", "Extra.otf", "notes.txt"] {
             fs::write(dir.join("fonts").join(name), b"font").unwrap();
         }
-        let fonts_on_disk = fonts(&dir);
+        let fonts_on_disk = fonts(dir);
         let face = &fonts_on_disk[0];
         let file = face.file.as_ref().unwrap();
         assert_eq!(file.read().as_deref(), Some(face.bytes.as_slice()));
@@ -137,17 +130,15 @@ mod tests {
         names.sort();
         assert_eq!(names, ["Custom.TTF", "Extra.otf"]);
         assert!(fonts(&dir.join("missing")).is_empty());
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn export_writes_a_languages_file_once_and_never_overwrites() {
-        let dir = dir("export");
-        let target = dir.join("locales");
+        let temp = tempfile::tempdir().unwrap();
+        let target = temp.path().join("locales");
         assert!(export(&target, "pl", "hello = First\n").unwrap());
         assert!(!export(&target, "pl", "hello = Second\n").unwrap());
         assert_eq!(fs::read_to_string(target.join("pl.ftl")).unwrap(), "hello = First\n");
         assert!(export(&target, "en", "hello = Hi\n").unwrap(), "another language has a file of its own");
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

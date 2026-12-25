@@ -6,7 +6,7 @@ use std::{
     fmt,
     path::PathBuf,
     sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
 use anyhow::{Context, Result, anyhow};
@@ -168,7 +168,7 @@ impl Session {
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    crate::now().as_secs()
 }
 
 #[cfg(test)]

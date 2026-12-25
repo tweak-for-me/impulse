@@ -1,5 +1,3 @@
-use std::{fs, path::PathBuf};
-
 use model::{Map, Point};
 use serde_json::json;
 
@@ -9,16 +7,10 @@ use crate::{
         self, CurrentView, GroupDiff, Layers, Link, PackFit, PackInfo, PackShare, PinEdit, Saved, Tally, pack_of,
         tests::{id, pin},
     },
-    storage::Paths,
+    storage::temp_paths,
 };
 
 const PROGRESS: PackShare = PackShare { progress: true, views: false };
-
-fn data(name: &str) -> (PathBuf, Paths) {
-    let dir = std::env::temp_dir().join(format!("impulse-pack-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    (dir.clone(), Paths::new(dir))
-}
 
 fn map() -> Map {
     Map { pins: vec![pin("p1"), pin("p2")], ..state::tests::map() }
@@ -40,7 +32,7 @@ fn zip(file: &Path, files: &[(&str, &[u8])]) {
 
 #[test]
 fn my_map_travels_as_a_pack_with_its_media_and_its_progress_only_when_asked() {
-    let ((mine, paths), (theirs, other)) = (data("mine"), data("theirs"));
+    let (paths, other) = (temp_paths(), temp_paths());
     let (map, at) = (map(), Point { x: 0.25, y: 0.75 });
     let mut saved = Saved::load(&paths, &id("m"), &map);
     let camp = saved.add_category("Camp".to_owned(), 0xFF0000);
@@ -66,7 +58,7 @@ fn my_map_travels_as_a_pack_with_its_media_and_its_progress_only_when_asked() {
     assert_eq!((first.revision, first.id.len()), (1, 32));
     let export = saved.reserve(&id("m"), "Rivers", about("Camps"), PackShare::default());
     assert_eq!((&saved.exported().unwrap().id, saved.exported().unwrap().revision), (&first.id, 2), "the same pack, one on");
-    let file = mine.join("camps.impack");
+    let file = paths.root().join("camps.impack");
     write(&file, &export, &paths.map_media()).unwrap();
     assert!(size(&export, &paths.map_media()) > 0);
     assert!(!read(&file).unwrap().has_progress(), "no progress unasked");
@@ -98,13 +90,11 @@ fn my_map_travels_as_a_pack_with_its_media_and_its_progress_only_when_asked() {
     assert_eq!(saved.exported().unwrap().revision, 3, "a look at it bumps nothing");
     zip(&file, &[(PACK, &preview.json)]);
     assert_eq!(back.fit(&read(&file).unwrap(), &id("m")), PackFit::Newer(3));
-    fs::remove_dir_all(mine).unwrap();
-    fs::remove_dir_all(theirs).unwrap();
 }
 
 #[test]
 fn a_pack_is_a_layer_of_its_own_over_the_map() {
-    let ((mine, paths), (theirs, other)) = (data("layer-mine"), data("layer-theirs"));
+    let (paths, other) = (temp_paths(), temp_paths());
     let map = map();
     let mut author = Saved::load(&paths, &id("m"), &map);
     let camp = author.add_category("Camp".to_owned(), 0xFF0000);
@@ -113,8 +103,7 @@ fn a_pack_is_a_layer_of_its_own_over_the_map() {
     author.clone_pin(&map, &map.pins[0]);
     author.toggle_hidden("p2");
     author.toggle_found_mine(&tent);
-    fs::create_dir_all(&mine).unwrap();
-    let file = mine.join("camp.impack");
+    let file = paths.root().join("camp.impack");
     write(&file, &author.reserve(&id("m"), "Rivers", about("Camp Spots"), PROGRESS), &paths.map_media()).unwrap();
     let offer = read(&file).unwrap();
     let mut friend = Saved::load(&other, &id("m"), &map);
@@ -160,13 +149,11 @@ fn a_pack_is_a_layer_of_its_own_over_the_map() {
     let back = Saved::load(&other, &id("m"), &map);
     assert!(back.packs().is_empty() && back.pin(&copy).is_some() && back.pack_on(&pack));
     assert_eq!(back.fit(&offer, &id("m")), PackFit::New, "taken in again as new");
-    fs::remove_dir_all(mine).unwrap();
-    fs::remove_dir_all(theirs).unwrap();
 }
 
 #[test]
 fn my_own_export_puts_my_map_back_as_it_was() {
-    let (dir, paths) = data("restore");
+    let paths = temp_paths();
     let (map, at) = (map(), Point { x: 0.5, y: 0.5 });
     let mut saved = Saved::load(&paths, &id("m"), &map);
     let camp = saved.add_category("Camp".to_owned(), 0xFF0000);
@@ -176,8 +163,7 @@ fn my_own_export_puts_my_map_back_as_it_was() {
     saved.toggle_hidden("p1");
     saved.toggle_found_mine(&dropped);
     saved.save_view("Kept".to_owned(), false);
-    fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("mine.impack");
+    let file = paths.root().join("mine.impack");
     write(&file, &saved.reserve(&id("m"), "Rivers", about("Mine"), PackShare { progress: true, views: true }), &paths.map_media()).unwrap();
     let stamp = saved.pin(&kept).unwrap().updated;
 
@@ -200,12 +186,11 @@ fn my_own_export_puts_my_map_back_as_it_was() {
     assert!(saved.hidden("p1") && !saved.hidden("p2"), "hidden as then");
     assert!(saved.pin(&dropped).is_some_and(|pin| saved.found_mine(pin)), "found only added");
     assert_eq!(saved.views().iter().map(|view| view.name.as_str()).collect::<Vec<_>>(), ["Kept"], "the view back");
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_pack_brings_its_authors_views_which_show_while_it_is_on() {
-    let ((mine, paths), (theirs, other)) = (data("views-mine"), data("views-theirs"));
+    let (paths, other) = (temp_paths(), temp_paths());
     let map = map();
     let mut author = Saved::load(&paths, &id("m"), &map);
     let camp = author.add_category("Camp".to_owned(), 0xFF0000);
@@ -213,8 +198,7 @@ fn a_pack_brings_its_authors_views_which_show_while_it_is_on() {
     let layers = Layers::new(&map, &author);
     author.view_mut().show_only(&[Link::Own(tents.to_string())], &layers);
     author.save_view("Tents only".to_owned(), false);
-    fs::create_dir_all(&mine).unwrap();
-    let file = mine.join("tents.impack");
+    let file = paths.root().join("tents.impack");
     let export = author.reserve(&id("m"), "Rivers", about("Tents"), PackShare { progress: false, views: true });
     assert_eq!(export.counts.views, 1);
     write(&file, &export, &paths.map_media()).unwrap();
@@ -239,15 +223,12 @@ fn a_pack_brings_its_authors_views_which_show_while_it_is_on() {
     friend.apply_pack_view(0, 0);
     friend.remove_pack(&other.map_files(&id("m")), &pack).unwrap();
     assert!(friend.view().active.is_none());
-    fs::remove_dir_all(mine).unwrap();
-    fs::remove_dir_all(theirs).unwrap();
 }
 
 #[test]
 fn an_odd_or_damaged_pack_is_refused() {
-    let (dir, paths) = data("odd");
-    fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("odd.impack");
+    let paths = temp_paths();
+    let file = paths.root().join("odd.impack");
     let pin = |id: &str, media: &[&str]| json!({"id": id, "at": [0.5, 0.5], "color": 0, "media": media});
     let pack = |pins: serde_json::Value| {
         json!({"format": 1, "id": "0123456789abcdef0123456789abcdef", "revision": 1, "name": "P", "map": "s:m", "title": "M", "pins": pins})
@@ -279,5 +260,4 @@ fn an_odd_or_damaged_pack_is_refused() {
     zip(&file, &[(PACK, pack(json!([pin("a", &[lie.as_str()])])).as_bytes())]);
     install(&read(&file).unwrap(), &paths.map_media(), &files).unwrap();
     assert!(files.pack(&offer.about.id).is_file(), "a file it names but lacks shows nothing");
-    fs::remove_dir_all(dir).unwrap();
 }

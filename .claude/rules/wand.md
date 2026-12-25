@@ -16,7 +16,6 @@ Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps, 
 - `launch.proxy` (`proxy.rs`) is the one write into a game's folder: a leftover it cannot account for is refused, never overwritten; a launcher gone beside its backup is put back; dropping the mount restores it.
 - A suspended game is resumed once on any failure or drop. A run waits for Wand's own app (`Plan::rival`); only the user's CLOSE ends it.
 - Never prefetch trainers. A trainer DLL of another hash is a failure; one the CDN cannot give is taken read-only from Wand's own download only when it hashes to the API's.
-- A mutex is taken through `lock`: a panic while one is held never takes the run or the bridge down.
 - Overlay: only for a game whose catalog `flags` has 256; the DLL is mapped once per process and kept locked until the process is gone; a failed load is not tried again.
 - Game coordinates are never remapped. A PMTiles address is rebuilt from the uuid alone, never from map data.
 

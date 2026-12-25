@@ -82,8 +82,7 @@ impl Trainers {
 
     /// The run of `sheet` has `active` on now, its writes sent.
     pub fn own(&mut self, sheet: SheetId, active: Option<Active>, cx: &mut Context<Self>) {
-        let Some(game) = self.shelf.game_of(sheet).cloned() else { return };
-        let Some(copy) = self.shelf.exact_mut(sheet) else { return };
+        let Some((game, copy)) = self.shelf.exact_mut(sheet) else { return };
         copy.own(active);
         self.changed(&game, cx);
     }

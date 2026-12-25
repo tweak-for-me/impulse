@@ -10,7 +10,7 @@ use gpui_kit::{App, Context};
 use i18n::Key;
 use model::{Cheat, Kind};
 
-use super::{Remote, State, views::listed_open};
+use super::{Remote, State, listed_open};
 use crate::{
     run::RunId,
     ui::{
@@ -50,31 +50,8 @@ impl Remote {
                 let game = self.game(game, cx)?;
                 self.trainers.update(cx, |trainers, cx| trainers.toggle_favorite(&game, cx));
             }
-            Command::Engine { sheet, engine } => {
-                let game = self.selected(sheet, cx)?;
-                let library = self.library.read(cx);
-                let id = self.handles.engines.get(engine as usize).ok_or(CHANGED)?;
-                let (tabs, _) = library.engines(cx).choices(library.game(&game).ok_or(CHANGED)?).ok_or(CHANGED)?;
-                if !tabs.iter().any(|tab| tab.id == *id) {
-                    return Err(CHANGED);
-                }
-                self.library.update(cx, |library, cx| library.activate(&game, id, cx));
-            }
-            Command::Start { sheet, acknowledged } => {
-                let (game, _) = self.sheet(sheet, cx)?;
-                let runs = self.runs.read(cx);
-                if runs.needs_warning() != acknowledged
-                    || !self.library.read(cx).game(&game).is_some_and(|listed| runs.can_start(listed, cx))
-                {
-                    return Err(key::REMOTE_NOTE_BUSY);
-                }
-                self.runs.update(cx, |runs, cx| {
-                    if acknowledged {
-                        runs.acknowledge();
-                    }
-                    runs.start(game, cx);
-                });
-            }
+            Command::Engine { sheet, engine } => self.activate_engine(sheet, engine, cx)?,
+            Command::Start { sheet, acknowledged } => self.start_run(sheet, acknowledged, cx)?,
             Command::Stop { run } => {
                 let State::On(on) = &self.state else { return Err(CHANGED) };
                 let id = on.shown.stopping(run, self, cx).ok_or(CHANGED)?;
@@ -87,20 +64,12 @@ impl Remote {
                 self.runs.update(cx, |runs, cx| runs.set(id, index, value, cx));
             }
             Command::Press { sheet, cheat } => {
-                let (game, index, cheat) = self.cheat(sheet, cheat, cx)?;
-                if cheat.kind != Kind::Button {
-                    return Err(CHANGED);
-                }
-                let id = self.live(&game, cx)?;
-                self.runs.update(cx, |runs, cx| runs.press(id, index, cx));
+                let (run, index) = self.running(sheet, cheat, Kind::Button, cx)?;
+                self.runs.update(cx, |runs, cx| runs.press(run, index, cx));
             }
             Command::Write { sheet, cheat, text } => {
-                let (game, index, cheat) = self.cheat(sheet, cheat, cx)?;
-                if cheat.kind != Kind::Text {
-                    return Err(CHANGED);
-                }
-                let id = self.live(&game, cx)?;
-                self.runs.update(cx, |runs, cx| runs.write_text(id, index, text.into(), cx));
+                let (run, index) = self.running(sheet, cheat, Kind::Text, cx)?;
+                self.runs.update(cx, |runs, cx| runs.write_text(run, index, text.into(), cx));
             }
             Command::Pin { sheet, cheat } => {
                 let (game, sheet) = self.sheet(sheet, cx)?;
@@ -114,15 +83,46 @@ impl Remote {
                 let (game, _) = self.sheet(sheet, cx)?;
                 self.runs.update(cx, |runs, cx| runs.reset(&game, cx));
             }
-            Command::Activate { sheet, collection, on } => {
-                let (game, sheet) = self.sheet(sheet, cx)?;
-                self.trainers.read(cx).trainer_profile(&game).collection(collection).ok_or(CHANGED)?;
-                self.live(&game, cx)?;
-                // Already so: a second tap, or the desktop was first.
-                if sheet.activated().is_some_and(|active| active.collection == collection) != on {
-                    self.runs.update(cx, |runs, cx| runs.toggle_collection(&game, collection, cx));
-                }
+            Command::Activate { sheet, collection, on } => self.switch_collection(sheet, collection, on, cx)?,
+        }
+        Ok(())
+    }
+
+    fn activate_engine(&mut self, sheet: u32, engine: u32, cx: &mut Context<Self>) -> Result<(), Key> {
+        let game = self.selected(sheet, cx)?;
+        let library = self.library.read(cx);
+        let id = self.handles.engines.get(engine as usize).ok_or(CHANGED)?;
+        let (tabs, _) = library.engines(cx).choices(library.game(&game).ok_or(CHANGED)?).ok_or(CHANGED)?;
+        if !tabs.iter().any(|tab| tab.id == *id) {
+            return Err(CHANGED);
+        }
+        self.library.update(cx, |library, cx| library.activate(&game, id, cx));
+        Ok(())
+    }
+
+    fn start_run(&mut self, sheet: u32, acknowledged: bool, cx: &mut Context<Self>) -> Result<(), Key> {
+        let (game, _) = self.sheet(sheet, cx)?;
+        let runs = self.runs.read(cx);
+        let startable = self.library.read(cx).game(&game).is_some_and(|listed| runs.can_start(listed, cx));
+        if runs.needs_warning() != acknowledged || !startable {
+            return Err(key::REMOTE_NOTE_BUSY);
+        }
+        self.runs.update(cx, |runs, cx| {
+            if acknowledged {
+                runs.acknowledge();
             }
+            runs.start(game, cx);
+        });
+        Ok(())
+    }
+
+    fn switch_collection(&mut self, sheet: u32, collection: u32, on: bool, cx: &mut Context<Self>) -> Result<(), Key> {
+        let (game, sheet) = self.sheet(sheet, cx)?;
+        self.trainers.read(cx).trainer_profile(&game).collection(collection).ok_or(CHANGED)?;
+        self.live(&game, cx)?;
+        // Already so: a second tap, or the desktop was first.
+        if sheet.activated().is_some_and(|active| active.collection == collection) != on {
+            self.runs.update(cx, |runs, cx| runs.toggle_collection(&game, collection, cx));
         }
         Ok(())
     }
@@ -150,6 +150,15 @@ impl Remote {
         let (game, sheet) = self.sheet(sheet, cx)?;
         let index = cheat as usize;
         Ok((game, index, sheet.cheats().get(index).ok_or(CHANGED)?))
+    }
+
+    /// The live run and the place in it of a cheat of this `kind`.
+    fn running(&self, sheet: u32, cheat: u32, kind: Kind, cx: &App) -> Result<(RunId, usize), Key> {
+        let (game, index, cheat) = self.cheat(sheet, cheat, cx)?;
+        if cheat.kind != kind {
+            return Err(CHANGED);
+        }
+        Ok((self.live(&game, cx)?, index))
     }
 
     fn live(&self, game: &GameId, cx: &App) -> Result<RunId, Key> {

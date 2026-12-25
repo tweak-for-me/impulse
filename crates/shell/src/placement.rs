@@ -54,7 +54,7 @@ impl Placement {
 /// tiny file). A monitor gone opens `default` on the primary one, and bounds off every monitor take the platform's
 /// default.
 pub fn restore(data_dir: &Path, default: Size<Pixels>, cx: &App) -> (WindowBounds, Option<DisplayId>) {
-    let saved: Stored<Placement> = Stored::load(Paths::new(data_dir.to_owned()).window());
+    let saved: Stored<Placement> = Stored::load(Paths::new(data_dir).window());
     let display = saved.display.as_deref().and_then(|wanted| {
         cx.displays().into_iter().find(|display| display.uuid().is_ok_and(|uuid| uuid.to_string() == wanted)).map(|display| display.id())
     });

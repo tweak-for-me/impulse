@@ -7,6 +7,8 @@ mod check;
 mod languages;
 mod pseudo;
 mod sync;
+#[cfg(test)]
+mod tests;
 
 use std::{io::Read, sync::LazyLock};
 
@@ -48,24 +50,6 @@ pub enum Arg<'a> {
     Str(&'a str),
     Num(f64),
 }
-
-impl<'a> From<&'a str> for Arg<'a> {
-    fn from(text: &'a str) -> Self {
-        Self::Str(text)
-    }
-}
-
-macro_rules! numbers {
-    ($($number:ty),*) => {$(
-        impl From<$number> for Arg<'_> {
-            fn from(number: $number) -> Self {
-                Self::Num(number as f64)
-            }
-        }
-    )*};
-}
-
-numbers!(f64, u32, u64, usize, i64);
 
 type Bundle = FluentBundle<FluentResource>;
 
@@ -165,6 +149,3 @@ fn bundle(tag: &str, source: &str, pseudo: bool) -> Bundle {
     bundle.add_resource(resource).ok();
     bundle
 }
-
-#[cfg(test)]
-mod tests;

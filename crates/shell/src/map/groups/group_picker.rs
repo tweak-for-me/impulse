@@ -1,9 +1,9 @@
 //! The pin card's GROUP: the map's groups, then the user's, found by a search, with the ways to make one. It acts on the
 //! pin whose card it opened on (`Target`).
 
-use client::map::state::{Group, Link};
+use client::map::state::{Group, Layers, Link};
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Stateful, Subscription, Window,
+    App, Context, Div, Entity, IntoElement, Render, SharedString, Stateful, Subscription, Window,
     component::{
         input::{InputEvent, InputState},
         v_flex,
@@ -128,41 +128,30 @@ impl Render for GroupPicker {
         let layers = board.layers.clone();
         let current = self.target.as_ref().and_then(|target| board.target_pin(target)).and_then(|pin| layers.group_of(pin));
         let query = self.query.read(cx).value().to_lowercase();
-        // Rows to pick, and headings between them.
-        let mut entries: Vec<Result<Stateful<Div>, AnyElement>> = vec![Ok(self.option(0, None, current.is_none(), cx))];
-        let (mut slot, mut picked, mut mine) = (1, current.is_none().then_some(0), false);
-        // A pack's groups stay the pack's.
-        for (index, category) in layers.categories.iter().enumerate().filter(|(_, category)| category.id.pack().is_none()) {
-            let named = category.name.to_lowercase().contains(&query);
-            let offered = |at: &usize| category.groups[*at].id.pack().is_none();
-            let found: Vec<usize> = (0..category.groups.len())
-                .filter(offered)
-                .filter(|&at| named || category.groups[at].name.to_lowercase().contains(&query))
-                .collect();
-            if found.is_empty() {
-                continue;
-            }
+        let offered = offered(&layers, &query);
+        // After the pins of no group.
+        let mut groups = offered.iter().flat_map(|(category, groups)| groups.iter().map(|&at| (*category, at)));
+        let picked = match current {
+            Some(here) => groups.position(|at| at == here).map(|at| at + 1),
+            None => Some(0),
+        };
+        let options = v_flex().id("map-group-options").max_h(px(320.)).overflow_y_scroll();
+        let mut list = ListBox::new(options, t(cx, key::MAP_GROUP_PICK), picked).rows([self.option(0, None, current.is_none(), cx)]);
+        let (mut slot, mut section) = (1, None);
+        for (index, groups) in &offered {
+            let category = &layers.categories[*index];
             // BUILT IN over the map's categories, MY MAP over the user's.
             let own = matches!(category.id, Link::Own(_));
-            if slot == 1 || own && !mine {
-                mine |= own;
-                let section = t(cx, if own { key::MAP_MY_MAP } else { key::MAP_BUILT_IN });
-                entries.push(Err(eyebrow(section, cx).px(tk.u(2.5)).pt(tk.u(2.)).into_any_element()));
+            if section.replace(own) != Some(own) {
+                let name = t(cx, if own { key::MAP_MY_MAP } else { key::MAP_BUILT_IN });
+                list = list.child(eyebrow(name, cx).px(tk.u(2.5)).pt(tk.u(2.)));
             }
-            let heading = text(Text::Meta, category.name.clone(), cx).px(tk.u(2.5)).pt(tk.u(1.5)).text_color(tk.color.text_3);
-            entries.push(Err(heading.into_any_element()));
-            for at in found {
-                let here = current == Some((index, at));
-                picked = picked.or(here.then_some(slot));
-                entries.push(Ok(self.option(slot, Some(&category.groups[at]), here, cx)));
+            list = list.child(text(Text::Meta, category.name.clone(), cx).px(tk.u(2.5)).pt(tk.u(1.5)).text_color(tk.color.text_3));
+            for &at in groups {
+                list = list.rows([self.option(slot, Some(&category.groups[at]), current == Some((*index, at)), cx)]);
                 slot += 1;
             }
         }
-        let options = v_flex().id("map-group-options").max_h(px(320.)).overflow_y_scroll();
-        let list = entries.into_iter().fold(ListBox::new(options, t(cx, key::MAP_GROUP_PICK), picked), |list, entry| match entry {
-            Ok(row) => list.rows([row]),
-            Err(heading) => list.child(heading),
-        });
         // In the picked group's category, else the first that takes one.
         let takes = |index: &usize| layers.categories[*index].takes_groups();
         let home = current.map(|at| at.0).filter(takes).or_else(|| (0..layers.categories.len()).find(takes));
@@ -178,4 +167,16 @@ impl Render for GroupPicker {
             .children(new_group)
             .child(self.action("map-category-new", t(cx, key::MAP_CATEGORY_NEW), None, cx))
     }
+}
+
+/// The categories with groups that answer to `query`, by their name or their category's, and those groups: the map's, then
+/// the user's. A pack's groups stay the pack's.
+fn offered(layers: &Layers, query: &str) -> Vec<(usize, Vec<usize>)> {
+    let categories = layers.categories.iter().enumerate().filter(|(_, category)| category.id.pack().is_none());
+    let groups = categories.map(|(index, category)| {
+        let named = category.name.to_lowercase().contains(query);
+        let groups = category.groups.iter().enumerate().filter(|(_, group)| group.id.pack().is_none());
+        (index, groups.filter(|(_, group)| named || group.name.to_lowercase().contains(query)).map(|(at, _)| at).collect())
+    });
+    groups.filter(|(_, groups): &(usize, Vec<usize>)| !groups.is_empty()).collect()
 }

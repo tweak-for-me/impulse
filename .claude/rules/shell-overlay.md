@@ -5,7 +5,7 @@ paths:
 
 # shell overlay
 
-`overlay/`: the overlay over the game and inside it. `Layer` is the window's mode (`over.rs` over the game and back, `inside.rs` its IN-GAME side); `InGame` owns the live run's canvas and resolves the mode; `Hud` is the view and its `Docks`; `Glance` the panes over the game while Impulse is behind it; `Notes` the notes over the game.
+`overlay/`: the overlay over the game and inside it. `Layer` is the window's mode (`over` over the game and back, `over/inside.rs` its IN-GAME side); `InGame` owns the live run's canvas and resolves the mode; `Hud` is the view and its `Docks`; `Glance` the panes over the game while Impulse is behind it; `Notes` the notes over the game.
 
 ## Invariants
 - Hotkey, foreground events, activation loss and UI asks are `Ask`s run one at a time by the one `switch` task. Win32 calls that move, show, raise, lower or cloak our window run there (or in `Glance`'s call task), never inside a GPUI update: they run GPUI's callbacks at once.

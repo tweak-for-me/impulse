@@ -4,6 +4,7 @@
 mod code;
 mod importing;
 mod imports;
+mod notices;
 mod picker;
 mod scan;
 mod search;
@@ -39,9 +40,10 @@ use crate::{
 };
 pub use code::{ask_trust, save_trust};
 pub use importing::{Changes, Doing, Done, Importing, import};
+pub use notices::{catalog_failed, vacant};
 pub use picker::GamePicker;
 pub use search::{Commands, Games};
-pub use sidebar::{Actions, Favorite, Marks, Played, Sidebar, catalog_failed, edge as sidebar_edge, vacant};
+pub use sidebar::{Actions, Favorite, Marks, Played, Sidebar, edge as sidebar_edge};
 pub use source_menu::{SourcePick, hide_face, pick_entry, pick_source, source_items, source_options, version_rows};
 pub use tables::{remove_from_game, replace_file};
 pub use tables_list::TablesList;

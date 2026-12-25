@@ -121,14 +121,14 @@ Then press **Attach** on the game's page.
 
 ## Build from source
 
-Install current stable Rust, the Windows SDK (`rc.exe` and `fxc.exe` for release builds), Node.js (22.22.2+ on 22.x or 24.15.0+ on 24.x), and pnpm. Clone [tweak-ui](https://github.com/tweak-for-me/tweak-ui) beside this repository (`..\tweak-ui`): Cargo takes its GPUI fork by path. From the repository root:
+Install [rustup](https://rustup.rs) (`rust-toolchain.toml` picks the Rust version), the Windows SDK (`rc.exe` and `fxc.exe` for release builds), Node.js (22.22.2+ on 22.x or 24.15.0+ on 24.x), and pnpm. Clone [tweak-ui](https://github.com/tweak-for-me/tweak-ui) beside this repository (`..\tweak-ui`): Cargo takes its GPUI fork by path. From the repository root:
 
 ```powershell
 .\scripts\panel.ps1
 cargo build --release --locked
 ```
 
-The executable is `target\release\Impulse.exe`. To run the checks, install the WASM target with `rustup target add wasm32-unknown-unknown`, then run `.\scripts\check.ps1`.
+The executable is `target\release\Impulse.exe`. To run the checks: `.\scripts\check.ps1`.
 
 ## License
 

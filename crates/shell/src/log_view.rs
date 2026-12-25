@@ -2,6 +2,7 @@
 
 use std::{
     collections::{BTreeSet, VecDeque},
+    ops::Range,
     sync::Arc,
 };
 
@@ -19,6 +20,8 @@ use gpui_kit::{
     prelude::*,
     px, uniform_list,
 };
+use i18n::{Arg, Key};
+use journal::{Level, Record};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
@@ -36,8 +39,6 @@ use super::{
         text::{Texts, t, tf},
     },
 };
-use i18n::{Arg, Key};
-use journal::{Level, Record};
 
 actions!(log_view, [CopyRows, SelectAllRows, CloseLog]);
 
@@ -272,29 +273,30 @@ impl LogView {
         }
     }
 
+    /// As the kit's `toggle` looks, with the level's mark before its name.
+    fn level_chip(&self, slot: usize, level: Level, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let tk = tokens(cx);
+        let (label, mark, _) = look(level, cx);
+        let label = t(cx, label);
+        let on = self.picked[slot];
+        let (variant, role) = if on { (Variant::Soft, Role::Accent) } else { (Variant::Outline, Role::Neutral) };
+        pressable(("log-level", slot), label.clone(), variant, role, Size::Sm, cx)
+            .px(tk.u(2.))
+            .gap(tk.u(1.5))
+            .aria_toggled(on.into())
+            .on_press(cx.listener(move |view, _, _, cx| {
+                view.picked[slot] = !on;
+                view.refilter(cx);
+            }))
+            .child(div().size(px(7.)).flex_none().bg(mark))
+            .child(text(Text::Tag, label, cx))
+            .child(text(Text::Tag, self.counts[slot].to_string(), cx).text_color(tk.color.text_4))
+    }
+
     fn toolbar(&self, copy: SharedString, cx: &mut Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
-        let chips = LEVELS.into_iter().enumerate().map(|(slot, level)| {
-            let (label, mark, _) = look(level, cx);
-            let label = t(cx, label);
-            let on = self.picked[slot];
-            // As the kit's `toggle` looks, with the level's mark before its name.
-            let (variant, role) = if on { (Variant::Soft, Role::Accent) } else { (Variant::Outline, Role::Neutral) };
-            pressable(("log-level", slot), label.clone(), variant, role, Size::Sm, cx)
-                .px(tk.u(2.))
-                .gap(tk.u(1.5))
-                .aria_toggled(on.into())
-                .on_press(cx.listener(move |view, _, _, cx| {
-                    view.picked[slot] = !on;
-                    view.refilter(cx);
-                }))
-                .child(div().size(px(7.)).flex_none().bg(mark))
-                .child(text(Text::Tag, label, cx))
-                .child(text(Text::Tag, self.counts[slot].to_string(), cx).text_color(tk.color.text_4))
-        });
-        let flashed = self.copied.is_some();
-        let (copy_label, copy_variant, copy_role) =
-            if flashed { (t(cx, key::LOG_COPIED), Variant::Outline, Role::Accent) } else { (copy, Variant::Outline, Role::Neutral) };
+        let chips = LEVELS.into_iter().enumerate().map(|(slot, level)| self.level_chip(slot, level, cx));
+        let (copy, copy_role) = if self.copied.is_some() { (t(cx, key::LOG_COPIED), Role::Accent) } else { (copy, Role::Neutral) };
         let field_h = tk.character.controls[Size::Sm as usize].height;
         h_flex()
             .h(px(48.))
@@ -314,7 +316,7 @@ impl LogView {
                 }
                 cx.notify();
             })))
-            .child(button("copy", copy_label, copy_variant, copy_role, Size::Sm, cx).on_press(cx.listener(|view, _, _, cx| view.copy(cx))))
+            .child(button("copy", copy, Variant::Outline, copy_role, Size::Sm, cx).on_press(cx.listener(|view, _, _, cx| view.copy(cx))))
             .child(
                 button("clear", t(cx, key::LOG_CLEAR), Variant::Outline, Role::Neutral, Size::Sm, cx)
                     .on_press(cx.listener(|view, _, _, cx| view.clear(cx))),
@@ -324,12 +326,12 @@ impl LogView {
                     cx.open_with_system(dir);
                 }
             }))
-            .child({
-                // An icon: the toolbar already fills the narrowest window.
+            // An icon: the toolbar already fills the narrowest window.
+            .child(
                 icon_button("report", t(cx, key::ABOUT_BUG), icon(Icon::Bug.path(), 14., tk.color.text_3), 32., cx)
                     .on_press(|_, _, cx| Link::Bug.open(cx))
-                    .tipped()
-            })
+                    .tipped(),
+            )
             .child(
                 icon_button("log-close", t(cx, key::CLOSE), icon(Icon::Close.path(), 12., tk.color.text_3), 32., cx)
                     .on_press(cx.listener(|view, _, _, cx| view.close(cx))),
@@ -418,7 +420,7 @@ impl Render for LogView {
                         uniform_list(
                             "log-rows",
                             self.rows.len(),
-                            cx.processor(|view, range: std::ops::Range<usize>, _, cx| {
+                            cx.processor(|view, range: Range<usize>, _, cx| {
                                 let rows = view.rows[range].to_vec();
                                 rows.iter().map(|record| view.row(record, cx).into_any_element()).collect::<Vec<_>>()
                             }),

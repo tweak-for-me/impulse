@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useLanguage } from '@/i18n/texts';
 import { formatClock, NO_CLOCK } from '@/library/model/clock';
-import { useElapsed } from '@/library/use-elapsed';
+import { useElapsed } from '@/library/useElapsed';
 
 /** The live run's clock from `since` (Unix seconds): its own component, so a tick redraws it alone. */
 const props = defineProps<{ since: number | null }>();

@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn typed_text_changes_only_its_own_pin_once_at_commit() {
-        let mut board = Board::new(Paths::new(Default::default()), Default::default());
+        let mut board = Board::new(Paths::new(""), Default::default());
         let point = Point { x: 0.1, y: 0.2 };
         let id = board.saved_mut().add_pin(point, None, "Camp".into(), None);
         let other = board.saved_mut().add_pin(point, None, "Gate".into(), None);

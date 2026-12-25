@@ -1,6 +1,12 @@
 //! Interactive maps. Kept on disk, so a map that was seen once works offline
 //! and costs no request until the catalog says it changed.
 
+mod account;
+mod archives;
+mod icons;
+mod parse;
+mod pmtiles;
+
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -12,12 +18,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::{session::Session, transport::Transport};
-
-mod account;
-mod archives;
-mod icons;
-mod parse;
-mod pmtiles;
 
 pub use account::account;
 pub use archives::Archives;
@@ -138,21 +138,21 @@ mod tests {
 
     #[test]
     fn disk_copy_keeps_the_whole_response() {
-        let dir = std::env::temp_dir().join(format!("impulse-map-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let raw = serde_json::json!({
             "metadata": {"tileSource": {"type": "xyz", "urlTemplate": "https://cdn.example/{z}/{x}/{y}"}},
             "objects3d": {"kept": true}
         });
         let raw = RawValue::from_string(raw.to_string()).unwrap();
         let stored = Stored { stamp: Some("2026-01-01T00:00:00Z".to_owned()), locale: "fr-FR".to_owned(), map: &raw };
-        assert!(file(&dir, "../wNYf6cFhpk").is_none());
-        assert!(file(&dir, "a/b?c=d").is_none());
-        assert_ne!(file(&dir, "a-b"), file(&dir, "ab"));
-        let path = file(&dir, "wNYf6cFhpk").unwrap();
+        assert!(file(dir, "../wNYf6cFhpk").is_none());
+        assert!(file(dir, "a/b?c=d").is_none());
+        assert_ne!(file(dir, "a-b"), file(dir, "ab"));
+        let path = file(dir, "wNYf6cFhpk").unwrap();
         assert!(path.ends_with("maps/wNYf6cFhpk.json"));
         disk::write_json(&path, &stored).unwrap();
-        let Cached { map, stamp, locale, .. } = cached(&dir, "wNYf6cFhpk").unwrap();
+        let Cached { map, stamp, locale, .. } = cached(dir, "wNYf6cFhpk").unwrap();
         assert_eq!(
             (stamp.as_deref(), map.tile_sets[0].tiles.template.as_str()),
             (Some("2026-01-01T00:00:00Z"), "https://cdn.example/{z}/{x}/{y}")
@@ -160,15 +160,15 @@ mod tests {
         assert_eq!(locale, "fr-FR");
         assert!(fs::read_to_string(&path).unwrap().contains("objects3d"));
         fs::write(&path, b"{").unwrap();
-        assert!(cached(&dir, "wNYf6cFhpk").is_none());
-        forget(&dir);
-        assert!(cached(&dir, "wNYf6cFhpk").is_none());
-        let _ = fs::remove_dir_all(&dir);
+        assert!(cached(dir, "wNYf6cFhpk").is_none());
+        forget(dir);
+        assert!(cached(dir, "wNYf6cFhpk").is_none());
     }
 
     #[test]
     fn a_missing_icon_confirmed_absent_does_not_replace_the_map() {
-        let dir = std::env::temp_dir().join(format!("impulse-map-icon-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let raw = br#"{"map":{"metadata":{
             "tileSource":{"type":"xyz","urlTemplate":"https://cdn.example/u"},
             "categories":[{"externalId":"places"}],
@@ -176,23 +176,22 @@ mod tests {
         }}}"#;
         let marker = dir.join(DIR).join("icons/uicons-solid-rounded-gem.ttf");
         let _ = fs::remove_file(&marker);
-        disk::replace(&file(&dir, "bay").unwrap(), raw).unwrap();
-        let pending = cached(&dir, "bay").unwrap().icons.unwrap();
+        disk::replace(&file(dir, "bay").unwrap(), raw).unwrap();
+        let pending = cached(dir, "bay").unwrap().icons.unwrap();
         disk::replace(&marker, b"").unwrap();
-        let refreshed = pending.download(&dir);
-        forget(&dir);
-        let _ = fs::remove_dir(&dir);
+        let refreshed = pending.download(dir);
+        forget(dir);
+        let _ = fs::remove_dir(dir);
         assert!(refreshed.is_none());
     }
 
     #[test]
     fn a_copy_stored_before_locales_reads_as_english() {
-        let dir = std::env::temp_dir().join(format!("impulse-map-old-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let raw = r#"{"stamp": "r1", "map": {"metadata": {"tileSource": {"type": "xyz", "urlTemplate": "https://cdn.example/u"}}}}"#;
-        disk::replace(&file(&dir, "old").unwrap(), raw.as_bytes()).unwrap();
-        let copy = cached(&dir, "old").unwrap();
+        disk::replace(&file(dir, "old").unwrap(), raw.as_bytes()).unwrap();
+        let copy = cached(dir, "old").unwrap();
         assert_eq!((copy.stamp.as_deref(), copy.locale.as_str()), (Some("r1"), "en-US"));
-        let _ = fs::remove_dir_all(&dir);
     }
 }

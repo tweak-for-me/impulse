@@ -2,9 +2,9 @@
 
 use std::{iter, path::Path};
 
-use model::{Install, Origin, file_in, normalize_folder};
+use model::{Install, Origin, Ref, file_in, normalize_folder};
 
-use super::{GameId, Library};
+use super::{Game, GameId, Library};
 
 pub(super) fn relative<'a>(install: &Install, exe: &'a str) -> Option<&'a str> {
     iter::once(&install.location).chain(&install.alternates).filter_map(|dir| file_in(dir, exe)).min_by_key(|path| path.len())
@@ -27,24 +27,7 @@ impl Library {
         let mut best = (0, 0);
         let mut games = Vec::new();
         for game in &self.games {
-            let Some(found) = &game.install else { continue };
-            let install = &found.install;
-            let rank = if matches!(&install.origin, Origin::Picked(pick) if normalize_folder(pick) == path) {
-                (3, 0)
-            } else {
-                let Some(file) = relative(install, &path) else { continue };
-                let named = member_file(install, &path).is_some_and(|file| {
-                    found.matches.iter().any(|m| {
-                        let record = game
-                            .record
-                            .as_deref()
-                            .filter(|own| own.id == m.record)
-                            .or_else(|| self.catalog.iter().find(|other| other.id == m.record));
-                        record.is_some_and(|record| names(record, file))
-                    })
-                });
-                if named { (2, 0) } else { (1, path.len() - file.len()) }
-            };
+            let Some(rank) = self.claim(game, &path) else { continue };
             if rank > best {
                 best = rank;
                 games.clear();
@@ -54,5 +37,22 @@ impl Library {
             }
         }
         games
+    }
+
+    /// How surely `path` is `game`'s, the greater the surer: the executable the user picked, one a record of its install
+    /// names, else one in its folder, the deepest folder first.
+    fn claim(&self, game: &Game, path: &str) -> Option<(u8, usize)> {
+        let found = game.install.as_ref()?;
+        let install = &found.install;
+        if matches!(&install.origin, Origin::Picked(pick) if normalize_folder(pick) == path) {
+            return Some((3, 0));
+        }
+        let folder = path.len() - relative(install, path)?.len();
+        let named = member_file(install, path).is_some_and(|file| {
+            let own = |id: &Ref| game.record.as_deref().filter(|own| own.id == *id);
+            let record = |id: &Ref| own(id).or_else(|| self.catalog.iter().find(|other| other.id == *id));
+            found.matches.iter().filter_map(|m| record(&m.record)).any(|record| names(record, file))
+        });
+        Some(if named { (2, 0) } else { (1, folder) })
     }
 }

@@ -1,6 +1,8 @@
 //! What the sources need on this PC beyond the app (`model::Setup`): the parts, the downloads under way and the
 //! last check, shared by the first run, Sources and the missing-components notice.
 
+mod rows;
+
 use std::sync::Arc;
 
 use client::Registry;
@@ -9,8 +11,6 @@ use gpui_kit::{Context, Entity, EventEmitter, Task};
 use model::{Failure, FailureKind, Part, Ref, Step};
 
 use crate::sources::{Sources, SourcesChanged};
-
-mod rows;
 
 pub use rows::{rows, updates};
 

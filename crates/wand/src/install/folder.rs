@@ -3,18 +3,15 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{
-        Mutex, MutexGuard,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::atomic::{AtomicU64, Ordering},
 };
 
 use model::{Failure, FailureKind, Folder, Ref, Text};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     install::{self, Install, files},
-    lock,
     texts::{FOLDER, FOLDER_EMPTY, FOLDER_HINT, text},
 };
 
@@ -53,7 +50,7 @@ impl Setting {
 
     /// The saved choice with its folder, else the newest real install, else our newest copy.
     fn pick(&self, newest: impl FnOnce() -> Option<Install>) -> Option<(PathBuf, Install)> {
-        let chosen = self.chosen().dir.clone();
+        let chosen = self.chosen.lock().dir.clone();
         let own = |install: Install| (install.root().to_owned(), install);
         chosen
             .and_then(|dir| install::resolve(&dir).map(|found| (dir, found)))
@@ -83,7 +80,7 @@ impl Setting {
         if let Some(found) = &found {
             let is_newest = installs.first().is_some_and(|first| disk::same_dir(found.root(), first.root()));
             let wanted = (!is_newest && !files::is_ours(&self.data_dir, found)).then(|| path.clone());
-            let mut chosen = self.chosen();
+            let mut chosen = self.chosen.lock();
             if call == self.calls.load(Ordering::SeqCst) && (chosen.dir != wanted || !chosen.written) {
                 let written = disk::write_json(&self.file, &Saved { wand_dir: wanted.clone() });
                 if let Err(e) = &written {
@@ -93,10 +90,6 @@ impl Setting {
             }
         }
         describe(Some(path), found, installs)
-    }
-
-    fn chosen(&self) -> MutexGuard<'_, Choice> {
-        lock(&self.chosen)
     }
 }
 
@@ -123,37 +116,35 @@ fn describe(path: Option<PathBuf>, found: Option<Install>, installs: Vec<Install
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs};
+    use std::fs;
 
     use super::*;
 
     #[test]
     fn a_damaged_file_means_the_default_and_an_older_call_never_saves() {
-        let dir = env::temp_dir().join(format!("impulse-wand-folder-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         fs::write(dir.join(FILE), b"{ not json").unwrap();
-        let setting = Setting::load(&dir);
-        assert_eq!(setting.chosen().dir, None);
+        let setting = Setting::load(dir);
+        assert_eq!(setting.chosen.lock().dir, None);
 
         let chosen = install::test_install(&dir.join("Wand"), "app-1.0.0", true);
         let (older, newer) = (setting.call(), setting.call());
         setting.set(newer, dir.join("nothing here"));
         let folder = setting.set(older, chosen.clone());
         assert_eq!((folder.status.ok(), folder.selected.as_ref()), (Some(Text::Plain("WAND 1.0.0".into())), Some(&chosen)));
-        assert!(setting.chosen().dir.is_none() && Setting::load(&dir).chosen().dir.is_none());
+        assert!(setting.chosen.lock().dir.is_none() && Setting::load(dir).chosen.lock().dir.is_none());
 
         let latest = setting.call();
         setting.set(latest, chosen.clone());
-        assert_eq!(Setting::load(&dir).chosen().dir, Some(chosen));
-        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(Setting::load(dir).chosen.lock().dir, Some(chosen));
     }
 
     #[test]
     fn a_real_install_beats_our_copy_which_is_never_a_choice() {
-        let dir = env::temp_dir().join(format!("impulse-wand-folder-ours-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let setting = Setting::load(&dir);
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let setting = Setting::load(dir);
         assert!(setting.pick(|| None).is_none());
 
         let ours = install::resolve(&install::test_install(&dir.join("wand-files"), "app-12.76.0", true)).unwrap();
@@ -166,8 +157,7 @@ mod tests {
         let call = setting.call();
         let folder = setting.set(call, ours.root().to_owned());
         assert_eq!(folder.selected.as_deref(), Some(ours.root()));
-        assert!(setting.chosen().dir.is_none() && Setting::load(&dir).chosen().dir.is_none(), "never saved");
+        assert!(setting.chosen.lock().dir.is_none() && Setting::load(dir).chosen.lock().dir.is_none(), "never saved");
         assert!(describe(Some(ours.root().to_owned()), Some(ours.clone()), Vec::new()).choices.is_empty());
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

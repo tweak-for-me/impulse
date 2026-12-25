@@ -209,7 +209,9 @@ dependencies = [
  "futures",
  "log",
  "model",
+ "parking_lot",
  "pe",
+ "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -1117,11 +1119,13 @@ dependencies = [
  "launchers",
  "log",
  "model",
+ "parking_lot",
  "pe",
  "rustc-hash 2.1.3",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "ts-rs",
  "zip",
 ]
@@ -1638,6 +1642,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -1744,9 +1749,11 @@ dependencies = [
  "getrandom 0.4.3",
  "log",
  "model",
+ "parking_lot",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "ureq",
  "url",
 ]
@@ -2063,6 +2070,7 @@ dependencies = [
  "anyhow",
  "log",
  "model",
+ "parking_lot",
  "ureq",
  "url",
  "windows-registry",
@@ -4653,6 +4661,8 @@ dependencies = [
  "chrono",
  "futures",
  "log",
+ "parking_lot",
+ "tempfile",
  "windows-registry",
 ]
 
@@ -4673,6 +4683,7 @@ version = "0.15.0"
 dependencies = [
  "log",
  "model",
+ "parking_lot",
  "windows-sys 0.61.2",
 ]
 
@@ -4743,6 +4754,7 @@ dependencies = [
  "serde-saphyr",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "windows 0.62.2",
  "windows-registry",
  "windows-sys 0.61.2",
@@ -5129,6 +5141,7 @@ version = "0.15.0"
 dependencies = [
  "anyhow",
  "futures",
+ "parking_lot",
 ]
 
 [[package]]
@@ -6089,6 +6102,9 @@ dependencies = [
 [[package]]
 name = "pe"
 version = "0.15.0"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "percent-encoding"
@@ -6291,10 +6307,12 @@ dependencies = [
  "log",
  "markdown",
  "model",
+ "parking_lot",
  "sdk",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "url",
  "wasmi",
  "wat",
@@ -7535,6 +7553,7 @@ dependencies = [
  "log",
  "logo",
  "model",
+ "parking_lot",
  "qrcodegen",
  "raw-window-handle",
  "resvg",
@@ -7542,6 +7561,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sound",
+ "tempfile",
  "topmost",
  "tray",
  "ttf-parser",
@@ -7711,6 +7731,7 @@ version = "0.15.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -8033,11 +8054,13 @@ dependencies = [
  "icu_normalizer",
  "log",
  "model",
+ "parking_lot",
  "pe",
  "roxmltree 0.21.2",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
 ]
 
 [[package]]
@@ -8820,6 +8843,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "windows-sys 0.61.2",
  "zip",
 ]
@@ -9027,11 +9051,13 @@ dependencies = [
  "http",
  "log",
  "model",
+ "parking_lot",
  "rusty-leveldb",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "tao",
+ "tempfile",
  "tokio",
  "ttf-parser",
  "url",

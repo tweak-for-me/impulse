@@ -323,8 +323,8 @@ mod tests {
     #[test]
     fn japanese_formats_session_counts_with_the_same_wording() {
         let texts = texts("ja");
-        assert_eq!(texts.formatted(key::TRAINER_SESSIONS, &[("count", 1u32.into())]).as_ref(), "1 セッション");
-        assert_eq!(texts.formatted(key::TRAINER_SESSIONS, &[("count", 3u32.into())]).as_ref(), "3 セッション");
+        assert_eq!(texts.formatted(key::TRAINER_SESSIONS, &[("count", Arg::Num(1.))]).as_ref(), "1 セッション");
+        assert_eq!(texts.formatted(key::TRAINER_SESSIONS, &[("count", Arg::Num(3.))]).as_ref(), "3 セッション");
         assert_eq!(texts.digits("3,645 1.5"), "3,645 1.5");
     }
 

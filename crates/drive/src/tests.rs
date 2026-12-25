@@ -1,18 +1,23 @@
+#[path = "fake.rs"]
+mod fake;
+
 use std::{
     collections::HashMap,
     fs,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::Arc,
     thread::{self, JoinHandle},
 };
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use futures::executor::block_on;
 use model::{Cloud, CloudAccount, FailureKind};
+use parking_lot::Mutex;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use tempfile::TempDir;
 use url::Url;
 
 use crate::{
@@ -21,9 +26,6 @@ use crate::{
     http, oauth,
 };
 use fake::{Request, Response, serve};
-
-#[path = "fake.rs"]
-mod fake;
 
 const EMAIL: &str = "me@example.com";
 const PAGE: usize = 2;
@@ -170,13 +172,14 @@ struct Rig {
     store: Shared,
     service: Service,
     file: PathBuf,
+    _temp: TempDir,
 }
 
 impl Rig {
-    fn new(name: &str, signed_in: bool) -> Self {
+    fn new(signed_in: bool) -> Self {
         let store = Shared::default();
         let handler = store.clone();
-        let base = serve(move |request, base| respond(&mut handler.lock().unwrap(), request, base));
+        let base = serve(move |request, base| respond(&mut handler.lock(), request, base));
         let service = Service {
             auth: format!("{base}/auth"),
             token: format!("{base}/token"),
@@ -185,17 +188,16 @@ impl Rig {
             upload: format!("{base}/upload/drive/v3"),
             retry_ms: &[1, 1],
         };
-        let dir = std::env::temp_dir().join(format!("impulse-drive-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let file = dir.join("drive.session");
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("drive.session");
         if signed_in {
             disk::write_sealed(&file, &Saved { refresh_token: "refresh-token-1".to_owned(), email: EMAIL.to_owned() }).unwrap();
         }
-        Self { drive: Drive::with(service.clone(), file.clone()), store, service, file }
+        Self { drive: Drive::with(service.clone(), file.clone()), store, service, file, _temp: temp }
     }
 
     fn calls(&self, call: &str) -> usize {
-        self.store.lock().unwrap().calls.iter().filter(|seen| *seen == call).count()
+        self.store.lock().calls.iter().filter(|seen| *seen == call).count()
     }
 }
 
@@ -214,7 +216,7 @@ fn browse(consent: &str, targets: &'static [&str]) -> JoinHandle<()> {
 
 #[test]
 fn the_browsers_answer_signs_in_and_the_sign_in_stays_sealed_between_runs() {
-    let rig = Rig::new("signin", false);
+    let rig = Rig::new(false);
     assert_eq!(rig.drive.account(), None);
     let consent = rig.drive.sign_in().unwrap();
     let browser = browse(&consent.url, &["/favicon.ico", "/?code=the-code&state=another", "/?code=the-code&state={state}"]);
@@ -232,8 +234,8 @@ fn the_browsers_answer_signs_in_and_the_sign_in_stays_sealed_between_runs() {
 
 #[test]
 fn a_sign_in_that_names_no_address_keeps_nothing() {
-    let rig = Rig::new("noaddress", false);
-    rig.store.lock().unwrap().no_address = true;
+    let rig = Rig::new(false);
+    rig.store.lock().no_address = true;
     let consent = rig.drive.sign_in().unwrap();
     let browser = browse(&consent.url, &["/?code=the-code&state={state}"]);
     assert_eq!(block_on(consent.done).unwrap_err().kind, FailureKind::Refused);
@@ -243,7 +245,7 @@ fn a_sign_in_that_names_no_address_keeps_nothing() {
 
 #[test]
 fn a_user_who_declines_ends_the_wait() {
-    let rig = Rig::new("decline", false);
+    let rig = Rig::new(false);
     let consent = rig.drive.sign_in().unwrap();
     let browser = browse(&consent.url, &["/?error=access_denied&state={state}"]);
     assert_eq!(block_on(consent.done).unwrap_err().kind, FailureKind::Refused);
@@ -259,7 +261,7 @@ fn read(drive: &Drive, handle: &str) -> Vec<u8> {
 
 #[test]
 fn objects_list_across_pages_and_are_read_replaced_and_deleted() {
-    let rig = Rig::new("files", true);
+    let rig = Rig::new(true);
     let put = |name: &str, bytes: &[u8], replace: Option<&str>| block_on(rig.drive.put(name, bytes.to_vec(), replace)).unwrap();
     let (a, b, c) = (put("a.json", b"one", None), put("b.json", b"two", None), put("a.json", b"three", None));
     assert_ne!(a.handle, c.handle, "a name repeats, the handle tells them apart");
@@ -277,7 +279,7 @@ fn objects_list_across_pages_and_are_read_replaced_and_deleted() {
     let large = vec![b'x'; (5 << 20) + 1];
     assert_eq!(put("b.json", &large, Some(&b.handle)).handle, b.handle);
     assert_eq!(rig.calls(&format!("PATCH /upload/drive/v3/files/{}", b.handle)), 2);
-    assert_eq!(rig.calls(&format!("PUT /session/{}", rig.store.lock().unwrap().made)), 1);
+    assert_eq!(rig.calls(&format!("PUT /session/{}", rig.store.lock().made)), 1);
     assert_eq!(read(&rig.drive, &b.handle), large);
 
     block_on(rig.drive.delete(&a.handle)).unwrap();
@@ -289,13 +291,13 @@ fn objects_list_across_pages_and_are_read_replaced_and_deleted() {
 
 #[test]
 fn a_file_goes_up_in_one_request_and_comes_down_as_a_stream() {
-    let rig = Rig::new("stream", true);
+    let rig = Rig::new(true);
     let file = rig.file.with_file_name("clip.mp4");
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(&file, b"clip bytes").unwrap();
     let sent = block_on(rig.drive.upload("f-clip.mp4", file.clone())).unwrap();
     assert_eq!((sent.name.as_str(), sent.size), ("f-clip.mp4", 10));
-    assert_eq!(rig.store.lock().unwrap().calls, ["POST /token", "POST /upload/drive/v3/files"]);
+    assert_eq!(rig.store.lock().calls, ["POST /token", "POST /upload/drive/v3/files"]);
     assert_eq!(read(&rig.drive, &sent.handle), b"clip bytes");
 
     assert_eq!(block_on(rig.drive.open("missing")).err().unwrap().kind, FailureKind::NotFound);
@@ -305,31 +307,31 @@ fn a_file_goes_up_in_one_request_and_comes_down_as_a_stream() {
 
 #[test]
 fn bytes_holding_the_parts_boundary_go_through_a_session_whole_again_on_a_retry() {
-    let rig = Rig::new("session", true);
+    let rig = Rig::new(true);
     let file = rig.file.with_file_name("odd.png");
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     let bytes = format!("before {} after", crate::files::BOUNDARY).into_bytes();
     fs::write(&file, &bytes).unwrap();
-    rig.store.lock().unwrap().busy_body = 1;
+    rig.store.lock().busy_body = 1;
     let sent = block_on(rig.drive.upload("f-odd.png", file)).unwrap();
     assert_eq!(rig.calls("POST /upload/drive/v3/files"), 1, "the session");
-    assert_eq!(rig.calls(&format!("PUT /session/{}", rig.store.lock().unwrap().made)), 2, "the body went twice");
-    let kept = rig.store.lock().unwrap().files.iter().find(|file| file.0 == sent.handle).unwrap().2.clone();
+    assert_eq!(rig.calls(&format!("PUT /session/{}", rig.store.lock().made)), 2, "the body went twice");
+    let kept = rig.store.lock().files.iter().find(|file| file.0 == sent.handle).unwrap().2.clone();
     assert_eq!(kept, bytes, "the second time whole, from the start");
 }
 
 #[test]
 fn an_expired_token_is_renewed_once_and_a_revoked_sign_in_is_forgotten() {
-    let rig = Rig::new("renew", true);
+    let rig = Rig::new(true);
     block_on(rig.drive.list()).unwrap();
     block_on(rig.drive.list()).unwrap();
     assert_eq!(rig.calls("POST /token"), 1, "the token is kept");
-    rig.store.lock().unwrap().generation += 1;
+    rig.store.lock().generation += 1;
     block_on(rig.drive.list()).unwrap();
     assert_eq!(rig.calls("POST /token"), 2);
 
     {
-        let mut store = rig.store.lock().unwrap();
+        let mut store = rig.store.lock();
         store.generation += 1;
         store.revoked = true;
     }
@@ -339,18 +341,18 @@ fn an_expired_token_is_renewed_once_and_a_revoked_sign_in_is_forgotten() {
 
 #[test]
 fn a_busy_answer_is_retried_and_a_full_drive_is_told() {
-    let rig = Rig::new("busy", true);
-    rig.store.lock().unwrap().busy = 2;
+    let rig = Rig::new(true);
+    rig.store.lock().busy = 2;
     assert!(block_on(rig.drive.list()).unwrap().is_empty());
-    rig.store.lock().unwrap().busy = 3;
+    rig.store.lock().busy = 3;
     assert_eq!(block_on(rig.drive.list()).unwrap_err().kind, FailureKind::Internal, "the pauses ran out");
-    rig.store.lock().unwrap().full = true;
+    rig.store.lock().full = true;
     assert_eq!(block_on(rig.drive.put("a.json", vec![1], None)).unwrap_err().kind, FailureKind::Full);
 }
 
 #[test]
 fn a_server_that_is_not_there_is_offline_and_no_sign_out() {
-    let rig = Rig::new("offline", true);
+    let rig = Rig::new(true);
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let drive = Drive::with(Service { token: format!("http://127.0.0.1:{port}/token"), ..rig.service.clone() }, rig.file.clone());
     assert_eq!(block_on(drive.list()).unwrap_err().kind, FailureKind::Offline);
@@ -389,7 +391,7 @@ fn the_address_is_read_from_an_id_token() {
 
 #[test]
 fn a_call_begun_under_one_sign_in_does_not_go_on_under_another() {
-    let rig = Rig::new("epoch", true);
+    let rig = Rig::new(true);
     let before = rig.drive.0.epoch();
     block_on(rig.drive.sign_out());
     let consent = rig.drive.sign_in().unwrap();

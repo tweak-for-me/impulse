@@ -2,50 +2,49 @@
 //! filters), this device's; `progress.json` (found pins) and `presets/<id>.json` (the user's categories, groups, icons and
 //! pins), whose records carry ids and change stamps and a delete leaves a tombstone, so two copies can merge record by record.
 
-mod changes;
-mod erase;
-mod gate;
-mod ident;
+mod files;
 mod import;
 mod layers;
-mod legacy;
 mod own;
 mod packs;
+mod pins;
 mod records;
 mod replica;
-mod restore;
 mod stack;
+#[cfg(test)]
+pub(crate) mod tests;
 mod view;
-mod views;
 
-use std::rc::Rc;
+use std::{cell::OnceCell, rc::Rc};
 
-use model::{Frame, Map, Pin, Point, Ref};
+use model::{Map, Ref};
+use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
-use self::records::{Flags, delete, flip, is_on, stamp, touch};
-use self::views::Views;
+pub(crate) use self::{
+    files::last_look,
+    replica::{Replica, Unread, readable},
+};
 pub use self::{
-    changes::{Added, Changes},
-    erase::kept,
-    gate::{Claim, claim, wait},
-    ident::{Known, known},
+    files::{Claim, Known, claim, kept, known, wait},
     import::Imported,
-    layers::{Category, Face, Group, GroupDiff, Hide, Layers},
+    layers::{Category, Face, Group, GroupDiff, Hide, Layers, Tally},
     own::{IconRef, Link, OwnCategory, OwnGroup, OwnIcon},
-    packs::{Export, Pack, PackCounts, PackFile, PackFit, PackFound, PackInfo, PackShare},
+    packs::{Added, Changes, Export, Pack, PackCounts, PackFile, PackFit, PackFound, PackInfo, PackShare},
+    pins::{Origin, PinEdit, UserPin},
     replica::{Merge, Merged},
     stack::pack_of,
-    view::{Builtin, Filters, LayerChange, Look, View},
-    views::{CurrentView, SavedView},
+    view::{Builtin, CurrentView, Filters, LayerChange, Look, SavedView, View},
+};
+use self::{
+    files::{Ident, Parts, take_over},
+    records::{Flags, flip, is_on},
+    view::Views,
 };
 // The sync's tests merge without a claim; the app goes through `Claim::merge`.
-pub(crate) use self::ident::last_look;
 #[cfg(test)]
 pub(crate) use self::replica::merge_files;
-pub(crate) use self::replica::{Replica, Unread, readable};
-use self::{ident::Ident, legacy::Parts};
-use crate::storage::{self, MapFiles, Paths, Stored};
+use crate::storage::{Paths, Stored};
 
 /// Colors of the user's own pins, new ones taking the next.
 pub const PALETTE: [u32; 6] = [0x10BDDB, 0xF5C542, 0xFF6B6B, 0x7BD88F, 0xB28DFF, 0xF2F5EE];
@@ -54,6 +53,7 @@ pub const PALETTE: [u32; 6] = [0x10BDDB, 0xF5C542, 0xFF6B6B, 0x7BD88F, 0xB28DFF,
 pub fn palette(nth: usize) -> u32 {
     PALETTE[nth % PALETTE.len()]
 }
+
 /// The preset new pins go to.
 const MINE: &str = "mine";
 
@@ -110,111 +110,17 @@ struct Preset {
     pins: Vec<UserPin>,
     /// First live slot per ID. Edits do not move pins.
     #[serde(skip)]
-    slots: std::cell::OnceCell<Rc<rustc_hash::FxHashMap<Rc<str>, usize>>>,
+    slots: OnceCell<Rc<FxHashMap<Rc<str>, usize>>>,
     /// My map as last exported as a pack.
     #[serde(skip_serializing_if = "Option::is_none")]
     pack: Option<PackInfo>,
-}
-
-/// A change of a user's pin; its id, stamps and tombstone stay `Saved`'s.
-pub enum PinEdit {
-    Name(String),
-    Description(String),
-    Color(u32),
-    /// A kept `map::media` name, once.
-    AddMedia(String),
-    RemoveMedia(String),
-    /// `None`: MY PINS, the pins of no group.
-    Group(Option<Link>),
-    /// `None`: its group's.
-    Icon(Option<IconRef>),
-}
-
-/// A pin of the user's own. One with a game `position` is there and `at` shows it; one without is at `at`.
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct UserPin {
-    pub id: Rc<str>,
-    /// A plane point.
-    pub at: (f64, f64),
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub position: Option<[f64; 3]>,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub description: String,
-    /// Its color without a group; in one, the group's.
-    pub color: u32,
-    /// `None`, or a group gone: MY PINS.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group: Option<Link>,
-    /// `None`: its group's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon: Option<IconRef>,
-    /// Its pictures and clips, as `map::media` names them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub media: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub origin: Option<Origin>,
-    /// Imported: its id in the user's account at the map's source. A field of its own, so older builds still read the file.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub account: Option<String>,
-    /// `stamp`s: the order pins show in, and which copy of a pin wins.
-    #[serde(default)]
-    pub created: u64,
-    #[serde(default)]
-    pub updated: u64,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub deleted: bool,
-}
-
-/// A group's pins as counted, and those found.
-#[derive(Clone, Copy, Default, PartialEq, Debug)]
-pub struct Tally {
-    pub found: usize,
-    pub total: usize,
-}
-
-impl Tally {
-    pub fn add(&mut self, found: bool) {
-        self.total += 1;
-        self.found += usize::from(found);
-    }
-}
-
-impl<'a> std::iter::Sum<&'a Tally> for Tally {
-    fn sum<I: Iterator<Item = &'a Tally>>(tallies: I) -> Self {
-        tallies.fold(Self::default(), |sum, tally| Self { found: sum.found + tally.found, total: sum.total + tally.total })
-    }
-}
-
-/// Where a user's pin came from, when not made by hand.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Origin {
-    /// A copy of the map's pin of this id, which it stands in for: that one is hidden and found through this one.
-    Clone(String),
-}
-
-impl UserPin {
-    fn new(at: Point, position: Option<[f64; 3]>, color: u32) -> Self {
-        let (id, now) = (storage::random_hex::<16>().into(), stamp(0));
-        Self { id, at: (at.x, at.y), position, color, created: now, updated: now, ..Self::default() }
-    }
-
-    /// The map's pin this one stands in for.
-    pub fn stands_for(&self) -> Option<&str> {
-        match &self.origin {
-            Some(Origin::Clone(id)) => Some(id),
-            None => None,
-        }
-    }
 }
 
 impl Saved {
     /// Map `id`'s state; one without any hides what its source hides by default. The first load of a map takes over
     /// the file older builds kept (blocking, tiny).
     pub fn load(paths: &Paths, id: &Ref, map: &Map) -> Self {
-        gate::wait(id);
+        wait(id);
         let files = paths.map_files(id);
         // Kept in memory only: the older file stays for the next load to try again, nothing written over it.
         if let Err(failed) = take_over(paths, id, &files) {
@@ -262,6 +168,11 @@ impl Saved {
         *saved.progress.get_mut() = progress;
         *saved.mine.get_mut() = mine;
         saved
+    }
+
+    /// Whether what changes reaches the disk: not while the state is kept in memory only.
+    pub fn writes(&self) -> bool {
+        self.progress.saves()
     }
 
     /// What the marks or the records hold has not reached the disk.
@@ -333,103 +244,4 @@ impl Saved {
             self.toggle_hidden(id);
         }
     }
-
-    /// A pin of the user's at `at`, of the player's game `position` if given, shown with the rest; its id.
-    /// In `group`, or of none (MY PINS).
-    pub fn add_pin(&mut self, at: Point, position: Option<[f64; 3]>, name: String, group: Option<Link>) -> Rc<str> {
-        let color = palette(self.my_pins().count());
-        let group = group.filter(|group| group.pack().is_none());
-        self.push(UserPin { name, group, ..UserPin::new(at, position, color) })
-    }
-
-    /// `map`'s `pin` as one of the user's in its group, standing in for it: the original hides. Its id.
-    pub fn clone_pin(&mut self, map: &Map, pin: &Pin) -> Rc<str> {
-        let (name, description, origin) = (pin.name.clone(), pin.description.clone(), Some(Origin::Clone(pin.id.clone())));
-        let category = &map.categories[pin.group.0];
-        let group = Some(Link::Map(category.groups[pin.group.1].id.clone()));
-        self.set_hidden(&pin.id, true);
-        self.push(UserPin { name, description, group, origin, ..UserPin::new(pin.at, pin.position, category.color) })
-    }
-
-    fn push(&mut self, pin: UserPin) -> Rc<str> {
-        let id = pin.id.clone();
-        let loose = pin.group.is_none();
-        let mine = self.mine.get_mut();
-        if let Some(slots) = mine.slots.get_mut() {
-            Rc::make_mut(slots).insert(id.clone(), mine.pins.len());
-        }
-        mine.pins.push(pin);
-        // MY PINS shows the new one; a pin in a group shows with it.
-        if loose && !self.view.pins_shown() {
-            self.view.get_mut().toggle_pins();
-        }
-        id
-    }
-
-    /// Puts pin `id` at the game `position`: the one way its height changes.
-    pub fn place_pin(&mut self, id: &str, position: [f64; 3], frame: &Frame) {
-        let at = frame.to_map(position);
-        self.touch_pin(id, |pin| (pin.at, pin.position) = ((at.x, at.y), Some(position)));
-    }
-
-    /// Moves pin `id` to `at` on the plane: its game position keeps its height, and needs `frame` for the rest.
-    pub fn move_pin(&mut self, id: &str, at: Point, frame: Option<&Frame>) {
-        self.touch_pin(id, |pin| {
-            pin.at = (at.x, at.y);
-            pin.position = pin.position.zip(frame).map(|(position, frame)| frame.to_game(at, frame.height(position)));
-        });
-    }
-
-    /// A pack's group or icon is never one of My map's: a pack may go.
-    pub fn edit_pin(&mut self, id: &str, edit: PinEdit) {
-        self.touch_pin(id, |pin| match edit {
-            PinEdit::Name(name) => pin.name = name,
-            PinEdit::Description(text) => pin.description = text,
-            PinEdit::Color(color) => pin.color = color,
-            PinEdit::AddMedia(name) if !pin.media.contains(&name) => pin.media.push(name),
-            PinEdit::AddMedia(_) => {}
-            PinEdit::RemoveMedia(name) => pin.media.retain(|kept| *kept != name),
-            PinEdit::Group(Some(group)) if group.pack().is_some() => {}
-            PinEdit::Icon(Some(IconRef::Own(icon))) if pack_of(&icon).is_some() => {}
-            PinEdit::Group(group) => pin.group = group,
-            PinEdit::Icon(icon) => pin.icon = icon,
-        });
-    }
-
-    pub fn delete_pin(&mut self, id: &str) {
-        if let Some(at) = self.mine.slot(id) {
-            let mine = self.mine.get_mut();
-            delete(&mut mine.pins[at..=at], id);
-            mine.slots.take();
-        }
-    }
-
-    fn touch_pin(&mut self, id: &str, change: impl FnOnce(&mut UserPin)) {
-        if let Some(at) = self.mine.slot(id) {
-            touch(&mut self.mine.get_mut().pins[at..=at], id, change);
-        }
-    }
 }
-
-/// Moves in what an older build kept for map `id`, when this one has no folder for it (blocking, tiny). An error holds
-/// what was read and not moved, if anything was.
-fn take_over(paths: &Paths, id: &Ref, files: &MapFiles) -> Result<(), Box<(anyhow::Error, Option<Parts>)>> {
-    if !files.dir().is_dir()
-        && let Some(full) = paths.unbounded_map_dir(id).filter(|dir| dir.is_dir())
-        && let Err(e) = std::fs::rename(&full, files.dir())
-    {
-        // Not made again under the short name: that would hide the folder that is there.
-        return Err(Box::new((anyhow::Error::new(e).context("map state folder not moved to its shorter name"), None)));
-    }
-    if files.dir().is_dir() {
-        return Ok(());
-    }
-    match legacy::read(&paths.map_state(), id) {
-        Ok(None) => Ok(()),
-        Ok(Some(parts)) => legacy::publish(&parts, files).map_err(|e| Box::new((e, Some(parts)))),
-        Err(e) => Err(Box::new((e.into(), None))),
-    }
-}
-
-#[cfg(test)]
-pub(crate) mod tests;

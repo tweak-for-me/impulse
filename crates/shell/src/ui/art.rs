@@ -6,7 +6,7 @@ use std::{io::Cursor, path::PathBuf, sync::Arc};
 use anyhow::{Result, bail};
 use futures::future::BoxFuture;
 use gpui_kit::{
-    App, Global, ImageSource, RenderImage,
+    App, Global, ImageSource, RenderImage, Window,
     http_client::{AsyncBody, HttpClient, Request, Response, StatusCode, Url, http::HeaderValue},
 };
 use image::{DynamicImage, Frame, ImageFormat, ImageReader, Limits};
@@ -63,6 +63,13 @@ pub fn source(image: Image) -> ImageSource {
     match image {
         Image::Url(url) => url.into(),
         Image::File(path) => path.into(),
+    }
+}
+
+/// Lets go of `images` in the window's atlas.
+pub fn drop_images(images: impl IntoIterator<Item = Arc<RenderImage>>, window: &mut Window) {
+    for image in images {
+        let _ = window.drop_image(image);
     }
 }
 

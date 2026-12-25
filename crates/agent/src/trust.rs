@@ -31,15 +31,16 @@ pub fn check(path: &Path, publishers: &[&str]) -> Result<()> {
         dwProvFlags: WTD_CACHE_ONLY_URL_RETRIEVAL,
         ..Default::default()
     };
-    let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
-    // SAFETY: `data` and `file` outlive both calls; the state is released by the close action.
-    let (status, signer) = unsafe {
-        let status = WinVerifyTrust(ptr::null_mut(), &mut action, (&raw mut data).cast());
-        let signer = signer(data.hWVTStateData);
-        data.dwStateAction = WTD_STATEACTION_CLOSE;
-        WinVerifyTrust(ptr::null_mut(), &mut action, (&raw mut data).cast());
-        (status, signer)
+    let verify = |data: &mut WINTRUST_DATA| {
+        let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+        // SAFETY: `data` is complete, and `file` and `wide`, which it points to, outlive the call.
+        unsafe { WinVerifyTrust(ptr::null_mut(), &mut action, (&raw mut *data).cast()) }
     };
+    let status = verify(&mut data);
+    // SAFETY: the state the verification just left open.
+    let signer = unsafe { signer(data.hWVTStateData) };
+    data.dwStateAction = WTD_STATEACTION_CLOSE;
+    verify(&mut data);
     match (status, signer) {
         (0, Some(name)) if publishers.contains(&name.as_str()) => Ok(()),
         (0, name) => {
@@ -50,21 +51,19 @@ pub fn check(path: &Path, publishers: &[&str]) -> Result<()> {
     }
 }
 
-/// The leaf certificate's display name.
+/// The leaf certificate's display name, from a verification's open `state`.
 unsafe fn signer(state: HANDLE) -> Option<String> {
-    // SAFETY: the pointers come from WinTrust's own verification state and are checked for null.
-    unsafe {
-        let data = WTHelperProvDataFromStateData(state);
-        if data.is_null() {
-            return None;
-        }
-        let signer = WTHelperGetProvSignerFromChain(data, 0, 0, 0);
-        if signer.is_null() || (*signer).csCertChain == 0 {
-            return None;
-        }
-        let cert = (*(*signer).pasCertChain).pCert;
-        let mut name = [0u16; 256];
-        let len = CertGetNameStringW(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, ptr::null(), name.as_mut_ptr(), name.len() as u32) as usize;
-        (len > 1).then(|| String::from_utf16_lossy(&name[..len - 1]))
+    // SAFETY: the caller's state is open.
+    let data = unsafe { WTHelperProvDataFromStateData(state) };
+    if data.is_null() {
+        return None;
     }
+    // SAFETY: the open state's own data.
+    let signer = unsafe { WTHelperGetProvSignerFromChain(data, 0, 0, 0).as_ref() }.filter(|signer| signer.csCertChain > 0)?;
+    // SAFETY: a chain that is not empty starts with the leaf certificate.
+    let cert = unsafe { (*signer.pasCertChain).pCert };
+    let mut name = [0u16; 256];
+    // SAFETY: a certificate of the open state, and a buffer of the length given.
+    let len = unsafe { CertGetNameStringW(cert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, ptr::null(), name.as_mut_ptr(), name.len() as u32) };
+    (len > 1).then(|| String::from_utf16_lossy(&name[..len as usize - 1]))
 }

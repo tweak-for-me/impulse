@@ -1,4 +1,4 @@
-//! Binding a hotkey by pressing its keys or buttons.
+//! Binding a hotkey by pressing it: the capture takes every key and button until it ends, and hides them from every app.
 
 use client::bindings::{Choice, Target};
 use futures::StreamExt;
@@ -33,7 +33,7 @@ impl Hotkeys {
         if again || !window.is_window_active() {
             return;
         }
-        let Some(mut steps) = self.input.update(cx, |input, cx| input.capture(cx)) else { return };
+        let mut steps = self.input.update(cx, |input, cx| input.capture(cx));
         let task = cx.spawn(async move |hotkeys, cx| {
             while let Some(step) = steps.next().await {
                 if hotkeys.update(cx, |hotkeys, cx| hotkeys.step(step, cx)).is_err() {

@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, App, Context, Div, ElementId, Entity, IntoElement, Render, SharedString, Stateful, Window,
-    component::{h_flex, v_flex},
+    component::{h_flex, input::InputState, v_flex},
     div,
     prelude::*,
     px,
@@ -75,6 +75,13 @@ pub fn form_buttons<V: 'static>(
 /// centered card would jump. None without a host (a window made without `Root`).
 pub fn show(dialog: Dialog, window: &mut Window, cx: &mut App) -> Option<DialogHandle> {
     Dialogs::of(window, cx).map(|dialogs| dialogs.open(dialog.at_top(), window, cx))
+}
+
+/// [`show`], with the focus in `field`: asked for once the dialog took it for its card.
+pub fn show_at(field: &Entity<InputState>, dialog: Dialog, window: &mut Window, cx: &mut App) -> Option<DialogHandle> {
+    let shown = show(dialog, window, cx);
+    field.update(cx, |field, cx| field.focus(window, cx));
+    shown
 }
 
 /// A message's or a form's box around `body`, padded, under its title. With a `close` it has a ×; without, only the body's

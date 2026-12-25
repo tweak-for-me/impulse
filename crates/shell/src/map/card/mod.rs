@@ -15,16 +15,19 @@ use gpui_kit::{
 };
 use model::Pin;
 use tweak_ui::widgets::{Pager, pager};
+use video::ID3D11Device;
 
 use super::{
     board::{Board, BoardEvent},
-    kept::KeptPictures,
     markers::Images,
+    pictures::KeptPictures,
 };
 use crate::{
     Load,
     ui::{
-        Look, key, redraw_on,
+        Look,
+        art::drop_images,
+        key, redraw_on,
         text::{Texts, t},
     },
 };
@@ -33,7 +36,6 @@ use lightbox::Lightbox;
 use mark::Form;
 use parts::Confirm;
 use pin::Details;
-use video::ID3D11Device;
 
 // The card's picture, 16:9 across it.
 const PICTURE: f32 = 190.;
@@ -90,12 +92,7 @@ impl Card {
     ) -> Self {
         let form = Form::new(&board, window, cx);
         redraw_on(&[&board, &pictures], cx);
-        // Hidden, the clip would keep the GPU and wake for frames nothing draws; shown, `render` starts it again.
-        cx.observe_window_visibility(window, |card, visibility, _, cx| match visibility {
-            WindowVisibility::Hidden => card.clip = None,
-            WindowVisibility::Visible => cx.notify(),
-        })
-        .detach();
+        cx.observe_window_visibility(window, Self::visibility_changed).detach();
         let view = cx.entity_id();
         cx.on_release(move |card: &mut Self, cx| card.pictures.update(cx, |pictures, cx| pictures.release(view, cx))).detach();
         cx.observe_global::<Look>(|card, _| card.stale.extend(card.images.clear())).detach();
@@ -104,28 +101,7 @@ impl Card {
             cx.notify();
         })
         .detach();
-        cx.subscribe_in(&board, window, |card, board, event: &BoardEvent, window, cx| match event {
-            // Pin indexes may point elsewhere in a fresher copy; the open pin stays, found by id.
-            BoardEvent::Installed { .. } => {
-                card.form.dismiss(window, cx);
-                card.close_lightbox(window, cx);
-                (card.confirm, card.clip) = (None, None);
-                card.details = Details::of(board.read(cx), cx);
-                card.stale.extend(card.images.clear());
-            }
-            BoardEvent::Selected => {
-                card.form.dismiss(window, cx);
-                card.close_lightbox(window, cx);
-                (card.confirm, card.mark_shown, card.photo) = (None, None, false);
-                card.details = Details::of(board.read(cx), cx);
-                card.fill_mark(board, window, cx);
-            }
-            BoardEvent::MarkAdded => card.form.rename(window, cx),
-            BoardEvent::MarkMoved => card.refill_mark(window, cx),
-            BoardEvent::Filtered => card.details = Details::of(board.read(cx), cx),
-            _ => {}
-        })
-        .detach();
+        cx.subscribe_in(&board, window, Self::board_event).detach();
         Self {
             board,
             video_dir,
@@ -145,6 +121,38 @@ impl Card {
             stale: Vec::new(),
             bounds: Bounds::default(),
             _flash: Task::ready(()),
+        }
+    }
+
+    /// Hidden, the clip would keep the GPU and wake for frames nothing draws; shown, `render` starts it again.
+    fn visibility_changed(&mut self, visibility: WindowVisibility, _: &mut Window, cx: &mut Context<Self>) {
+        match visibility {
+            WindowVisibility::Hidden => self.clip = None,
+            WindowVisibility::Visible => cx.notify(),
+        }
+    }
+
+    fn board_event(&mut self, board: &Entity<Board>, event: &BoardEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            // Pin indexes may point elsewhere in a fresher copy; the open pin stays, found by id.
+            BoardEvent::Installed { .. } => {
+                self.form.dismiss(window, cx);
+                self.close_lightbox(window, cx);
+                (self.confirm, self.clip) = (None, None);
+                self.details = Details::of(board.read(cx), cx);
+                self.stale.extend(self.images.clear());
+            }
+            BoardEvent::Selected => {
+                self.form.dismiss(window, cx);
+                self.close_lightbox(window, cx);
+                (self.confirm, self.mark_shown, self.photo) = (None, None, false);
+                self.details = Details::of(board.read(cx), cx);
+                self.fill_mark(board, window, cx);
+            }
+            BoardEvent::MarkAdded => self.form.rename(window, cx),
+            BoardEvent::MarkMoved => self.refill_mark(window, cx),
+            BoardEvent::Filtered => self.details = Details::of(board.read(cx), cx),
+            _ => {}
         }
     }
 
@@ -202,9 +210,7 @@ impl Card {
         self.clip = None;
         self.stale.extend(self.images.clear());
         self.follow_kept(None, window, cx);
-        for image in self.stale.drain(..) {
-            let _ = window.drop_image(image);
-        }
+        drop_images(self.stale.drain(..), window);
     }
 
     /// The clip due on screen, on the card or in the lightbox, and the window's GPU it plays on.
@@ -248,9 +254,7 @@ impl Render for Card {
             let mark = open.map(|mark| (mark.id.clone(), mark.media.clone()));
             self.follow_kept(mark, window, cx);
         }
-        for image in self.stale.drain(..) {
-            let _ = window.drop_image(image);
-        }
+        drop_images(self.stale.drain(..), window);
         let due = self.clip_due(board.read(cx), window);
         if due.as_ref().map(|(playing, device)| (playing, device)) != self.clip.as_ref().map(|clip| (&clip.playing, &clip.device)) {
             self.play(due, cx);

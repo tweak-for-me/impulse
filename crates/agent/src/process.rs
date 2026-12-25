@@ -1,7 +1,7 @@
 //! Finding the game's process by its `Rule`, taking the one its `Pick` names if several match.
 
 use std::{
-    io, mem,
+    io,
     path::{Path, PathBuf},
     ptr, thread,
     time::{Duration, Instant},
@@ -298,9 +298,7 @@ fn candidate(pid: u32) -> Option<Candidate> {
     }
     let age = Duration::from_nanos(now().saturating_sub(process.created) * 100);
 
-    // SAFETY: zeroed counters of the declared size.
-    let mut memory: PROCESS_MEMORY_COUNTERS = unsafe { mem::zeroed() };
-    memory.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    let mut memory = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
     // SAFETY: the guard holds a live process handle and `memory` is a valid output of size `cb`.
     let known = unsafe { GetProcessMemoryInfo(handle.0, &mut memory, memory.cb) } != 0;
     let working_set = if known { memory.WorkingSetSize } else { 0 };

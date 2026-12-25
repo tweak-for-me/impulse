@@ -189,7 +189,7 @@ impl<'a> ProgressTally<'a> {
         original.is_none_or(|id| self.seen.insert(id))
     }
 
-    pub fn add(&mut self, original: Option<&'a str>, found: bool) {
+    pub(crate) fn add(&mut self, original: Option<&'a str>, found: bool) {
         if self.first(original) {
             self.tally.add(found);
         }

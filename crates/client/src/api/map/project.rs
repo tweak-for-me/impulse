@@ -1,4 +1,4 @@
-use std::{cell::OnceCell, io, rc::Rc};
+use std::{cell::OnceCell, io, rc::Rc, task::Poll};
 
 use anyhow::{Result, ensure};
 use model::{Level, Map, Point, Text};
@@ -210,11 +210,11 @@ impl Batch {
             let mut yielded = false;
             std::future::poll_fn(|cx| {
                 if yielded {
-                    return std::task::Poll::Ready(());
+                    return Poll::Ready(());
                 }
                 yielded = true;
                 cx.waker().wake_by_ref();
-                std::task::Poll::Pending
+                Poll::Pending
             })
             .await;
         }

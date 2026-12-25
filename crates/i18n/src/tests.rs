@@ -17,7 +17,7 @@ fn find(tag: &str) -> Language {
 fn a_message_falls_back_to_english_then_to_its_key() {
     let catalog = Catalog::new(xx(), false, [], &[], [("plugin", PLUGIN)]);
     assert_eq!(catalog.text("plugin", "title", &[]), "Réglages");
-    assert_eq!(catalog.text("plugin", "played", &[("hours", 3u32.into())]), "3 hours");
+    assert_eq!(catalog.text("plugin", "played", &[("hours", Arg::Num(3.))]), "3 hours");
     assert_eq!(catalog.text("plugin", "gone", &[]), "gone");
     assert_eq!(catalog.text("other", "title", &[]), "title");
 }
@@ -26,8 +26,8 @@ fn a_message_falls_back_to_english_then_to_its_key() {
 fn a_message_that_cannot_format_falls_back_to_english_then_to_its_key() {
     const LEVEL: &[(&str, &str)] = &[("en", "level = Level { $name }\n"), ("xx", "level = Stufe { $name }\n")];
     let catalog = Catalog::new(xx(), false, [], &[], [("plugin", LEVEL)]);
-    assert_eq!(catalog.text("plugin", "level", &[("name", "Ann".into())]), "Stufe Ann");
-    assert_eq!(catalog.text("plugin", "level", &[("other", "Ann".into())]), "level");
+    assert_eq!(catalog.text("plugin", "level", &[("name", Arg::Str("Ann"))]), "Stufe Ann");
+    assert_eq!(catalog.text("plugin", "level", &[("other", Arg::Str("Ann"))]), "level");
     const PARTIAL: &[(&str, &str)] = &[("en", "level = Level\n"), ("xx", "level = Stufe { $name }\n")];
     let catalog = Catalog::new(xx(), false, [], &[], [("plugin", PARTIAL)]);
     assert_eq!(catalog.text("plugin", "level", &[]), "Level");
@@ -67,23 +67,23 @@ fn english_is_the_shipped_message_past_overrides_and_none_in_english() {
 #[test]
 fn plurals_follow_the_number() {
     let catalog = Catalog::new(Language::english(), false, [], &[], [("plugin", PLUGIN)]);
-    assert_eq!(catalog.text("plugin", "played", &[("hours", 1u32.into())]), "1 hour");
-    assert_eq!(catalog.text("plugin", "played", &[("hours", 1.5.into())]), "1.5 hours");
+    assert_eq!(catalog.text("plugin", "played", &[("hours", Arg::Num(1.))]), "1 hour");
+    assert_eq!(catalog.text("plugin", "played", &[("hours", Arg::Num(1.5))]), "1.5 hours");
 }
 
 #[test]
 fn french_plurals_count_zero_as_one() {
     const MODS: &[(&str, &str)] = &[("fr", "mods = { $count ->\n    [one] { $count } mod\n   *[other] { $count } mods\n}\n")];
     let catalog = Catalog::new(find("fr"), false, [], &[], [("plugin", MODS)]);
-    assert_eq!(catalog.text("plugin", "mods", &[("count", 0u32.into())]), "0 mod");
-    assert_eq!(catalog.text("plugin", "mods", &[("count", 2u32.into())]), "2 mods");
+    assert_eq!(catalog.text("plugin", "mods", &[("count", Arg::Num(0.))]), "0 mod");
+    assert_eq!(catalog.text("plugin", "mods", &[("count", Arg::Num(2.))]), "2 mods");
 }
 
 #[test]
 fn the_pseudo_locale_stretches_the_message_but_not_its_arguments() {
     const HELLO: &[(&str, &str)] = &[("en", "hello = Hi { $name }!\n")];
     let catalog = Catalog::new(Language::english(), true, [], &[], [("plugin", HELLO)]);
-    assert_eq!(catalog.text("plugin", "hello", &[("name", "Ann".into())]), "[Hî ~]Ann[!]");
+    assert_eq!(catalog.text("plugin", "hello", &[("name", Arg::Str("Ann"))]), "[Hî ~]Ann[!]");
 }
 
 #[test]

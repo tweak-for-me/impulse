@@ -4,9 +4,7 @@ use std::path::Path;
 
 use blocking::unblock;
 use futures::{FutureExt, channel::mpsc::UnboundedSender, future::BoxFuture, stream::BoxStream};
-use model::{Elsewhere, Failure, FailureKind, Part, Ref, Step};
-
-use model::channel;
+use model::{Elsewhere, Failure, FailureKind, Part, Ref, Step, channel};
 
 use super::{Wand, send};
 use crate::{
@@ -35,7 +33,7 @@ impl model::Setup for Wand {
             })?;
             let install = folder.install();
             // A real install updates itself.
-            let newer = install.as_ref().filter(|install| files::newer(&dir, install, &latest)).map(|_| latest.label());
+            let newer = install.as_ref().filter(|install| files::newer(&dir, install, &latest)).map(|_| latest.label.clone());
             Ok(parts(install.as_ref(), newer))
         })
         .boxed()

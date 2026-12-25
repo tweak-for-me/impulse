@@ -3,11 +3,11 @@
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
-use model::{Failure, FailureKind, MapOffer, Ref, StoreId, Title};
+use model::{MapOffer, Ref, StoreId, Title};
 use sdk::wire;
 
 use super::{NAME, fresh, media, text};
-use crate::scope::Scope;
+use crate::{refused, scope::Scope};
 
 const MOST_TITLES: usize = 10_000;
 const MOST_OFFERS: usize = 256;
@@ -22,10 +22,6 @@ pub fn titles(scope: &Scope, titles: Vec<wire::Title>) -> Result<Vec<Title>> {
 /// A title's map offers; a broken list is `Refused`.
 pub fn offers(scope: &Scope, offers: Vec<wire::MapOffer>) -> Result<Vec<MapOffer>> {
     convert_offers(scope, offers).map_err(refused)
-}
-
-fn refused(error: anyhow::Error) -> anyhow::Error {
-    error.context(Failure::new(FailureKind::Refused))
 }
 
 fn convert_titles(scope: &Scope, titles: Vec<wire::Title>) -> Result<Vec<Title>> {

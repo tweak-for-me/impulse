@@ -5,9 +5,13 @@ use std::sync::Arc;
 
 use client::library::Game;
 use gpui_kit::{
-    App, ClickEvent, Corners, Div, Entity, IntoElement, ObjectFit, Role as Aria, SharedString, Window, component::h_flex, div, image_cache,
-    img, prelude::*, px, retain_all,
+    App, ClickEvent, Corners, Div, Entity, IntoElement, ObjectFit, Role as Aria, SharedString, Window,
+    component::{h_flex, v_flex},
+    div, image_cache, img,
+    prelude::*,
+    px, retain_all,
 };
+use model::MapOffer;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Press, Size, Variant, brackets, button, control, icon, icon_button, panel, panel_inner_radius, rounded_grid, text},
@@ -36,87 +40,79 @@ pub(super) fn linkable(maps: &Maps, cx: &App) -> bool {
 /// The caller gives it a width. `view` is read on a press only: read here, all that moves on the open map would redraw
 /// the page under it.
 pub fn map_panel(view: &Entity<MapView>, maps: &Entity<Maps>, library: &Entity<Library>, game: &Arc<Game>, cx: &App) -> Div {
-    let tk = tokens(cx);
     let maps = maps.read(cx);
     let offer = maps.offers().first();
-    panel(cx)
+    let body = match offer {
+        Some(offer) => preview(offer, view, cx).into_any_element(),
+        None => unmapped(view, maps, library, game, cx).into_any_element(),
+    };
+    panel(cx).relative().flex().flex_col().child(header(offer, view, cx)).child(body).children(brackets(cx))
+}
+
+fn header(offer: Option<&MapOffer>, view: &Entity<MapView>, cx: &App) -> Div {
+    let tk = tokens(cx);
+    let name = offer.map_or_else(|| SharedString::new_static("-"), |offer| offer.name.clone().into());
+    let title = h_flex()
+        .gap(tk.u(1.5))
+        .text_color(tk.color.text_3)
+        .child(text(Text::Meta, t(cx, key::MAP_TITLE), cx))
+        .child(text(Text::Meta, "/", cx).text_color(tk.color.text_4))
+        .child(text(Text::Meta, name, cx));
+    let open = offer
+        .map(|_| icon_button("map", t(cx, key::MAP_OPEN), icon(Icon::Expand.path(), 13., tk.color.text_3), 26., cx).on_press(opens(view)));
+    h_flex()
+        .h(px(34.))
+        .pl(tk.u(3.))
+        .pr(tk.u(1.5))
+        .justify_between()
+        .border_b_1()
+        .border_color(tk.color.stroke_1)
+        .child(title)
+        .children(open)
+}
+
+fn preview(offer: &MapOffer, view: &Entity<MapView>, cx: &App) -> impl IntoElement + use<> {
+    let tk = tokens(cx);
+    let inside = panel_inner_radius(cx);
+    let corners = Corners { bottom_left: inside, bottom_right: inside, ..Corners::default() };
+    let preview = div()
+        .id("map-preview")
         .relative()
-        .flex()
-        .flex_col()
-        .child(
-            h_flex()
-                .h(px(34.))
-                .pl(tk.u(3.))
-                .pr(tk.u(1.5))
-                .justify_between()
-                .border_b_1()
-                .border_color(tk.color.stroke_1)
-                .child(
-                    h_flex()
-                        .gap(tk.u(1.5))
-                        .text_color(tk.color.text_3)
-                        .child(text(Text::Meta, t(cx, key::MAP_TITLE), cx))
-                        .child(text(Text::Meta, "/", cx).text_color(tk.color.text_4))
-                        .child(text(
-                            Text::Meta,
-                            offer.map_or_else(|| SharedString::new_static("-"), |offer| offer.name.clone().into()),
-                            cx,
-                        )),
-                )
-                .when(offer.is_some(), |header| {
-                    header.child(
-                        icon_button("map", t(cx, key::MAP_OPEN), icon(Icon::Expand.path(), 13., tk.color.text_3), 26., cx)
-                            .on_press(opens(view)),
-                    )
-                }),
-        )
-        .child(match offer {
-            Some(offer) => {
-                let inside = panel_inner_radius(cx);
-                let corners = Corners { bottom_left: inside, bottom_right: inside, ..Corners::default() };
-                let preview = div()
-                    .id("map-preview")
-                    .relative()
-                    .h(px(HEIGHT))
-                    .rounded_b(inside)
-                    .overflow_hidden()
-                    .bg(tk.color.sunken)
-                    .cursor_pointer()
-                    .child(rounded_grid(20., tk.color.stroke_1, corners))
-                    // Out of the flow: an image in it takes its own height at the box's width. Its own cache, freed
-                    // with the panel: `img`'s global one keeps every preview until quit.
-                    .when_some(offer.thumbnail.clone(), |preview, url| {
-                        let cache = image_cache(retain_all(SharedString::from(url.clone()))).absolute().top_0().left_0().size_full();
-                        preview.child(cache.child(img(url).size_full().rounded_b(inside).object_fit(ObjectFit::Cover)))
-                    });
-                control(preview, Aria::Button, t(cx, key::MAP_OPEN), cx).on_press(opens(view)).into_any_element()
-            }
-            None => div()
-                .h(px(HEIGHT))
-                .p(tk.u(4.))
-                .flex()
-                .flex_col()
-                .gap(tk.u(3.5))
-                .items_center()
-                .justify_center()
-                .text_center()
-                .child(text(Text::Label, t(cx, key::MAP_NONE), cx).text_color(tk.color.text_4))
-                .when(linkable(maps, cx), |empty| {
-                    empty.child(
-                        button("map-link", t(cx, key::MAP_LINK), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(links(view, game)),
-                    )
-                })
-                // A link whose title has no maps (or whose source left) would otherwise stay for good.
-                .when(linked(library, cx), |empty| {
-                    let library = library.clone();
-                    empty.child(
-                        button("map-unlink", t(cx, key::MAP_UNLINK), Variant::Outline, Role::Neutral, Size::Sm, cx)
-                            .on_press(move |_, _, cx| unlink(&library, cx)),
-                    )
-                })
-                .into_any_element(),
-        })
-        .children(brackets(cx))
+        .h(px(HEIGHT))
+        .rounded_b(inside)
+        .overflow_hidden()
+        .bg(tk.color.sunken)
+        .cursor_pointer()
+        .child(rounded_grid(20., tk.color.stroke_1, corners))
+        // Out of the flow: an image in it takes its own height at the box's width. Its own cache, freed with the
+        // panel: `img`'s global one keeps every preview until quit.
+        .when_some(offer.thumbnail.clone(), |preview, url| {
+            let cache = image_cache(retain_all(SharedString::from(url.clone()))).absolute().top_0().left_0().size_full();
+            preview.child(cache.child(img(url).size_full().rounded_b(inside).object_fit(ObjectFit::Cover)))
+        });
+    control(preview, Aria::Button, t(cx, key::MAP_OPEN), cx).on_press(opens(view))
+}
+
+fn unmapped(view: &Entity<MapView>, maps: &Maps, library: &Entity<Library>, game: &Arc<Game>, cx: &App) -> Div {
+    let tk = tokens(cx);
+    let link = linkable(maps, cx)
+        .then(|| button("map-link", t(cx, key::MAP_LINK), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(links(view, game)));
+    // A link whose title has no maps (or whose source left) would otherwise stay for good.
+    let unlink = linked(library, cx).then(|| {
+        let library = library.clone();
+        button("map-unlink", t(cx, key::MAP_UNLINK), Variant::Outline, Role::Neutral, Size::Sm, cx)
+            .on_press(move |_, _, cx| unlink(&library, cx))
+    });
+    v_flex()
+        .h(px(HEIGHT))
+        .p(tk.u(4.))
+        .gap(tk.u(3.5))
+        .items_center()
+        .justify_center()
+        .text_center()
+        .child(text(Text::Label, t(cx, key::MAP_NONE), cx).text_color(tk.color.text_4))
+        .children(link)
+        .children(unlink)
 }
 
 fn opens(view: &Entity<MapView>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {

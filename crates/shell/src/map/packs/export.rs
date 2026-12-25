@@ -23,7 +23,7 @@ use super::counts;
 use crate::{
     map::board::Board,
     ui::{
-        dialog::{Kept, captioned, form, form_buttons, show, titled},
+        dialog::{Kept, captioned, form, form_buttons, show_at, titled},
         input::{answered, input, relabel, trimmed},
         key, say,
         text::{failed, sized, t, tf},
@@ -58,9 +58,7 @@ impl PackExport {
     pub fn open(board: Entity<Board>, title: String, window: &mut Window, cx: &mut App) {
         let export = cx.new(|cx| Self::new(board, title, window, cx));
         export.update(cx, |export, cx| {
-            export.dialog = show(titled(key::MAP_PACK_EXPORT_TITLE, Some(WIDTH), cx.entity(), cx), window, cx);
-            // After the dialog took the focus for its card.
-            export.name.update(cx, |name, cx| name.focus(window, cx));
+            export.dialog = show_at(&export.name, titled(key::MAP_PACK_EXPORT_TITLE, Some(WIDTH), cx.entity(), cx), window, cx);
         });
     }
 

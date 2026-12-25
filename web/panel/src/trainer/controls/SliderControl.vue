@@ -5,7 +5,7 @@ import { computed } from 'vue';
 import type { Control } from '@/api';
 import { useLanguage, useT } from '@/i18n/texts';
 
-import { useDraft } from './use-draft';
+import { useDraft } from './useDraft';
 
 const props = defineProps<{
     name: string;

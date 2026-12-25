@@ -44,7 +44,7 @@ fn typescript() -> String {
         map::MapCommand::decl(&cfg),
     ];
     let mut out = format!(
-        "// Generated from crates/client/src/api.rs by its tests; `IMPULSE_BLESS=1 cargo test -p client api` rewrites it.\n\nexport const VERSION = {VERSION};\n"
+        "// Generated from crates/client/src/api by its tests; `IMPULSE_BLESS=1 cargo test -p client api` rewrites it.\n\nexport const VERSION = {VERSION};\n"
     );
     let mut limits = serde_json::json!({
         "page": map::PAGE_BYTES, "scene": map::SCENE_BYTES, "tile": map::TILE_BYTES, "card": map::CARD_BYTES,

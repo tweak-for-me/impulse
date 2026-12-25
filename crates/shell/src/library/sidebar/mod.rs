@@ -1,10 +1,10 @@
 //! The game list at the left: favorites first (those not installed after them), the hidden games last when asked for,
-//! each part in the user's order, a filter, `+ ADD`; and the pane's notice before there is a game. Its edge sizes it:
-//! free, a rail of thumbnails, or hidden.
+//! each part in the user's order, a filter, `+ ADD`. Its edge sizes it: free, a rail of thumbnails, or hidden.
 
 mod actions;
 mod away;
 mod badges;
+mod entries;
 mod head;
 mod order;
 mod row;
@@ -12,44 +12,37 @@ mod shown;
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Weak},
+    sync::Weak,
     time::Duration,
 };
 
-use actions::RowMenu;
-pub use actions::{Actions, Favorite};
-use away::Away;
-use badges::{Engine, Look, Mark, Run, Words, hue, marks};
-use client::library::{Game, GameId};
+use client::library::GameId;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, Point, Render, SharedString, Task, Window,
+    AnyElement, App, Context, Entity, IntoElement, Point, Render, SharedString, Task, Window,
     component::{VirtualListScrollHandle, h_flex, input::InputState},
     div,
     prelude::*,
     px,
 };
-use i18n::Arg;
-pub use order::Played;
-pub(in crate::library) use order::order;
-use shown::Shown;
+use model::Ref;
 use tweak_ui::{
     Role, tokens,
     widgets::{Edge, Press, Side, Size, Span, Variant, WithTip, anchor, bar, grip, icon, pressable, tip},
 };
 
-use model::{Failure, Ref};
-
 use super::{GamePicker, Library, RowsChanged};
 use crate::{
-    settings::{Badges, Lead, Settings, Sort},
-    ui::{
-        anchor,
-        assets::Icon,
-        input::filter_with,
-        key, notice_card, redraw_on,
-        text::{Texts, day, failed, played, t, text as said, tf},
-    },
+    settings::{Badges, Lead, Settings},
+    ui::{anchor, assets::Icon, input::filter_with, key, redraw_on, text::t},
 };
+use actions::RowMenu;
+pub use actions::{Actions, Favorite};
+use away::Away;
+use badges::Mark;
+use entries::{Entry, Listing};
+pub use order::Played;
+pub(in crate::library) use order::order;
+use shown::Shown;
 
 /// A new install's width.
 const WIDTH: f32 = 248.;
@@ -59,8 +52,6 @@ const RAIL: f32 = CELL + 16.;
 const SPAN: Span = Span { min: 200., max: 400., stops: &[0., RAIL] };
 /// Numbers for leads have no rail: nothing would be left of a row.
 const BARE: Span = Span { stops: &[0.], ..SPAN };
-/// The hidden games' place in `sections`.
-const HIDDEN: usize = 2;
 /// A drag moves the edge on every pointer move: the width is written once it rests.
 const SETTLE: Duration = Duration::from_millis(300);
 
@@ -77,34 +68,6 @@ pub struct Marks {
 }
 
 type MarksOf = Box<dyn Fn(&App) -> Marks>;
-
-/// A row as made on input; its number is its place across both sections, before any filter.
-enum Entry {
-    Game(Listed),
-    /// An index into `away`.
-    Away(usize),
-}
-
-/// A listed game with what its row says of it, made on input.
-struct Listed {
-    key: u64,
-    game: Arc<Game>,
-    marks: Vec<Mark>,
-    /// No engine on has a trainer for it.
-    faint: bool,
-    /// Its name and its marks' words: dots alone would say them by color.
-    label: SharedString,
-}
-
-/// The prefs the rows are made with, and the texts' revision.
-#[derive(Clone, Copy, PartialEq)]
-struct Listing {
-    badges: Badges,
-    sort: Sort,
-    trainer_only: bool,
-    show_hidden: bool,
-    texts: u64,
-}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Shape {
@@ -162,15 +125,7 @@ impl Sidebar {
         redraw_on(&[&library], cx);
         cx.subscribe(&library, |sidebar, _, _: &RowsChanged, cx| sidebar.relist(cx)).detach();
         cx.observe(&settings, |sidebar, _, cx| {
-            // A slider's drag or a game's pick changes no row: the list's prefs or the language do.
-            let was = std::mem::replace(&mut sidebar.listing, listing(&sidebar.settings, cx));
-            if (was.sort, was.trainer_only) != (sidebar.listing.sort, sidebar.listing.trainer_only) {
-                sidebar.relist(cx);
-            } else if was.show_hidden != sidebar.listing.show_hidden {
-                sidebar.refilter(cx);
-            } else if was != sidebar.listing {
-                sidebar.rebadge(cx);
-            }
+            sidebar.follow_prefs(cx);
             sidebar.reshape(cx);
         })
         .detach();
@@ -181,7 +136,7 @@ impl Sidebar {
         });
         typed.detach();
         let width = settings.read(cx).prefs().sidebar.unwrap_or(WIDTH);
-        let listing = listing(&settings, cx);
+        let listing = Listing::of(&settings, cx);
         cx.on_app_quit(|sidebar, cx| {
             sidebar.save(cx);
             async {}
@@ -228,94 +183,6 @@ impl Sidebar {
             false => self.rebadge(cx),
         }
         cx.notify();
-    }
-
-    fn relist(&mut self, cx: &App) {
-        self.row_menu.close();
-        self.refresh_away(cx);
-        let mut sections: [Vec<Entry>; 3] = Default::default();
-        for game in self.library.read(cx).games() {
-            let section = match &game.id {
-                id if self.marks.hidden.contains(id) => HIDDEN,
-                id => usize::from(!self.marks.favorites.contains_key(id)),
-            };
-            sections[section].push(Entry::Game(Listed {
-                key: gpui_kit::hash(&game.id),
-                game: game.clone(),
-                marks: Vec::new(),
-                faint: false,
-                label: SharedString::default(),
-            }));
-        }
-        sections[0].extend((0..self.away.len()).map(Entry::Away));
-        self.sections = sections;
-        self.rebadge(cx);
-        if self.listing.trainer_only {
-            self.sections[1].retain(|entry| !matches!(entry, Entry::Game(listed) if listed.faint));
-        }
-        self.sort();
-        let key = |entry: &Entry| match entry {
-            Entry::Game(listed) => listed.key,
-            Entry::Away(at) => gpui_kit::hash(&self.away[*at].id),
-        };
-        self.places = self.sections.iter().flatten().map(key).zip(0..).collect();
-        self.refilter(cx);
-    }
-
-    /// Makes every row's marks again, from the engines on, the run and the badges' choice. Hidden, they are not drawn but
-    /// still said.
-    fn rebadge(&mut self, cx: &App) {
-        let library = self.library.read(cx);
-        let switches = library.engines(cx);
-        let engines: Vec<Engine> = (0..)
-            .zip(switches.list())
-            .filter(|(_, (_, on))| *on)
-            .map(|(place, (engine, _))| Engine { id: engine.id.clone(), tag: said(cx, &engine.tag), role: hue(place) })
-            .collect();
-        self.look = match self.listing.badges {
-            Badges::Text if engines.len() < 2 => Badges::Dots,
-            badges => badges,
-        };
-        let history = |id| match (self.listing.sort, self.marks.played.get(id)) {
-            (Sort::LastPlayed, Some(&(at, _))) if at > 0 => {
-                day(cx, at).map(|date| tf(cx, key::LIBRARY_PLAYED_ON, &[("date", Arg::Str(&date))]))
-            }
-            (Sort::MostPlayed, Some(&(_, secs))) => Some(played(secs, cx)),
-            _ => None,
-        };
-        self.not_installed[0].word = t(cx, key::TRAINER_NOT_INSTALLED);
-        for away in &mut self.away {
-            away.label = label(&away.name, &self.not_installed, history(&away.id));
-        }
-        let words = Words {
-            live: t(cx, key::LIBRARY_LIVE),
-            waiting: t(cx, key::LIBRARY_WAITING),
-            update: t(cx, key::LIBRARY_UPDATE),
-            no_trainer: t(cx, key::LIBRARY_NO_TRAINER),
-        };
-        let look = Look { engines: &engines, words: &words, alone_marked: library.no_catalog() };
-        let count =
-            |tag: &str, held: usize| tf(cx, key::LIBRARY_ENGINE_COUNT, &[("engine", Arg::Str(tag)), ("count", Arg::Num(held as f64))]);
-        let (live, waiting) = (self.marks.live.as_ref(), self.marks.waiting.as_ref());
-        for listed in self.sections.iter_mut().flatten().filter_map(|entry| match entry {
-            Entry::Game(listed) => Some(listed),
-            Entry::Away(_) => None,
-        }) {
-            let run = match Some(&listed.game.id) {
-                id if id == live => Run::Live,
-                id if id == waiting => Run::Waiting,
-                _ => Run::Idle,
-            };
-            (listed.marks, listed.faint) = marks(&listed.game, run, &look, count);
-            listed.label = label(&listed.game.name, &listed.marks, history(&listed.game.id));
-        }
-    }
-
-    fn search<'a>(&'a self, entry: &'a Entry) -> &'a str {
-        match entry {
-            Entry::Game(listed) => &listed.game.search,
-            Entry::Away(at) => &self.away[*at].search,
-        }
     }
 
     /// Closes its menus: the page leaves for the game.
@@ -429,22 +296,6 @@ impl Render for Sidebar {
     }
 }
 
-/// Shared by accessibility and the row's status tips.
-fn label(name: &str, marks: &[Mark], history: Option<SharedString>) -> SharedString {
-    let mut label = name.to_owned();
-    for detail in marks.iter().map(|mark| &mark.word).chain(history.iter()) {
-        label.push_str(", ");
-        label.push_str(detail);
-    }
-    label.into()
-}
-
-fn listing(settings: &Entity<Settings>, cx: &App) -> Listing {
-    let prefs = settings.read(cx).prefs();
-    let texts = cx.global::<Texts>().revision();
-    Listing { badges: prefs.badges, sort: prefs.sort, trainer_only: prefs.with_trainer_only, show_hidden: prefs.show_hidden, texts }
-}
-
 /// The list's edge, which the page lays over the pane's: dragged, it sizes the list. None while a tour shows the list.
 pub fn edge(sidebar: &Entity<Sidebar>, cx: &App) -> Option<impl IntoElement> {
     let this = sidebar.read(cx);
@@ -456,18 +307,4 @@ pub fn edge(sidebar: &Entity<Sidebar>, cx: &App) -> Option<impl IntoElement> {
     Some(grip("sidebar-edge", t(cx, key::LIBRARY_RESIZE), this.width(cx), span, move |width, _, cx| {
         sidebar.update(cx, |sidebar, cx| sidebar.resize(width, cx)).ok();
     }))
-}
-
-/// The pane before there is a game to open.
-pub fn vacant(library: &Library, cx: &App) -> Div {
-    match (library.list(), library.catalog_failure()) {
-        (None, _) => notice_card(t(cx, key::LIBRARY_SCANNING_TAG), t(cx, key::LIBRARY_SCANNING), t(cx, key::LIBRARY_SCANNING_BODY), cx),
-        (Some(_), Some(failure)) => catalog_failed(failure, cx),
-        (Some(_), None) => notice_card(t(cx, key::LIBRARY_EMPTY_TAG), t(cx, key::LIBRARY_EMPTY), t(cx, key::LIBRARY_EMPTY_BODY), cx),
-    }
-}
-
-/// The notice where a catalog record would show: the catalog could not be read.
-pub fn catalog_failed(failure: &Failure, cx: &App) -> Div {
-    notice_card(t(cx, key::CATALOG_FAILED_TAG), t(cx, key::CATALOG_FAILED), failed(cx, key::CATALOG_FAILED_BODY, failure), cx)
 }

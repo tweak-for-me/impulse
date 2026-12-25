@@ -60,9 +60,13 @@ impl Shown {
 
 impl FirstRunView {
     pub(super) fn agree_step(&self, cx: &mut Context<Self>) -> Div {
-        let tk = tokens(cx);
         let Some(shown) = &self.shown else { return v_flex() };
-        let half = || panel(cx).flex().flex_col().gap(tk.u(3.)).px(tk.u(5.)).py(tk.u(4.5));
+        let accounts = (0..shown.accounts.len()).map(|at| Self::account_half(shown, at, cx));
+        v_flex().gap(tokens(cx).u(6.)).child(Self::risk_half(shown, cx)).children(accounts)
+    }
+
+    fn risk_half(shown: &Shown, cx: &Context<Self>) -> Div {
+        let tk = tokens(cx);
         let before = !shown.owed.as_ref().is_some_and(|owed| owed.risk);
         let understand = checkbox("first-risk", t(cx, key::DISCLAIMER_UNDERSTAND), shown.risk, cx).labelled().disabled(before).on_press(
             cx.listener(|view, _, _, cx| {
@@ -72,41 +76,47 @@ impl FirstRunView {
                 }
             }),
         );
-        let risk = half()
+        half(cx)
             .child(text(Text::Eyebrow, t(cx, key::DISCLAIMER_EVERYONE), cx).text_color(tk.color.text_3))
             .child(text(Text::Body, t(cx, key::DISCLAIMER_RISK), cx).text_color(tk.color.text_1))
-            .child(understand);
-        let accounts = shown.accounts.iter().enumerate().map(|(at, (id, name, before))| {
-            let name = words::text(cx, name);
-            let line = |key| account_line(cx, key, &name);
-            let list = |head: Key, keys: &[Key], ink| {
-                let lines = keys.iter().map(|&key| text(Text::Hint, line(key), cx).text_color(tk.color.text_2));
-                v_flex().flex_1().min_w_0().gap(tk.u(1.)).child(text(Text::Label, line(head), cx).text_color(ink)).children(lines)
-            };
-            let id = id.clone();
-            let agree = checkbox(("first-account", at), t(cx, key::DISCLAIMER_ACCEPT), *before || shown.ticked.contains(&id), cx)
-                .labelled()
-                .disabled(*before)
-                .on_press(cx.listener(move |view, _, _, cx| {
-                    if let Some(shown) = &mut view.shown {
-                        if !shown.ticked.remove(&id) {
-                            shown.ticked.insert(id.clone());
-                        }
-                        cx.notify();
-                    }
-                }));
-            half()
-                .child(text(Text::Eyebrow, line(key::DISCLAIMER_ACCOUNT), cx).text_color(tk.color.text_3))
-                .child(text(Text::Body, line(key::DISCLAIMER_LEAD), cx).text_color(tk.color.text_1))
-                .child(
-                    h_flex()
-                        .gap(tk.u(6.))
-                        .items_start()
-                        .child(list(key::DISCLAIMER_DOES, &key::DISCLAIMER_DOES_LIST, tk.color.success.ink))
-                        .child(list(key::DISCLAIMER_NOT, &key::DISCLAIMER_NOT_LIST, tk.color.danger.ink)),
-                )
-                .child(agree)
-        });
-        v_flex().gap(tk.u(6.)).child(risk).children(accounts)
+            .child(understand)
     }
+
+    fn account_half(shown: &Shown, at: usize, cx: &Context<Self>) -> Div {
+        let tk = tokens(cx);
+        let (id, name, before) = &shown.accounts[at];
+        let name = words::text(cx, name);
+        let line = |key| account_line(cx, key, &name);
+        let list = |head: Key, keys: &[Key], ink| {
+            let lines = keys.iter().map(|&key| text(Text::Hint, line(key), cx).text_color(tk.color.text_2));
+            v_flex().flex_1().min_w_0().gap(tk.u(1.)).child(text(Text::Label, line(head), cx).text_color(ink)).children(lines)
+        };
+        let lists = h_flex()
+            .gap(tk.u(6.))
+            .items_start()
+            .child(list(key::DISCLAIMER_DOES, &key::DISCLAIMER_DOES_LIST, tk.color.success.ink))
+            .child(list(key::DISCLAIMER_NOT, &key::DISCLAIMER_NOT_LIST, tk.color.danger.ink));
+        let id = id.clone();
+        let agree = checkbox(("first-account", at), t(cx, key::DISCLAIMER_ACCEPT), *before || shown.ticked.contains(&id), cx)
+            .labelled()
+            .disabled(*before)
+            .on_press(cx.listener(move |view, _, _, cx| {
+                if let Some(shown) = &mut view.shown {
+                    if !shown.ticked.remove(&id) {
+                        shown.ticked.insert(id.clone());
+                    }
+                    cx.notify();
+                }
+            }));
+        half(cx)
+            .child(text(Text::Eyebrow, line(key::DISCLAIMER_ACCOUNT), cx).text_color(tk.color.text_3))
+            .child(text(Text::Body, line(key::DISCLAIMER_LEAD), cx).text_color(tk.color.text_1))
+            .child(lists)
+            .child(agree)
+    }
+}
+
+fn half(cx: &App) -> Div {
+    let tk = tokens(cx);
+    panel(cx).flex().flex_col().gap(tk.u(3.)).px(tk.u(5.)).py(tk.u(4.5))
 }

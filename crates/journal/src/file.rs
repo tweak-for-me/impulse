@@ -66,25 +66,24 @@ mod tests {
 
     #[test]
     fn rotates_past_the_limit() {
-        let dir = std::env::temp_dir().join(format!("impulse-log-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let mut sink = Sink::open(&dir, 10).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let mut sink = Sink::open(dir, 10).unwrap();
         sink.write("first line, over the limit").unwrap();
         sink.write("second").unwrap();
         drop(sink);
         let read = |name| fs::read_to_string(dir.join(name)).unwrap();
         assert_eq!(read(PREVIOUS), "first line, over the limit\n");
         assert_eq!(read(CURRENT), "second\n");
-        Sink::open(&dir, 10).unwrap().write("third").unwrap();
+        Sink::open(dir, 10).unwrap().write("third").unwrap();
         assert_eq!(read(CURRENT), "second\nthird\n");
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn clear_empties_both_files_and_keeps_writing() {
-        let dir = std::env::temp_dir().join(format!("impulse-log-clear-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let mut sink = Sink::open(&dir, 10).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let mut sink = Sink::open(dir, 10).unwrap();
         sink.write("first line, over the limit").unwrap();
         sink.write("second").unwrap();
         sink.clear().unwrap();
@@ -92,6 +91,5 @@ mod tests {
         assert_eq!(fs::read_to_string(dir.join(CURRENT)).unwrap(), "");
         sink.write("third").unwrap();
         assert_eq!(fs::read_to_string(dir.join(CURRENT)).unwrap(), "third\n");
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

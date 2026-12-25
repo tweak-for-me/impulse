@@ -1,10 +1,11 @@
 //! The Nearby dock's settings: what its toast shows, how long it stays, how near a pin must be, and its keys.
 
-use client::map::nearby::{HIDE_AFTER, RADII};
+use client::{
+    bindings::Global,
+    map::nearby::{HIDE_AFTER, RADII},
+};
 use gpui_kit::{App, Entity};
 use i18n::Arg;
-
-use client::bindings::Global;
 
 use crate::{
     hotkeys::{GlobalCap, Hotkeys},

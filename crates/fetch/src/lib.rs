@@ -1,5 +1,8 @@
 //! Public files over HTTPS: a blocking GET for CDNs (catalog, art, trainer DLLs), through the proxy in force.
 
+mod guarded;
+mod proxy;
+
 use std::{
     io::{self, Read, Write},
     sync::OnceLock,
@@ -18,9 +21,6 @@ use ureq::{
     typestate::{AgentScope, WithoutBody},
 };
 use url::{Host, Url};
-
-mod guarded;
-mod proxy;
 
 pub use guarded::{Refused, guarded, guarded_chunks};
 pub use proxy::{Proxied, set_proxy};
@@ -215,7 +215,6 @@ pub fn save(url: &str, limit: u64, out: &mut impl Write, mut progress: impl FnMu
         out.write_all(&block[..read]).context("write the download")?;
         ensure!(progress(done, stream.len), "the download was stopped");
     }
-    ensure!(stream.len.is_none_or(|len| len == done), "the download ended early");
     Ok(done)
 }
 
@@ -423,6 +422,22 @@ mod tests {
         let mut body = Vec::new();
         stream.body.read_to_end(&mut body).unwrap();
         assert_eq!((stream.status, stream.len, body.len()), (404, None, 0));
+    }
+
+    #[test]
+    fn a_saved_body_is_whole_and_within_its_limit_or_an_error() {
+        let saved = |answer: &[u8], limit| {
+            let (url, server) = serve(answer);
+            let mut out = Vec::new();
+            let done = save(&url, limit, &mut out, |_, _| true);
+            server.join().unwrap();
+            done.map(|done| (done, out))
+        };
+        let hello = b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello";
+        assert_eq!(saved(hello, 5).unwrap(), (5, b"hello".to_vec()));
+        assert!(saved(hello, 4).is_err());
+        let cut = b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\nhello";
+        assert!(saved(cut, 9).is_err());
     }
 
     #[test]
