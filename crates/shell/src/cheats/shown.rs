@@ -7,7 +7,7 @@ use std::{
 
 use client::{
     bindings::Target,
-    profile::{ModLayout, TrainerProfile},
+    profile::TrainerProfile,
     trainer::{Line, Listing, Sheet},
 };
 use gpui_kit::{App, Context, ElementId, SharedString, Window, canvas, prelude::*, px};
@@ -84,7 +84,7 @@ impl Shown {
 
 impl CheatList {
     pub(super) fn shows_keys(&self) -> bool {
-        self.docked.is_none_or(|dock| dock.hotkeys)
+        !self.docked || self.mods.hotkeys
     }
 
     pub(super) fn prepare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -200,12 +200,11 @@ impl CheatList {
 
     fn view(&self, profile: &TrainerProfile, total: usize) -> View {
         let layout = profile.layout.resolve(total);
-        let numbers = self.docked.map_or_else(|| profile.numbers.unwrap_or(layout == ModLayout::List), |dock| dock.numbers);
-        View { layout, numbers, digits: total.max(10).ilog10() as usize + 1, narrow_depth: self.narrow_depth }
+        View { layout, numbers: self.mods.numbers, digits: total.max(10).ilog10() as usize + 1, narrow_depth: self.narrow_depth }
     }
 
     pub(super) fn lines(&self, rows: Rows, shown: &Shown, cx: &Context<Self>) -> Rows {
-        let scroll = if self.docked.is_some() { &self.dock_scroll } else { &self.page_scroll };
+        let scroll = if self.docked { &self.dock_scroll } else { &self.page_scroll };
         let mut retain = Vec::new();
         retain.extend(shown.first_cap);
         retain.extend(self.cursor().and_then(|i| shown.positions[i]));

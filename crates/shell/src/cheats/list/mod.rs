@@ -46,7 +46,7 @@ pub(super) use picked::Picked;
 impl CheatList {
     pub(super) fn cheats(&self, game: Option<&Game>, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
-        let (gap, docked) = (tk.u(3.), self.docked.is_some());
+        let (gap, docked) = (tk.u(3.), self.docked);
         let column = v_flex().flex_1().min_w_0().when(!docked, |column| column.gap(gap));
         let Some(game) = game else { return column };
         // Until the next run, whatever the game's trainer is now.
@@ -183,7 +183,7 @@ impl CheatList {
             .child(self.scopes(shown, cx))
             .child(self.list_menu(sheet, listing.hidden, cx));
         rows()
-            .when(self.docked.is_some(), Rows::flush)
+            .when(self.docked, Rows::flush)
             .row(toolbar)
             .row(search)
             .map(|rows| match self.strip(shown, cx) {

@@ -35,10 +35,6 @@ impl Trainers {
         self.edit_view(game, |profile| profile.layout = layout, cx);
     }
 
-    pub fn set_numbers(&mut self, game: &GameId, show: bool, cx: &mut Context<Self>) {
-        self.edit_view(game, |profile| profile.numbers = Some(show), cx);
-    }
-
     pub fn set_pinned_only(&mut self, game: &GameId, on: bool, cx: &mut Context<Self>) {
         if self.trainer_profile(game).pinned_only != on {
             self.edit_view(game, |profile| profile.pinned_only = on, cx);

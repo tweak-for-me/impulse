@@ -160,7 +160,7 @@ impl CheatList {
         let numbers = icon_button("row-numbers", t(cx, key::OVERLAY_MODS_NUMBERS), icon(Icon::Numbers.path(), 15., ink), 26., cx)
             .when(numbers, |b| b.bg(tk.color.accent.soft))
             .on_press(self.action(cx, move |list, _, _, cx| {
-                list.to_trainer(cx, |trainers, game, cx| trainers.set_numbers(game, !numbers, cx));
+                list.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.mods.numbers = !numbers, cx));
             }))
             .tipped();
         let fold = |folded, label, glyph: Icon| {
@@ -171,12 +171,11 @@ impl CheatList {
                 }))
                 .tipped()
         };
-        h_flex()
-            .flex_none()
-            .gap(tk.u(1.5))
-            .when(self.docked.is_none(), |bar| bar.child(numbers))
-            .child(fold(true, key::MAP_FOLD_ALL, Icon::Shrink))
-            .child(fold(false, key::MAP_UNFOLD_ALL, Icon::Expand))
+        h_flex().flex_none().gap(tk.u(1.5)).child(numbers).child(fold(true, key::MAP_FOLD_ALL, Icon::Shrink)).child(fold(
+            false,
+            key::MAP_UNFOLD_ALL,
+            Icon::Expand,
+        ))
     }
 
     pub(super) fn columns(&self, printed: &Printed, shown: &Shown, count: SharedString, cx: &Context<Self>) -> Div {

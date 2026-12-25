@@ -163,11 +163,7 @@ impl Hud {
         cx.subscribe_in(&self.warning, window, |hud, _, _: &Closed, window, cx| hud.refocus(window, cx)).detach();
         cx.subscribe_in(&self.ask, window, |hud, _, _: &AskClosed, window, cx| hud.refocus(window, cx)).detach();
         cx.subscribe_in(&self.cheat_list, window, |hud, _, _: &EditorClosed, window, cx| hud.refocus(window, cx)).detach();
-        cx.observe(&self.settings, |hud, _, cx| {
-            hud.tell_nearby(cx);
-            hud.tell_mods(cx);
-        })
-        .detach();
+        cx.observe(&self.settings, |hud, _, cx| hud.tell_nearby(cx)).detach();
         cx.observe_in(&self.library, window, |hud, _, window, cx| {
             hud.let_go(window, cx);
             cx.notify();

@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     about::AboutView,
-    cheats::CheatList,
+    cheats::{self, CheatList},
     drop::{Covered, Drops},
     first_run::{FirstRunView, Parts, SignIn},
     help::{Bridge, Help},
@@ -64,8 +64,15 @@ impl Page {
         };
         let hero = cx.new(|cx| Hero::new(&owners, cx));
         let map = map(&owners, window, cx);
-        let cheat_list =
-            cx.new(|cx| CheatList::new(library.clone(), trainers.clone(), runs.clone(), hotkeys.clone(), picker.clone(), window, cx));
+        let listed = cheats::Owners {
+            library: library.clone(),
+            trainers: trainers.clone(),
+            runs: runs.clone(),
+            hotkeys: hotkeys.clone(),
+            picker: picker.clone(),
+            settings: settings.clone(),
+        };
+        let cheat_list = cx.new(|cx| CheatList::new(listed, window, cx));
         let settings_view = settings_view(&owners, window, cx);
         let (actions, searched) = commands::actions(library.clone(), trainers.clone(), runs.clone(), ask.clone());
         let games = Games::new(library.clone(), searched, Box::new(list::history(trainers.clone())));

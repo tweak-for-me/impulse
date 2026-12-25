@@ -20,7 +20,7 @@ use crate::{
     hotkeys::Hotkeys,
     library::{GamePicker, Library, LibraryEvent},
     run::{ReadLease, Readout, RunEvent, RunId, Runs},
-    settings::ModsChoices,
+    settings::{ModsChoices, Settings},
     trainer::{TrainerEvent, Trainers},
     ui::{flash::flash, input::filter_with, key, redraw_on, text::Texts},
 };
@@ -65,8 +65,11 @@ pub struct CheatList {
     // The press-only button showing its confirmation.
     flashed: Option<(usize, Task<()>)>,
     chosen: Option<Chosen>,
-    // In the HUD's MODS dock, which frames the list, with what its rows show; on the page, `None`.
-    docked: Option<ModsChoices>,
+    // In the HUD's MODS dock, which frames the list, not on the page.
+    docked: bool,
+    settings: Entity<Settings>,
+    // As `settings` has them.
+    mods: ModsChoices,
     active_in: HashSet<Option<RunId>>,
     narrow_depth: Option<usize>,
     reveal: Option<usize>,
@@ -82,17 +85,29 @@ pub struct CheatList {
 
 impl EventEmitter<EditorClosed> for CheatList {}
 
+/// Whose state the list shows and changes.
+pub struct Owners {
+    pub library: Entity<Library>,
+    pub trainers: Entity<Trainers>,
+    pub runs: Entity<Runs>,
+    pub hotkeys: Entity<Hotkeys>,
+    pub picker: Entity<GamePicker>,
+    pub settings: Entity<Settings>,
+}
+
 impl CheatList {
-    pub fn new(
-        library: Entity<Library>,
-        trainers: Entity<Trainers>,
-        runs: Entity<Runs>,
-        hotkeys: Entity<Hotkeys>,
-        picker: Entity<GamePicker>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(owners: Owners, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let Owners { library, trainers, runs, hotkeys, picker, settings } = owners;
         redraw_on(&[&library, &hotkeys], cx);
+        cx.observe(&settings, |list, settings, cx| {
+            let mods = settings.read(cx).prefs().mods;
+            if list.mods != mods {
+                list.mods = mods;
+                list.shown = None;
+                cx.notify();
+            }
+        })
+        .detach();
         // Folds and hidden sections notify without a TrainerEvent.
         cx.observe(&trainers, |list, _, cx| {
             list.shown = None;
@@ -129,7 +144,9 @@ impl CheatList {
             form_at: Point::default(),
             flashed: None,
             chosen: None,
-            docked: None,
+            docked: false,
+            mods: settings.read(cx).prefs().mods,
+            settings,
             active_in: HashSet::new(),
             narrow_depth: None,
             reveal: None,
@@ -159,9 +176,9 @@ impl CheatList {
         }
     }
 
-    pub fn set_docked(&mut self, docked: Option<ModsChoices>, cx: &mut Context<Self>) {
+    pub fn set_docked(&mut self, docked: bool, cx: &mut Context<Self>) {
         if self.docked != docked {
-            if docked.is_none() {
+            if !docked {
                 self.close_menu(cx);
             }
             self.shown = None;
@@ -205,7 +222,7 @@ impl CheatList {
 
     fn follow_readout(&mut self, cx: &mut Context<Self>) {
         // Inside the game the window is hidden too, but the dock is drawn there.
-        let seen = self.visible || self.docked.is_some();
+        let seen = self.visible || self.docked;
         let game = self.library.read(cx).open_id().filter(|_| seen);
         let readout = game.and_then(|game| self.runs.read(cx).readout(game, cx)).cloned();
         if self.reading.as_ref().map(|(held, ..)| held) == readout.as_ref() {
