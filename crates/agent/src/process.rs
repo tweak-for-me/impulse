@@ -116,7 +116,11 @@ async fn poll(rule: &Rule, within: Option<Duration>) -> Result<Option<Process>> 
 
 /// The matching process the rule's `Pick` names, at any age (blocking).
 pub(crate) fn find(rule: &Rule) -> Result<Option<Candidate>> {
-    Ok(pick(running()?, rule, |process| takes(process, &rule.target)))
+    Ok(named(running()?, rule))
+}
+
+pub(crate) fn named(running: Vec<Candidate>, rule: &Rule) -> Option<Candidate> {
+    pick(running, rule, |process| takes(process, &rule.target))
 }
 
 // Ranked before the age is checked: a small old helper in the game's folder is not the game starting up.
@@ -162,7 +166,7 @@ fn command_line(target: &Process) -> Result<String> {
 }
 
 /// Every process we may look at (blocking). Protected ones are skipped.
-fn running() -> Result<Vec<Candidate>> {
+pub(crate) fn running() -> Result<Vec<Candidate>> {
     Ok(pids()?.into_iter().filter_map(candidate).collect())
 }
 

@@ -13,6 +13,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - Every installed EA game is listed, also one with no trainer yet, and Impulse starts it through the EA app.
 - Games from Amazon Games are listed too.
 - A game you installed, removed or updated while Impulse was open shows up when you come back to it.
+- Attach lights up in V Rising once your world runs: its trainer is for the server the game starts in the background. (#131)
 - Game source in ⋯ lists where the game can run from: every launcher that has it installed, then your own .exe. Point at a row to open its folder or remove your .exe.
 - Add game shows each store's icon, and GOG too without GOG Galaxy: it opens the game's search on gog.com.
 - Change trainer lists the trainer of your game's own store first. If you use another store's instead, the game's page marks it with a warning. (#123)

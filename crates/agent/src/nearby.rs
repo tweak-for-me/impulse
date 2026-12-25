@@ -7,7 +7,7 @@ use std::{
 };
 
 use anyhow::Result;
-use model::{FailureKind, Rule, Target};
+use model::{FailureKind, Rule};
 use windows_sys::{
     Wdk::System::SystemInformation::NtQuerySystemInformation,
     Win32::{
@@ -37,14 +37,13 @@ pub struct Nearby {
 
 /// What runs near `rule`'s game (blocking).
 pub fn nearby(rule: &Rule) -> Result<Nearby> {
-    let folders = Rule { target: Target { image: None, ..rule.target.clone() }, except: Vec::new(), ..rule.clone() };
     let alternates = rule.alternates.iter().map(|folder| undriven(folder)).collect();
     let bare = Rule { location: undriven(&rule.location), alternates, ..rule.clone() };
     let mut near = Nearby::default();
     for pid in process::pids()? {
         match process::opened(pid) {
             Some((handle, process)) if !process::exited(&handle) => {
-                near.open.extend(Some(process.path).filter(|path| folders.matches(path) || rule.matches(path)));
+                near.open.extend(Some(process.path).filter(|path| rule.holds(path) || rule.matches(path)));
             }
             Some(_) => {}
             None if denied(pid) => near.closed.extend(image(pid).filter(|path| bare.matches(path))),
@@ -82,7 +81,7 @@ fn image(pid: u32) -> Option<PathBuf> {
 mod tests {
     use std::{env, process::id, time::Duration};
 
-    use model::Pick;
+    use model::{Pick, Target};
 
     use super::*;
 

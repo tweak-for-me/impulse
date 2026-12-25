@@ -71,10 +71,19 @@ pub fn normalize_folder(path: &Path) -> String {
 }
 
 impl Rule {
+    /// Whether `path` is any program of the install, the game or not.
+    pub fn holds(&self, path: &Path) -> bool {
+        self.files(&path.to_string_lossy().to_lowercase()).next().is_some()
+    }
+
+    /// `path`, a lower-case one, relative to each of the install's folders it is in.
+    fn files<'a>(&'a self, path: &'a str) -> impl Iterator<Item = &'a str> {
+        iter::once(&self.location).chain(&self.alternates).filter_map(move |folder| file_in(folder, path))
+    }
+
     pub fn matches(&self, path: &Path) -> bool {
         let path = path.to_string_lossy().to_lowercase();
-        let folders = iter::once(&self.location).chain(&self.alternates);
-        let mut files = folders.filter_map(|folder| file_in(folder, &path)).peekable();
+        let mut files = self.files(&path).peekable();
         let named = match &self.target.image {
             Some(image) => ends_with_image(&path, &image.to_lowercase()),
             None => files.peek().is_some(),
