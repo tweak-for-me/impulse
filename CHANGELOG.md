@@ -18,6 +18,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - Add game shows each store's icon, and GOG too without GOG Galaxy: it opens the game's search on gog.com.
 - Change trainer lists the trainer of your game's own store first. If you use another store's instead, the game's page marks it with a warning. (#123)
 - A mod with several hotkeys shows how many it has. Point at the number to see them all, and which ones clash.
+- Scrolling the mods no longer changes a slider under the pointer. The wheel moves a slider only in the mod you selected.
 - A collection can have a hotkey: click the collection, then Hotkey next to Edit. A note over the game says whether it is on.
 - With Save on, right-click a mod and pick Never save to keep it out of the next start.
 

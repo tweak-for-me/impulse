@@ -424,6 +424,7 @@ impl CheatList {
         let last = f32::from(span.stops() - 1);
         Slider::new(("cheat-slider", index), cheat.name.clone(), span.position(draw.value(index)), (0., last), set)
             .steps(span.stops())
+            .wheel(self.is_picked(index))
             .look(SliderLook::Ticks)
             .muted(!live)
             .disabled(!running)
