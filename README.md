@@ -63,10 +63,10 @@ Tested with Proton Experimental and UMU-Proton 11 on KDE Wayland. Impulse runs i
    curl -fsSL https://raw.githubusercontent.com/tweak-for-me/impulse/master/scripts/linux/impulse-proton | sh
    ```
 
-   This puts `impulse-proton` in `~/.local/bin` and `Impulse.exe` in `~/.local/share/impulse`, downloads the WebView2 installer and adds the **Impulse** compatibility tool to Steam. If Steam has no Proton yet, it asks Steam to install Proton Experimental. Run it again to update the script. Impulse updates itself.
+   This puts `impulse-proton` in `~/.local/bin` and `Impulse.exe` in `~/.local/share/impulse`, downloads the WebView2 installer and adds the **Impulse** compatibility tool to Steam. If Steam has no Proton yet, it asks Steam to install Proton Experimental. It also asks Steam to turn on H.264 video, which is free and needed once per account. Run it again to update the script. Impulse updates itself.
 2. Restart Steam, then pick **Impulse** as the compatibility tool:
    - **One game:** its **Properties** > **Compatibility** > **Force the use of a specific Steam Play compatibility tool**.
-   - **All games:** **Settings** > **Compatibility** > **Default compatibility tool**.
+   - **All games:** **Settings** > **Compatibility** > **Default compatibility tool**. A game with a Linux version of its own, such as Hearts of Iron IV, still gets that one: force Impulse for it as above.
 
    <img src=".github/media/linux-compat-tool.webp" alt="Steam's Compatibility settings with Impulse picked as the default compatibility tool" width="560">
 
@@ -82,11 +82,14 @@ All game prefixes share these folders, so Wand's trainer files and the WebView2 
 
 The overlay works inside the game's own picture only. In some Vulkan games, such as Enshrouded, it can't attach under Proton. Use the remote panel there instead, on your phone or in the Steam overlay's browser (**Shift+Tab**).
 
+**Colour bars instead of a clip on the map?** Steam hasn't turned on H.264 video for your account. Run `steam steam://unlockh264/`, restart Steam and start the game from Steam again.
+
 **Attach to a game that is already running.** Impulse can also open beside a game you started with plain Proton. Start the game once with the **Impulse** tool first, so its prefix is set up. After that, start it with its own Proton and run this with the game's App ID (the number in its store page's address) and that Proton's folder:
 
 ```sh
 app=394360 proton="Proton - Experimental" steam=$(readlink -f ~/.steam/root)
 STEAM_COMPAT_CLIENT_INSTALL_PATH="$steam" STEAM_COMPAT_DATA_PATH="$steam/steamapps/compatdata/$app" \
+  WINEDLLOVERRIDES="d3d11,dxgi=n" \
   "$steam/steamapps/common/SteamLinuxRuntime_4/_v2-entry-point" --verb=run -- \
   "$steam/steamapps/common/$proton/proton" runinprefix ~/.local/share/impulse/Impulse.exe
 ```

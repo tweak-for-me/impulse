@@ -2,7 +2,7 @@
 # Impulse in a game's Proton prefix.
 #   curl -fsSL https://raw.githubusercontent.com/tweak-for-me/impulse/master/scripts/linux/impulse-proton | sh
 #     installs this script as ~/.local/bin/impulse-proton, Impulse.exe, WebView2's installer and the Steam
-#     compatibility tool "Impulse"; run it again to update.
+#     compatibility tool "Impulse", and has Steam turn on H.264 video; run it again to update.
 #   The tool (a game's Properties > Compatibility, or Steam Play's default) runs the game with Proton through this
 #   script; so does the launch option `impulse-proton %command%`.
 #     Impulse takes the game's place in Proton's command: it starts the game in the same Wine session, attaches the
@@ -104,6 +104,10 @@ install_tool() {
         echo "Steam has no Proton yet: asking it to install Proton Experimental."
         xdg-open "steam://install/$experimental" >/dev/null 2>&1 || echo "Install Proton Experimental from your Steam library (Tools)." >&2
     fi
+    # Steam gives Proton H.264 only once an account asked for it (free): without it a map's clips are colour bars.
+    # In the background: it may start Steam and stay with it.
+    echo "Asking Steam to turn on H.264 video, for the clips on maps."
+    xdg-open "steam://unlockh264/" >/dev/null 2>&1 &
 }
 
 install() {

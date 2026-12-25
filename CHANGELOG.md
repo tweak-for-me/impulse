@@ -33,6 +33,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - Opened beside a running game in its Proton prefix, Impulse attaches to that game. (#118)
 - A game that does not run there says how to attach to it: quit Impulse, start the game, then open Impulse beside it.
 - A trainer that has to launch the game itself says that this does not work on Linux. Its launch failed there and asked to close the game first.
+- Clips on maps play instead of showing colour bars: the installer asks Steam to turn on H.264 video. Installed before? Run it again, or `steam steam://unlockh264/`, then restart Steam.
 
 ## [0.15.0] - 2026-12-24
 
