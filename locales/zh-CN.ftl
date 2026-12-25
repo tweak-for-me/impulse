@@ -462,6 +462,7 @@ hotkeys-works-in-hint = 仅游戏中：只在游戏位于前台时生效
 hotkeys-bind-hint = Esc 取消 · 退格 恢复默认 · Del 解除绑定
 hotkeys-bind-hint-required = Esc 取消 · 退格 恢复默认
 hotkeys-clash-tip = 同时会触发：{ $names } · 右键解决冲突
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = 快捷键：有冲突
 hotkeys-special = 快捷键：已启用拦截或按住生效
 hotkeys-conflict-special = 快捷键：有冲突 · 已启用拦截或按住生效

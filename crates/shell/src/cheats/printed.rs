@@ -51,6 +51,8 @@ pub struct Row {
     pub keys: Vec<SharedString>,
     /// Each value key's line ("Set to 2") and cap, in `Sheet::value_keys`' order.
     pub values: Vec<(SharedString, SharedString)>,
+    /// How many keys it has (`Sheet::keys_bound`); none while no key is bound.
+    pub bound: Option<SharedString>,
     pub tip: Option<SharedString>,
     pub options: std::rc::Rc<[SharedString]>,
     /// An action's label on its value's row.
@@ -118,6 +120,7 @@ impl Printed {
                     row.freeze = sheet.actions(index).find(|&i| sheet.cheats()[i].kind == Kind::Toggle);
                     let hosted = sheet.actions(index).any(|at| !sheet.hotkeys[at].is_empty());
                     row.bindings = Bindings::for_row(row.keys.len(), hosted);
+                    row.bound = bound(sheet, index);
                 }
                 row
             })
@@ -172,9 +175,10 @@ impl Printed {
     pub fn recap(&mut self, sheet: &Sheet, cx: &App) {
         self.results = None;
         let cheats = sheet.cheats().iter().zip(&sheet.hotkeys).zip(&sheet.value_keys);
-        for (row, ((cheat, slots), keys)) in self.rows.iter_mut().zip(cheats) {
+        for (index, (row, ((cheat, slots), keys))) in self.rows.iter_mut().zip(cheats).enumerate() {
             row.keys = caps(cheat.kind, slots);
             row.values = values(cheat, keys, cx);
+            row.bound = bound(sheet, index);
         }
         index_rows(&mut self.rows, sheet);
     }
@@ -261,8 +265,12 @@ pub(super) fn number_input(window: &mut Window, cx: &mut Context<InputState>) ->
 // A long dash: a hyphen is too short to sit centered in a cap.
 const UNBOUND: &str = "—";
 
-fn body(chord: &Option<Chord>) -> String {
+pub(super) fn body(chord: &Option<Chord>) -> String {
     chord.map_or_else(|| UNBOUND.to_owned(), |chord| chord.to_string())
+}
+
+fn bound(sheet: &Sheet, index: usize) -> Option<SharedString> {
+    Some(sheet.keys_bound(index)).filter(|&count| count > 0).map(|count| count.to_string().into())
 }
 
 fn caps(kind: Kind, slots: &[Option<Chord>]) -> Vec<SharedString> {
@@ -330,6 +338,7 @@ fn row(cheat: &Cheat, slots: &[Option<Chord>], keys: &[ValueKey], cx: &App) -> R
         section: section(cheat, cx),
         keys: caps(cheat.kind, slots),
         values: values(cheat, keys, cx),
+        bound: None,
         tip: cheat.instructions.clone().or_else(|| cheat.description.clone()).filter(|text| !text.is_empty()).map(SharedString::from),
         options: cheat.args.options.iter().cloned().map(SharedString::from).collect(),
         label: cheat.shown.action.as_ref().map(|(_, label)| text(cx, label)),

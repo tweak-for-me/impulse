@@ -475,6 +475,7 @@ hotkeys-works-in-hint = 게임 내: 게임 창이 활성 상태일 때만 작동
 hotkeys-bind-hint = Esc 취소 · Bksp 기본값 · Del 해제
 hotkeys-bind-hint-required = Esc 취소 · Bksp 기본값
 hotkeys-clash-tip = 함께 실행됨: { $names } · 오른쪽 클릭으로 수정
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = 단축키: 충돌
 hotkeys-special = 단축키: 차단 또는 홀드 사용 중
 hotkeys-conflict-special = 단축키: 충돌 · 차단 또는 홀드 사용 중

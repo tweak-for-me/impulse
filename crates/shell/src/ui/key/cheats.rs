@@ -134,6 +134,7 @@ pub const HOTKEYS_WORKS_IN_HINT: Key = Key("hotkeys-works-in-hint");
 pub const HOTKEYS_BIND_HINT: Key = Key("hotkeys-bind-hint");
 pub const HOTKEYS_BIND_HINT_REQUIRED: Key = Key("hotkeys-bind-hint-required");
 pub const HOTKEYS_CLASH_TIP: Key = Key("hotkeys-clash-tip");
+pub const HOTKEYS_ALSO_FIRES: Key = Key("hotkeys-also-fires");
 pub const HOTKEYS_CONFLICT: Key = Key("hotkeys-conflict");
 pub const HOTKEYS_SPECIAL: Key = Key("hotkeys-special");
 pub const HOTKEYS_CONFLICT_SPECIAL: Key = Key("hotkeys-conflict-special");

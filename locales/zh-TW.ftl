@@ -462,6 +462,7 @@ hotkeys-works-in-hint = 僅遊戲中：只在遊戲視窗位於前景時生效
 hotkeys-bind-hint = Esc 取消 · Bksp 恢復預設 · Del 解除綁定
 hotkeys-bind-hint-required = Esc 取消 · Bksp 恢復預設
 hotkeys-clash-tip = 同時會觸發：{ $names } · 按右鍵修正
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = 快捷鍵：衝突
 hotkeys-special = 快捷鍵：已啟用阻擋或按住模式
 hotkeys-conflict-special = 快捷鍵：衝突 · 已啟用阻擋或按住模式

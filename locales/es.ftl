@@ -541,6 +541,7 @@ hotkeys-works-in-hint = en juego: solo con el juego en primer plano
 hotkeys-bind-hint = Esc cancelar · Bksp restaurar · Del quitar
 hotkeys-bind-hint-required = Esc cancelar · Bksp restaurar
 hotkeys-clash-tip = También activa: { $names } · Clic derecho para corregir
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = Atajos: conflicto
 hotkeys-special = Atajos: bloqueo o pulsación mantenida
 hotkeys-conflict-special = Atajos: conflicto · bloqueo o pulsación mantenida

@@ -475,6 +475,7 @@ hotkeys-works-in-hint = ในเกม: เฉพาะตอนเกมอย
 hotkeys-bind-hint = Esc ยกเลิก · Bksp ค่าเริ่มต้น · Del ถอดปุ่ม
 hotkeys-bind-hint-required = Esc ยกเลิก · Bksp ค่าเริ่มต้น
 hotkeys-clash-tip = ทำงานพร้อมกันกับ: { $names } · คลิกขวาเพื่อแก้ไข
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = ปุ่มลัด: ซ้ำกัน
 hotkeys-special = ปุ่มลัด: บล็อกปุ่มหรือกดค้างเปิดอยู่
 hotkeys-conflict-special = ปุ่มลัด: ซ้ำกัน · บล็อกปุ่มหรือกดค้างเปิดอยู่

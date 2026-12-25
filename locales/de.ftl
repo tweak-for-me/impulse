@@ -514,6 +514,7 @@ hotkeys-works-in-hint = „Im Spiel“: Hotkeys nur bei aktivem Spielfenster
 hotkeys-bind-hint = Esc Abbruch · Rücktaste Standard · Entf Entfernen
 hotkeys-bind-hint-required = Esc Abbruch · Rücktaste Standard
 hotkeys-clash-tip = Löst auch aus: { $names } · Rechtsklick zum Ändern
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = Hotkeys: Konflikt
 hotkeys-special = Hotkeys: Blockieren oder Halten aktiv
 hotkeys-conflict-special = Hotkeys: Konflikt · Blockieren oder Halten aktiv

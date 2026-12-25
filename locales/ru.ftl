@@ -545,6 +545,7 @@ hotkeys-works-in-hint = «В игре» — только пока окно иг�
 hotkeys-bind-hint = Esc отмена · Bksp сброс · Del снять
 hotkeys-bind-hint-required = Esc отмена · Bksp сброс
 hotkeys-clash-tip = Также срабатывает: { $names } · Нажмите правой кнопкой, чтобы исправить
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = Хоткеи: конфликт
 hotkeys-special = Хоткеи: блокировка или удержание
 hotkeys-conflict-special = Хоткеи: конфликт · блокировка или удержание

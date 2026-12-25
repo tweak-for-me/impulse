@@ -38,7 +38,7 @@ use crate::{
 };
 
 use arm::Press;
-pub use caps::{slot, value_cap};
+pub use caps::{remark, slot, slot_target, value_cap};
 use clash::Clash;
 pub use global_cap::{GlobalCap, caption, key_text, setting};
 pub use scope::hotkeys_scope;

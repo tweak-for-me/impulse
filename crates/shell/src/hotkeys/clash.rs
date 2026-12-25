@@ -17,6 +17,8 @@ use crate::ui::{
 
 pub struct Clash {
     pub tip: SharedString,
+    /// The tip where the key is only read.
+    pub read: SharedString,
     pub with: Vec<(Target, SharedString)>,
 }
 
@@ -40,7 +42,8 @@ pub(super) fn relate(store: &Store, sheets: &[&Sheet], live: &[&Sheet], cx: &App
         .map(|(target, others)| {
             let with: Vec<_> = others.iter().map(|other| (other.clone(), name(other))).collect();
             let names = with.iter().map(|(_, name)| name.as_ref()).collect::<Vec<_>>().join(", ");
-            (target.clone(), Clash { tip: tf(cx, key::HOTKEYS_CLASH_TIP, &[("names", Arg::Str(&names))]), with })
+            let said = |key| tf(cx, key, &[("names", Arg::Str(&names))]);
+            (target.clone(), Clash { tip: said(key::HOTKEYS_CLASH_TIP), read: said(key::HOTKEYS_ALSO_FIRES), with })
         })
         .collect()
 }

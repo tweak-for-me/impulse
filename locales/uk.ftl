@@ -537,6 +537,7 @@ hotkeys-works-in-hint = у режимі «У грі» клавіші діють,
 hotkeys-bind-hint = Esc скасувати · Bksp стандартна · Del зняти
 hotkeys-bind-hint-required = Esc скасувати · Bksp стандартна
 hotkeys-clash-tip = Також спрацьовує: { $names } · Клацніть правою, щоб виправити
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = Клавіші: конфлікт
 hotkeys-special = Клавіші: блокування або утримання
 hotkeys-conflict-special = Клавіші: конфлікт · блокування або утримання

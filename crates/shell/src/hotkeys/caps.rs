@@ -1,13 +1,13 @@
 //! The hotkey caps of a cheat: one per slot, one per value key; a click binds it, a right click opens its menu.
 
 use client::{
-    bindings::{Target, ValueKey, cap},
+    bindings::{Flags, Target, ValueKey, cap},
     trainer::Sheet,
 };
 use gpui_kit::{App, Div, ElementId, Entity, SharedString, component::h_flex, prelude::*};
 use i18n::Key;
 use tweak_ui::{
-    tokens,
+    Role, tokens,
     widgets::{Press, WithTip, keycap_button, tip},
 };
 
@@ -16,11 +16,15 @@ use crate::ui::{key, text::t};
 
 pub fn slot(hotkeys: &Entity<Hotkeys>, sheet: &Sheet, (index, slot): (usize, usize), label: &SharedString, cx: &App) -> Div {
     let cheat = &sheet.cheats()[index];
-    let target = Target::Cheat { trainer: sheet.trainer.clone(), cheat: cheat.id.clone(), slot };
+    let target = slot_target(sheet, (index, slot));
     let unbound = sheet.hotkeys[index][slot].is_none();
     let face =
         Face { ids: (("cap", index * 2 + slot).into(), ("slot", index * 2 + slot).into()), label, unbound, hint: key::HOTKEYS_BIND_HINT };
     key_cap(hotkeys, target, face, |keys| cap(cheat.kind, slot, keys), cx)
+}
+
+pub fn slot_target(sheet: &Sheet, (index, slot): (usize, usize)) -> Target {
+    Target::Cheat { trainer: sheet.trainer.clone(), cheat: sheet.cheats()[index].id.clone(), slot }
 }
 
 /// The cap of `key`, the value key `target`, labelled `label`.
@@ -29,6 +33,23 @@ pub fn value_cap(hotkeys: &Entity<Hotkeys>, target: Target, key: &ValueKey, labe
     let ids = (("value-cap", key.id).into(), ("value-slot", key.id).into());
     let face = Face { ids, label, unbound: key.chord.is_none(), hint: key::HOTKEYS_BIND_HINT_VALUE };
     key_cap(hotkeys, target, face, str::to_owned, cx)
+}
+
+/// What a key says of itself where it is only read: the keys it clashes with, else its block or hold.
+pub fn remark(hotkeys: &Hotkeys, target: &Target, cx: &App) -> Option<(Role, SharedString)> {
+    if let Some(clash) = hotkeys.clash(target) {
+        return Some((Role::Warning, clash.read.clone()));
+    }
+    flagged(hotkeys.flags(target)).map(|said| (Role::Info, t(cx, said)))
+}
+
+fn flagged(flags: Flags) -> Option<Key> {
+    match (flags.block, flags.hold) {
+        (true, true) => Some(key::HOTKEYS_BLOCKED_HELD_TIP),
+        (true, false) => Some(key::HOTKEYS_BLOCKED_TIP),
+        (false, true) => Some(key::HOTKEYS_HELD_TIP),
+        (false, false) => None,
+    }
 }
 
 /// A cap's ids (its own and its menu area's), its label, whether it has no keys and its hint while it waits for keys.
@@ -51,13 +72,7 @@ fn key_cap(
     let held = bound.held(&target);
     let clash = bound.clash(&target).filter(|_| held.is_none()).map(|clash| clash.tip.clone());
     let quiet = clash.is_none() && held.is_none();
-    let flags = bound.flags(&target);
-    let said = match (quiet && flags.block, quiet && flags.hold) {
-        (true, true) => Some(key::HOTKEYS_BLOCKED_HELD_TIP),
-        (true, false) => Some(key::HOTKEYS_BLOCKED_TIP),
-        (false, true) => Some(key::HOTKEYS_HELD_TIP),
-        (false, false) => None,
-    };
+    let said = flagged(bound.flags(&target)).filter(|_| quiet);
     let text: SharedString = match held {
         Some(held) => held_text(&held.map_or_else(|| t(cx, key::HOTKEYS_PRESS_KEYS).to_string(), |chord| chord.to_string())).into(),
         None => label.clone(),

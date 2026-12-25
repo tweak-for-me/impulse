@@ -426,6 +426,7 @@ hotkeys-works-in-hint 27f5e2bdc58353af
 hotkeys-bind-hint fecbfc7f88952199
 hotkeys-bind-hint-required 373238452699a72a
 hotkeys-clash-tip 621fcc5569ce286f
+hotkeys-also-fires ca276246a64fb7d1
 hotkeys-conflict 4476fc16b730e7f5
 hotkeys-special f5e376cd895db98c
 hotkeys-conflict-special 8a03c36dec982d86

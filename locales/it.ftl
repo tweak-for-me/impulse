@@ -529,6 +529,7 @@ hotkeys-works-in-hint = in gioco: solo con il gioco in primo piano
 hotkeys-bind-hint = Esc annulla · Bksp predefinito · Del rimuovi
 hotkeys-bind-hint-required = Esc annulla · Bksp predefinito
 hotkeys-clash-tip = Attiva anche: { $names } · Clic destro per risolvere
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = Hotkey: conflitto
 hotkeys-special = Hotkey: blocco o pressione continua attivi
 hotkeys-conflict-special = Hotkey: conflitto · blocco o pressione continua attivi

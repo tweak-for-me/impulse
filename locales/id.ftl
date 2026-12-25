@@ -475,6 +475,7 @@ hotkeys-works-in-hint = dalam game: hanya saat jendela game berada di depan
 hotkeys-bind-hint = Esc batal · Bksp default · Del hapus
 hotkeys-bind-hint-required = Esc batal · Bksp default
 hotkeys-clash-tip = Juga memicu: { $names } · Klik kanan untuk memperbaiki
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = Hotkey: bentrok
 hotkeys-special = Hotkey: blokir atau tahan aktif
 hotkeys-conflict-special = Hotkey: bentrok · blokir atau tahan aktif

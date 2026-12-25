@@ -462,6 +462,7 @@ hotkeys-works-in-hint = ゲーム内：ゲームが最前面にある場合の�
 hotkeys-bind-hint = Esc キャンセル · Bksp デフォルト · Del 解除
 hotkeys-bind-hint-required = Esc キャンセル · Bksp デフォルト
 hotkeys-clash-tip = 重複している項目：{ $names } · 右クリックで修正
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = ホットキー：重複あり
 hotkeys-special = ホットキー：ブロックまたは長押し有効
 hotkeys-conflict-special = ホットキー：重複あり · ブロックまたは長押し有効

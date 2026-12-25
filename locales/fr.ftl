@@ -541,6 +541,7 @@ hotkeys-works-in-hint = en jeu : uniquement quand le jeu est au premier plan
 hotkeys-bind-hint = Esc annuler · Bksp par défaut · Del effacer
 hotkeys-bind-hint-required = Esc annuler · Bksp par défaut
 hotkeys-clash-tip = Déclenche aussi : { $names } · Clic droit pour corriger
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = Raccourcis : conflit
 hotkeys-special = Raccourcis : blocage ou maintien actif
 hotkeys-conflict-special = Raccourcis : conflit · blocage ou maintien actif

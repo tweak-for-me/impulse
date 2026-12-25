@@ -554,6 +554,7 @@ hotkeys-works-in-hint = „W grze” oznacza, że skróty działają tylko w akt
 hotkeys-bind-hint = Esc anuluj · Bksp domyślny · Del usuń
 hotkeys-bind-hint-required = Esc anuluj · Bksp domyślny
 hotkeys-clash-tip = Uruchamia też: { $names } · Kliknij prawym, aby naprawić
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = Skróty: konflikt
 hotkeys-special = Skróty: blokowanie lub przytrzymanie
 hotkeys-conflict-special = Skróty: konflikt · blokowanie lub przytrzymanie

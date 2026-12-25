@@ -496,6 +496,7 @@ hotkeys-works-in-hint = oyun içi kısayollar sadece oyun penceresi öndeyken ç
 hotkeys-bind-hint = Esc iptal · Bksp varsayılan · Del kaldır
 hotkeys-bind-hint-required = Esc iptal · Bksp varsayılan
 hotkeys-clash-tip = Şunu da tetikler: { $names } · Düzeltmek için sağ tıkla
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = Kısayollar: çakışma
 hotkeys-special = Kısayollar: engelleme veya basılı tutma açık
 hotkeys-conflict-special = Kısayollar: çakışma · engelleme veya basılı tutma açık

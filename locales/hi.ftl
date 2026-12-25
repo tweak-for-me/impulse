@@ -496,6 +496,7 @@ hotkeys-works-in-hint = गेम में: केवल तभी जब ग�
 hotkeys-bind-hint = Esc रद्द · Bksp डिफ़ॉल्ट · Del हटाएँ
 hotkeys-bind-hint-required = Esc रद्द · Bksp डिफ़ॉल्ट
 hotkeys-clash-tip = इससे यह भी चलता है: { $names } · ठीक करने के लिए राइट-क्लिक करें
+# hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = हॉटकी: टकराव
 hotkeys-special = हॉटकी: ब्लॉक या होल्ड चालू
 hotkeys-conflict-special = हॉटकी: टकराव · ब्लॉक या होल्ड चालू

@@ -495,6 +495,7 @@ hotkeys-works-in-hint = in game: only while the game is in front
 hotkeys-bind-hint = Esc cancel · Bksp default · Del unset
 hotkeys-bind-hint-required = Esc cancel · Bksp default
 hotkeys-clash-tip = Also fires: { $names } · Right-click to fix
+hotkeys-also-fires = Also fires: { $names }
 hotkeys-conflict = Hotkeys: conflict
 hotkeys-special = Hotkeys: block or hold enabled
 hotkeys-conflict-special = Hotkeys: conflict · block or hold enabled

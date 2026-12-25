@@ -1,8 +1,10 @@
 //! A single action binds inline. Multiple actions share a popover with the row's value keys.
 
+use std::time::Duration;
+
 use client::{
     bindings::Target,
-    trainer::{settle_key, takes_value_keys},
+    trainer::{Sheet, settle_key, takes_value_keys},
 };
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Div, Entity, IntoElement, SharedString, Subscription, Window,
@@ -16,7 +18,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use model::{Cheat, Kind};
+use model::{Cheat, Chord, Kind};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
@@ -27,13 +29,16 @@ use tweak_ui::{
 
 use super::{
     CheatList, Menu,
-    printed::{Bindings, Row, number_input},
+    printed::{Bindings, Printed, Row, body, number_input},
     row::Draw,
 };
 use crate::{
-    hotkeys::{slot, value_cap},
+    hotkeys::{remark, slot, slot_target, value_cap},
     ui::{assets::Icon, key, select::select_face, text::t},
 };
+
+// Sooner than a name's tip: it is read in place of a press.
+const PREVIEW: Duration = Duration::from_millis(250);
 
 impl CheatList {
     /// A trigger aggregates clashes and flags, but each slot in its popover still owns its binding.
@@ -54,18 +59,53 @@ impl CheatList {
                 (false, false) => key::HOTKEYS_BUTTON,
             },
         );
-        let face = icon_button(("keys", index), label.clone(), icon(Icon::Keyboard.path(), 14., tk.color.text_3), 24., cx)
+        let ink = if row.bound.is_some() { tk.color.text_3 } else { tk.color.text_4 };
+        let face = icon_button(("keys", index), label.clone(), icon(Icon::Keyboard.path(), 14., ink), 24., cx)
             .relative()
+            .when_some(row.bound.clone(), |face, count| {
+                // Lower than the icon, and before it: the icons keep one right edge.
+                let count = text(Text::Tag, count, cx).text_size(tk.text(9.)).text_color(ink);
+                face.flex_row_reverse().w_auto().px(px(5.)).gap(px(3.)).child(count)
+            })
             .when(clash, |face| face.child(dot(tk.color.warning.ink, 4., cx).absolute().top(px(2.)).right_0()))
             .when(flagged, |face| face.child(dot(tk.color.info.ink, 4., cx).absolute().bottom(px(2.)).right_0()));
         let open = matches!(self.menu, Some(Menu::Keys(at, _)) if at == index);
-        let (list, owner) = (cx.entity(), self.owner(cx));
+        let (list, seen, owner) = (cx.entity(), cx.entity(), self.owner(cx));
         let keys = popover(row.name.clone(), face, move |_, _, cx| list.read(cx).keys(index, cx).unwrap_or_else(div))
             .align(Align::End)
             .width(px(320.))
             .open(open)
             .on_open_change(move |open, window, cx| owner.update(cx, |list, cx| list.open_keys(index, open, window, cx)));
-        keys.tip(tip(label)).into_any_element()
+        if open {
+            return keys.into_any_element();
+        }
+        keys.tip(tip(label).delay(PREVIEW).body(move |_, cx| seen.read(cx).preview(index, cx).unwrap_or_else(div))).into_any_element()
+    }
+
+    /// What its popover would list, only to read: each action, its keys, and what is wrong or special about them.
+    fn preview(&self, index: usize, cx: &App) -> Option<Div> {
+        let (printed, sheet) = (self.printed.as_ref()?, self.sheet(cx)?);
+        let (tk, hotkeys) = (tokens(cx), self.hotkeys.read(cx));
+        let row = printed.rows.get(index)?;
+        let line = |said: SharedString, target: Target, chord: &Option<Chord>| {
+            let remark = remark(hotkeys, &target, cx);
+            let ink = match (&remark, chord) {
+                (Some((role, _)), _) => tk.color.tone(*role).ink,
+                (None, Some(_)) => tk.color.text_1,
+                (None, None) => tk.color.text_4,
+            };
+            let said = text(Text::Hint, said, cx).text_color(tk.color.text_2);
+            let line = h_flex().justify_between().gap(tk.u(4.)).child(said);
+            v_flex()
+                .child(line.child(text(Text::Tag, body(chord), cx).flex_none().text_color(ink)))
+                .children(remark.map(|(_, said)| text(Text::Hint, said, cx).text_color(ink)))
+        };
+        let slots = slots(printed, sheet, index, cx).map(|(at, n, said)| line(said, slot_target(sheet, (at, n)), &sheet.hotkeys[at][n]));
+        let values = sheet.value_keys[index].iter().zip(&row.values).map(|(value, (said, _))| {
+            let target = Target::Value { trainer: sheet.trainer.clone(), cheat: sheet.cheats()[index].id.clone(), id: value.id };
+            line(said.clone(), target, &value.chord)
+        });
+        Some(v_flex().gap(tk.u(1.)).children(slots).children(values))
     }
 
     fn open_keys(&mut self, index: usize, open: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -90,24 +130,10 @@ impl CheatList {
         let tk = tokens(cx);
         let (row, cheat) = (printed.rows.get(index)?, &sheet.cheats()[index]);
         let line = |said: AnyElement, cap: Div| h_flex().gap(tk.u(2.)).child(div().flex_1().min_w_0().child(said)).child(cap);
-        let slots = |at: usize, said: &dyn Fn(usize) -> SharedString| -> Vec<Div> {
-            let (chords, keys) = (&sheet.hotkeys[at], &printed.rows[at].keys);
-            (0..chords.len().min(keys.len()))
-                .map(|n| line(text(Text::Name, said(n), cx).into_any_element(), slot(&self.hotkeys, sheet, (at, n), &keys[n], cx)))
-                .collect()
-        };
-        let own = |n: usize| match (cheat.kind, n) {
-            (Kind::Toggle, _) => t(cx, key::CHEATS_TOGGLE),
-            (Kind::Button, _) => t(cx, key::CHEATS_EXECUTE),
-            (Kind::Selection, 0) => t(cx, key::PREVIOUS),
-            (Kind::Selection, _) => t(cx, key::NEXT),
-            (_, 0) => t(cx, key::DECREASE),
-            _ => t(cx, key::INCREASE),
-        };
-        let mut lines = slots(index, &own);
-        for action in sheet.actions(index) {
-            lines.extend(slots(action, &|_| printed.rows[action].action_label()));
-        }
+        let lines = slots(printed, sheet, index, cx).map(|(at, n, said)| {
+            let cap = slot(&self.hotkeys, sheet, (at, n), &printed.rows[at].keys[n], cx);
+            line(text(Text::Name, said, cx).into_any_element(), cap)
+        });
         let values = adding.as_ref().map(|draft| {
             let keys = sheet.value_keys[index].iter().zip(&row.values);
             let rows = keys.map(|(value, (said, label))| {
@@ -128,6 +154,21 @@ impl CheatList {
         });
         Some(v_flex().gap(tk.u(2.)).children(lines).children(values))
     }
+}
+
+/// The key slots of the row, its own, then its actions': the cheat's index, the slot and what a press does.
+fn slots<'a>(printed: &'a Printed, sheet: &'a Sheet, index: usize, cx: &'a App) -> impl Iterator<Item = (usize, usize, SharedString)> + 'a {
+    let own = move |n: usize| match (sheet.cheats()[index].kind, n) {
+        (Kind::Toggle, _) => key::CHEATS_TOGGLE,
+        (Kind::Button, _) => key::CHEATS_EXECUTE,
+        (Kind::Selection, 0) => key::PREVIOUS,
+        (Kind::Selection, _) => key::NEXT,
+        (_, 0) => key::DECREASE,
+        _ => key::INCREASE,
+    };
+    let count = |at: usize| 0..sheet.hotkeys[at].len().min(printed.rows[at].keys.len());
+    let actions = sheet.actions(index).flat_map(move |at| count(at).map(move |n| (at, n, printed.rows[at].action_label())));
+    count(index).map(move |n| (index, n, t(cx, own(n)))).chain(actions)
 }
 
 pub(super) struct Adding {
