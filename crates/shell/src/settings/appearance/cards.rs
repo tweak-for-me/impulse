@@ -2,16 +2,14 @@
 
 use client::looks::Refused;
 use gpui_kit::{Context, Div, SharedString, div, prelude::*, px};
+use tweak_theme::BASE;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Press, Size, Variant, button, clipped, frame, icon, icon_button, pressable, text, toggle_look},
 };
 
 use crate::{
-    settings::{
-        SettingsView,
-        look::{BASE, seasons},
-    },
+    settings::{SettingsView, look::seasons},
     ui::{
         assets::Icon,
         input::{field, tint},
@@ -60,7 +58,7 @@ impl SettingsView {
         let built_in = seasons::regular().map(|preset| {
             let name = match preset {
                 BASE => t(cx, key::LOOK_PRESET_DEFAULT),
-                "oled" => t(cx, key::LOOK_PRESET_OLED),
+                "hud" => t(cx, key::LOOK_PRESET_HUD),
                 "web" => t(cx, key::LOOK_PRESET_WEB),
                 other => SharedString::new(other),
             };

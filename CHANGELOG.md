@@ -37,6 +37,11 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - Press a mod's hotkey or change it from the phone, and a small note at the edge of the screen says what it is at now: on, off, its value, or that the game did not take it. Turn it off in the settings of Notifications.
 - A narrow Mods window keeps its toolbar on one line, leaves more room for collections, and still shows which mods belong to which.
 
+### App
+
+- The default theme is the black one with an emerald accent now. The lime one before it is Acid HUD in the settings of Appearance. Yours stays if you picked or changed one.
+- Reset in Appearance goes back to the preset you started from, not always to the default.
+
 ### Linux
 
 - Impulse stays when a game opens a launcher first, like the Paradox one in Hearts of Iron IV, and attaches once you press Play there.

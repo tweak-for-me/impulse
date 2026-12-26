@@ -2,13 +2,13 @@
 <resources>
     <string name="app_name" translatable="false">Impulse</string>
 
-    <!-- The panel's default dark look (hud). -->
-    <color name="stage">#070706</color>
-    <color name="bar">#090A09</color>
+    <!-- The panel's default dark look (oled). -->
+    <color name="stage">#000000</color>
+    <color name="bar">#000000</color>
     <color name="text_1">#E8E9EC</color>
     <color name="text_2">#A5FFFFFF</color>
     <color name="stroke">#22FFFFFF</color>
-    <color name="accent">#C6FF3D</color>
+    <color name="accent">#34D399</color>
     <color name="accent_fg">#000000</color>
     <color name="press">#33000000</color>
     <color name="press_light">#22FFFFFF</color>

@@ -11,7 +11,7 @@ use client::{
 };
 use gpui_kit::{App, Context, Task};
 use serde_json::Value;
-use tweak_theme::{Knobs, Overrides, base, extending, read, resolve, stored};
+use tweak_theme::{BASE, Knobs, Overrides, base, extending, read, resolve, stored};
 use tweak_ui::look;
 
 use super::Settings;
@@ -19,9 +19,7 @@ use crate::ui::Look as Drawn;
 
 /// A slider's drag saves once it stops.
 pub(super) const SETTLE: Duration = Duration::from_millis(300);
-/// The default look.
-pub const BASE: &str = "hud";
-/// Accents older builds kept by name in the prefs; lime is the base's own.
+/// Accents older builds kept by name in the prefs, over their one look, `hud`; lime was its own.
 const LEGACY: [(&str, u32); 3] = [("AMBER", 0xFFB020), ("CYAN", 0x4DE2FF), ("WHITE", 0xF2F2F2)];
 
 struct Offer {
@@ -143,8 +141,8 @@ impl Settings {
 
     /// The look on screen back to its preset.
     pub fn reset_look(&mut self, cx: &mut Context<Self>) {
-        let preset = self.look.theme.borrow().preset();
-        show(&preset, cx);
+        let file = file(cx);
+        show(&extending(file.get("extends").and_then(Value::as_str).unwrap_or(BASE)), cx);
     }
 
     /// The colors set by hand, the preset's under the file's.
@@ -249,7 +247,7 @@ fn migrate(file: &mut Stored<looks::Theme>, legacy: &str) -> bool {
 }
 
 fn accented(hex: u32) -> Patch {
-    let mut patch = extending(BASE);
+    let mut patch = extending("hud");
     patch.insert("accent".into(), Value::String(format!("#{hex:06X}")));
     patch
 }
@@ -278,10 +276,10 @@ mod tests {
     fn an_old_accent_moves_only_into_a_theme_never_saved() {
         let temp = tempfile::tempdir().unwrap();
         let mut file = Stored::load(Paths::new(temp.path()).theme());
-        assert!(migrate(&mut file, "LIME") && file.patch(None).is_none(), "the base's own accent needs no file");
+        assert!(migrate(&mut file, "LIME") && file.patch(None).is_none(), "never picked, so the default look's own");
         assert!(migrate(&mut file, "CYAN"));
         assert_eq!(file.patch(None).unwrap()["accent"], "#4DE2FF");
-        assert_eq!(file.patch(None).unwrap()["extends"], BASE);
+        assert_eq!(file.patch(None).unwrap()["extends"], "hud");
         assert!(migrate(&mut file, "AMBER"));
         assert_eq!(file.patch(None).unwrap()["accent"], "#4DE2FF", "a saved theme wins over the prefs");
     }
@@ -291,12 +289,12 @@ mod tests {
         assert!(is_default(None) && is_default(Some(&base())));
         assert!(!is_default(Some(&patch(r#"{"font":18}"#))), "a legacy file extends the web preset");
         assert!(!is_default(Some(&patch(r#"{"version":1,"decor":"new-year"}"#))));
-        assert!(is_default(Some(&patch(r##"{"version":1,"extends":"hud","accent":"#C6FF3D"}"##))), "its own value set by hand");
-        assert!(is_default(Some(&patch(r#"{"version":1,"extends":"hud","media":"C:/old.png"}"#))), "a file no stage shows");
-        assert!(!is_default(Some(&patch(r#"{"version":1,"extends":"hud","text":16}"#))));
-        assert!(!is_default(Some(&patch(r#"{"version":1,"extends":"hud","motion":"reduced"}"#))));
-        assert!(!is_default(Some(&patch(r##"{"version":1,"extends":"hud","overrides":{"page":"#000000"}}"##))));
-        assert!(!is_default(Some(&extending("oled"))));
+        assert!(is_default(Some(&patch(r##"{"version":1,"extends":"oled","accent":"#34D399"}"##))), "its own value set by hand");
+        assert!(is_default(Some(&patch(r#"{"version":1,"extends":"oled","media":"C:/old.png"}"#))), "a file no stage shows");
+        assert!(!is_default(Some(&patch(r#"{"version":1,"extends":"oled","text":16}"#))));
+        assert!(!is_default(Some(&patch(r#"{"version":1,"extends":"oled","motion":"reduced"}"#))));
+        assert!(!is_default(Some(&patch(r##"{"version":1,"extends":"oled","overrides":{"page":"#101010"}}"##))));
+        assert!(!is_default(Some(&extending("hud"))));
     }
 
     fn day(year: i32, month: u32, day: u32) -> NaiveDate {

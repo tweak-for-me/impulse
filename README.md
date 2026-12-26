@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/media/cover.webp" alt="Impulse showing Death Stranding 2 in Default OLED and Crimson Desert in Glass RED, with the remote panel on a phone and two overlay notifications">
+  <img src=".github/media/cover.webp" alt="Impulse showing Death Stranding 2 in the default theme and Crimson Desert in Glass RED, with the remote panel on a phone and two overlay notifications">
 </p>
 
 <p align="center">
