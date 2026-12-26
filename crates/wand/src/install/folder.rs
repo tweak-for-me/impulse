@@ -102,6 +102,7 @@ struct Choice {
 fn describe(path: Option<PathBuf>, found: Option<Install>, installs: Vec<Install>) -> Folder {
     Folder {
         id: Ref::new(&crate::source(), ID),
+        part: Ref::new(&crate::source(), super::FILES),
         label: text(FOLDER),
         hint: text(FOLDER_HINT),
         path,

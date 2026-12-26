@@ -990,8 +990,12 @@ settings-resources = Sumber daya
 settings-sync = Sinkronisasi
 settings-plugins = Plugin
 settings-about = Tentang
-sources-engines = Engine
-sources-folders = Folder
+# sources-account = Account
+# sources-signed-in = Signed in
+# sources-signed-out = Not signed in
+# sources-signed-out-hint = Trainers and maps need it.
+# sources-signing-in = Signing in...
+# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Menonaktifkan engine akan menghapusnya dari semua game. Data yang Anda buat dengannya tetap disimpan jika diaktifkan lagi.
 sources-last-on = Satu engine harus tetap aktif
 sources-held = Hentikan sesi terlebih dahulu

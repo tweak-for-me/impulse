@@ -25,8 +25,8 @@ use crate::{
     },
 };
 
-/// Opens Settings on its Sources tab.
-pub type OpenSources = Rc<dyn Fn(&mut Window, &mut App)>;
+/// Opens Settings on what the source has.
+pub type OpenSources = Rc<dyn Fn(&SourceId, &mut Window, &mut App)>;
 
 pub struct TableSelect {
     library: Entity<Library>,
@@ -115,7 +115,7 @@ impl TableSelect {
                 self.library.update(cx, |library, cx| library.set_trainer(&game.id, Some(choice.clone()), cx));
             }
             None if at == choices(game).count() => import(&self.library, Some(game.id.clone()), source.clone(), None, cx),
-            None => (self.open_sources)(window, cx),
+            None => (self.open_sources)(source, window, cx),
         }
     }
 

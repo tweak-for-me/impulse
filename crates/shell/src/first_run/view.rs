@@ -1,6 +1,6 @@
 //! The first run's frame: the steps, the step's title and body, Back or Exit and the next step's button.
 
-use std::{rc::Rc, sync::Arc};
+use std::sync::Arc;
 
 use client::Registry;
 use gpui_kit::{
@@ -22,16 +22,13 @@ use crate::{
     settings::{Folders, Settings},
     setup::Setup,
     ui::{
-        key, redraw_on,
+        Run, key, redraw_on,
         text::{self as words, t},
     },
 };
 
 /// The column the steps keep to, as wide as the mock's.
 const WIDTH: f32 = 820.;
-
-/// Opens the sign-in over the view.
-pub type SignIn = Rc<dyn Fn(&mut Window, &mut App)>;
 
 pub struct FirstRunView {
     pub(super) first_run: Entity<FirstRun>,
@@ -41,7 +38,7 @@ pub struct FirstRunView {
     pub(super) setup: Entity<Setup>,
     pub(super) folders: Entity<Folders>,
     pub(super) account: Entity<Account>,
-    pub(super) sign_in: SignIn,
+    pub(super) sign_in: Run,
     /// The Agree step as it was entered.
     pub(super) shown: Option<Shown>,
 }
@@ -53,7 +50,7 @@ pub struct Parts {
     pub setup: Entity<Setup>,
     pub folders: Entity<Folders>,
     pub account: Entity<Account>,
-    pub sign_in: SignIn,
+    pub sign_in: Run,
 }
 
 impl FirstRunView {

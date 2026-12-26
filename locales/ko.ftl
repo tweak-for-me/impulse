@@ -990,8 +990,12 @@ settings-resources = 리소스
 settings-sync = 동기화
 settings-plugins = 플러그인
 settings-about = 정보
-sources-engines = 엔진
-sources-folders = 폴더
+# sources-account = Account
+# sources-signed-in = Signed in
+# sources-signed-out = Not signed in
+# sources-signed-out-hint = Trainers and maps need it.
+# sources-signing-in = Signing in...
+# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = 엔진을 끄면 모든 게임에서 제외됩니다. 기존에 만든 항목은 유지되며 엔진을 다시 켜면 복원됩니다.
 sources-last-on = 엔진 하나는 켜져 있어야 합니다
 sources-held = 먼저 실행을 중지하세요

@@ -17,7 +17,7 @@ use model::{
 };
 
 use crate::{
-    cheat_engine::CheatEngine,
+    cheat_engine::{CheatEngine, PROGRAM},
     index::{Entry, Index},
     sheet,
     texts::{
@@ -35,8 +35,8 @@ impl Tables {
     /// What the user turns on or off as an engine.
     pub fn engine() -> model::Engine {
         let (name, tag, hint, about) = (app_text(ENGINE), app_text(ENGINE_TAG), app_text(ENGINE_HINT), app_text(ENGINE_ABOUT));
-        let needs = ENGINE_NEEDS.map(app_text).into();
-        model::Engine { id: crate::engine(), source: crate::source(), name, tag, hint, about, needs }
+        let (needs, provider) = (ENGINE_NEEDS.map(app_text).into(), Text::Plain(PROGRAM.into()));
+        model::Engine { id: crate::engine(), source: crate::source(), name, provider, tag, hint, about, needs }
     }
 
     /// Keeps its files under `root` (blocking: drops what no table names).

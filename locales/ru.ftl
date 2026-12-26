@@ -1098,8 +1098,12 @@ settings-resources = Ресурсы
 settings-sync = Синхронизация
 settings-plugins = Плагины
 settings-about = О программе
-sources-engines = Движки
-sources-folders = Папки
+# sources-account = Account
+# sources-signed-in = Signed in
+# sources-signed-out = Not signed in
+# sources-signed-out-hint = Trainers and maps need it.
+# sources-signing-in = Signing in...
+# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Если отключить движок, он пропадёт из всех игр. Всё, что вы в нём настроили, сохранится и вернётся при повторном включении.
 sources-last-on = Один движок должен оставаться включённым
 sources-held = Сначала остановите трейнер

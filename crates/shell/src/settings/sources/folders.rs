@@ -10,17 +10,17 @@ use gpui_kit::{
     prelude::*,
     relative,
 };
-use model::Folder;
+use model::{Folder, Ref, SourceId};
 use tweak_ui::{
     Text, tokens,
     widgets::{Anchor, Anchored, Dropdown, MenuEvent, Press, anchor, clipped, icon, icon_button},
 };
 
+use super::SourcesView;
 use crate::{
     settings::{
-        Folders, SettingsView, label,
+        Folders, label,
         search::{Named, row_of},
-        view::Menu,
     },
     ui::{
         assets::Icon,
@@ -33,18 +33,18 @@ use crate::{
 /// A folder's row, by its id.
 const FOLDER: Anchor = Anchor::new("sources-folder");
 
-impl SettingsView {
+impl SourcesView {
     /// A row's field shows the source's path; a new row gets its field.
-    pub(in crate::settings) fn folder_shown(&mut self, folders: &Entity<Folders>, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn folder_shown(&mut self, folders: &Entity<Folders>, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         if at == self.fields.len() {
-            // One per row, kept for the life of the dialog.
+            // One per row, kept for the life of the page.
             let (state, relabel) = input(key::FOLDER_PATH, window, cx);
             relabel.detach();
             // Only typing emits `Change`; `set_value` does not.
             cx.subscribe(&state, move |view, input, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     let text = input.read(cx).value().to_string();
-                    view.folders.update(cx, |folders, cx| folders.set(at, &text, cx));
+                    view.owned.folders.update(cx, |folders, cx| folders.set(at, &text, cx));
                 }
             })
             .detach();
@@ -57,41 +57,42 @@ impl SettingsView {
     fn pick_folder(&mut self, at: usize, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let text = path.to_string_lossy().into_owned();
         self.fields[at].update(cx, |input, cx| input.set_value(text.clone(), window, cx));
-        self.folders.update(cx, |folders, cx| folders.set(at, &text, cx));
+        self.owned.folders.update(cx, |folders, cx| folders.set(at, &text, cx));
     }
 
-    pub(super) fn folder_rows(&self, cx: &mut Context<Self>) -> Vec<Anchored<Div>> {
-        let shown = self.folders_shown(cx).into_iter();
+    /// The folders `part` is read from.
+    pub(super) fn folder_rows(&self, part: &Ref, cx: &mut Context<Self>) -> Vec<Anchored<Div>> {
+        let shown = self.folders_shown(|folder| folder.part == *part, cx).into_iter();
         shown
             .map(|at| {
-                let row = row_of(FOLDER, &self.folders.read(cx).get(at).id);
+                let row = row_of(FOLDER, &self.owned.folders.read(cx).get(at).id);
                 anchor(row, self.folder_row(at, cx))
             })
             .collect()
     }
 
-    /// The folders as the search finds them, by what their rows say.
-    pub(in crate::settings) fn folders_named(&self, cx: &App) -> Vec<Named> {
-        let folders = self.folders.read(cx);
+    /// The folders of `source` as the search finds them, by what their rows say.
+    pub(super) fn folders_named(&self, source: &SourceId, cx: &App) -> Vec<Named> {
+        let folders = self.owned.folders.read(cx);
         let named = |at| {
             let folder = folders.get(at);
             Named::new(row_of(FOLDER, &folder.id), &folder.label, &folder.hint, cx)
         };
-        self.folders_shown(cx).into_iter().map(named).collect()
+        self.folders_shown(|folder| folder.id.source() == source, cx).into_iter().map(named).collect()
     }
 
-    fn folders_shown(&self, cx: &App) -> Vec<usize> {
-        let folders = self.folders.read(cx);
-        (0..self.fields.len()).filter(|&at| folders.listed(at)).collect()
+    fn folders_shown(&self, of: impl Fn(&Folder) -> bool, cx: &App) -> Vec<usize> {
+        let folders = self.owned.folders.read(cx);
+        (0..self.fields.len()).filter(|&at| folders.listed(at) && of(folders.get(at))).collect()
     }
 
     /// The field is the list's trigger: typing is the field's, the chevron and Down open the picks.
     fn folder_row(&self, at: usize, cx: &mut Context<Self>) -> Div {
-        let (folder, state) = (self.folders.read(cx).get(at), &self.fields[at]);
+        let (folder, state) = (self.owned.folders.read(cx).get(at), &self.fields[at]);
         let tk = tokens(cx);
         let choices: Vec<SharedString> = folder.choices.iter().map(|(label, _)| label.clone().into()).collect();
         let current = folder.choices.iter().position(|(_, path)| Some(path) == folder.selected.as_ref());
-        let open = self.menu == Some(Menu::Folder(at));
+        let open = self.picking == Some(at);
         let name = text(cx, &folder.label);
         let head = folder_head(at, name.clone(), folder, cx);
         let buttons = Self::folder_buttons(at, !choices.is_empty(), open, cx);
@@ -107,13 +108,13 @@ impl SettingsView {
     fn folder_event(&mut self, at: usize, event: MenuEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             MenuEvent::Pick(pick) => {
-                self.menu = None;
-                let path = self.folders.read(cx).get(at).choices.get(pick).map(|(_, path)| path.clone());
+                self.picking = None;
+                let path = self.owned.folders.read(cx).get(at).choices.get(pick).map(|(_, path)| path.clone());
                 if let Some(path) = path {
                     self.pick_folder(at, path, window, cx);
                 }
             }
-            MenuEvent::Open(open) => self.menu = open.then_some(Menu::Folder(at)),
+            MenuEvent::Open(open) => self.picking = open.then_some(at),
         }
         cx.notify();
     }
@@ -125,7 +126,7 @@ impl SettingsView {
             icon_button(("folder-choices", at), t(cx, key::FOLDER_CHOICES), icon(Icon::ChevronDown.path(), 11., ink), 20., cx)
                 .h_full()
                 .on_press(cx.listener(move |view, _, _, cx| {
-                    view.menu = (!open).then_some(Menu::Folder(at));
+                    view.picking = (!open).then_some(at);
                     cx.notify();
                 }))
         });

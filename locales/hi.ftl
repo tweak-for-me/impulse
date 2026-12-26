@@ -1034,8 +1034,12 @@ settings-resources = संसाधन
 settings-sync = सिंक
 settings-plugins = प्लगइन
 settings-about = जानकारी
-sources-engines = इंजन
-sources-folders = फ़ोल्डर
+# sources-account = Account
+# sources-signed-in = Signed in
+# sources-signed-out = Not signed in
+# sources-signed-out-hint = Trainers and maps need it.
+# sources-signing-in = Signing in...
+# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = इंजन बंद करने से वह हर गेम से हट जाता है। उससे आपने जो बनाया वह उसके वापस चालू होने के लिए सुरक्षित रहता है।
 sources-last-on = एक इंजन चालू रहता है
 sources-held = पहले सेशन रोकें

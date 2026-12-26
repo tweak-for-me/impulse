@@ -993,8 +993,12 @@ settings-resources = ทรัพยากร
 settings-sync = ซิงค์
 settings-plugins = ปลั๊กอิน
 settings-about = เกี่ยวกับ
-sources-engines = เอนจิน
-sources-folders = โฟลเดอร์
+# sources-account = Account
+# sources-signed-in = Signed in
+# sources-signed-out = Not signed in
+# sources-signed-out-hint = Trainers and maps need it.
+# sources-signing-in = Signing in...
+# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = การปิดเอนจินจะเอาออกจากทุกเกม แต่สิ่งที่คุณสร้างไว้จะยังเก็บไว้เมื่อเปิดกลับมา
 sources-last-on = ต้องเปิดไว้อย่างน้อยหนึ่งเอนจิน
 sources-held = หยุดการทำงานก่อน

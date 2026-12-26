@@ -1051,8 +1051,12 @@ settings-resources = Speicher
 settings-sync = Sync
 settings-plugins = Plugins
 settings-about = Info
-sources-engines = Engines
-sources-folders = Ordner
+# sources-account = Account
+# sources-signed-in = Signed in
+# sources-signed-out = Not signed in
+# sources-signed-out-hint = Trainers and maps need it.
+# sources-signing-in = Signing in...
+# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Beim Ausschalten verschwindet eine Engine bei allen Spielen. Deine Daten dafür bleiben erhalten, falls du sie wieder einschaltest.
 sources-last-on = Eine Engine muss aktiv bleiben
 sources-held = Zuerst die Sitzung stoppen

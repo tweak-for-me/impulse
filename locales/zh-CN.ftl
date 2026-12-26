@@ -979,8 +979,12 @@ settings-resources = 资源
 settings-sync = 同步
 settings-plugins = 插件
 settings-about = 关于
-sources-engines = 引擎
-sources-folders = 文件夹
+# sources-account = Account
+# sources-signed-in = Signed in
+# sources-signed-out = Not signed in
+# sources-signed-out-hint = Trainers and maps need it.
+# sources-signing-in = Signing in...
+# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = 关闭引擎会从所有游戏中移除它。你用它创建的记录会保留，重新开启后即可恢复。
 sources-last-on = 至少需保留一个引擎开启
 sources-held = 请先停止当前运行

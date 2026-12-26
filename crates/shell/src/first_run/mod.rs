@@ -12,7 +12,7 @@ use model::EngineId;
 
 use crate::engines::Engines;
 pub use agree::account_line;
-pub use view::{FirstRunView, Parts, SignIn};
+pub use view::{FirstRunView, Parts};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Step {

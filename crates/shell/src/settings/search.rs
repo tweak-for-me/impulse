@@ -29,8 +29,7 @@ use tweak_ui::{
 
 use super::{
     Listed,
-    index::Fold,
-    view::{Destination, SettingsView, Tab},
+    view::{Destination, SettingsView, Tab, Within},
 };
 use crate::{
     search::{Found, Item, Provider, Tier},
@@ -76,7 +75,7 @@ pub(super) fn row_of(anchor: Anchor, id: &impl Hash) -> Anchor {
     anchor.item(hasher.finish() as usize)
 }
 
-/// A row named at run time (an engine, a folder, a component): found by what it says now, and its English.
+/// A row named at run time (an engine, an account, a folder, a component): found by what it says now, and its English.
 pub(super) struct Named {
     anchor: Anchor,
     name: SharedString,
@@ -91,8 +90,8 @@ impl Named {
     }
 }
 
-/// Where a find opens: its row's anchor and the fold it sits in.
-type Row = (Anchor, Option<Fold>);
+/// Where a find opens: its row's anchor and what of the page it sits in.
+type Row = (Anchor, Option<Within>);
 
 struct Match {
     link: Destination,
@@ -128,7 +127,7 @@ impl Hit {
 
     fn link(&self) -> Destination {
         match self.row {
-            Some((anchor, fold)) => Destination::Row(self.tab, anchor, fold),
+            Some((anchor, within)) => Destination::Row(self.tab, anchor, within),
             None => Destination::Tab(self.tab),
         }
     }
@@ -144,7 +143,7 @@ impl SettingsView {
     pub fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open(window, cx);
         // An open list would stay over the page with no key to close it.
-        self.menu = None;
+        self.close_lists(cx);
         self.fields_follow(window, cx);
         self.finder.field.update(cx, |field, cx| field.focus(window, cx));
     }
@@ -173,17 +172,15 @@ impl SettingsView {
         match (tab, self.tabs.of(tab)) {
             (_, Some(page)) => page.listed,
             (Tab::Appearance, _) => Self::appearance_listed,
-            (Tab::Sources, _) => Self::sources_listed,
+            // Its rows are all named at run time.
+            (Tab::Sources, _) => Vec::new,
             _ => Self::app_listed,
         }
     }
 
     /// `tab`'s rows named at run time.
-    fn named(&self, tab: Tab, cx: &App) -> Vec<Named> {
-        match tab {
-            Tab::Sources => [self.engines_named(cx), self.folders_named(cx), self.components_named(cx)].into_iter().flatten().collect(),
-            _ => Vec::new(),
-        }
+    fn named(&self, tab: Tab, cx: &App) -> Vec<(usize, Named)> {
+        if tab == Tab::Sources { self.sources.read(cx).named(cx) } else { Vec::new() }
     }
 
     /// Every page and its rows in the rail's order, as they read now.
@@ -192,10 +189,12 @@ impl SettingsView {
             .flat_map(|(tab, name, _)| {
                 let settings = (self.listed(tab))().into_iter().filter(|setting| Self::has_row(setting, cx)).map(move |setting| {
                     let also: Vec<Key> = setting.hint.into_iter().chain(setting.section).collect();
-                    Hit::keyed(tab, Some((setting.anchor(), setting.fold)), setting.title, &also, cx)
+                    Hit::keyed(tab, Some((setting.anchor(), setting.fold.map(Within::Fold))), setting.title, &also, cx)
                 });
                 let named = self.named(tab, cx).into_iter();
-                let named = named.map(move |named| Hit::new(tab, Some((named.anchor, None)), named.name, &[named.about], named.english));
+                let named = named.map(move |(at, named)| {
+                    Hit::new(tab, Some((named.anchor, Some(Within::Source(at)))), named.name, &[named.about], named.english)
+                });
                 iter::once(Hit::keyed(tab, None, name, &[], cx)).chain(settings).chain(named)
             })
             .collect()

@@ -257,6 +257,7 @@ mod tests {
             id: EngineId::new(name).unwrap(),
             source: source.clone(),
             name: plain(name),
+            provider: plain(name),
             tag: plain(name),
             hint: plain(""),
             about: plain(""),

@@ -25,6 +25,8 @@ use crate::{
     texts::{FOLDER, FOLDER_EMPTY, FOLDER_HINT, FOLDER_OLD, FOLDER_OURS, PART_ABOUT, PART_SITE, text},
 };
 
+/// The program as its maker names it.
+pub const PROGRAM: &str = "Cheat Engine";
 const FILE: &str = "ce.json";
 const COPIES: &str = "ce";
 const SHARED: &str = "cheat-engine";
@@ -153,8 +155,8 @@ impl CheatEngine {
         let found = self.install();
         let newer = found.as_ref().filter(|found| found.version < get::VERSION).map(|_| Text::Plain(short(get::VERSION)));
         Part {
-            id: Ref::new(&crate::source(), "cheat-engine"),
-            name: Text::Plain("Cheat Engine".into()),
+            id: part_id(),
+            name: Text::Plain(PROGRAM.into()),
             about: text(PART_ABOUT),
             found: found.map(|install| Text::Plain(install.label())),
             newer,
@@ -302,9 +304,14 @@ fn program_files() -> impl Iterator<Item = PathBuf> {
     named.map(|entry| entry.path())
 }
 
+fn part_id() -> Ref {
+    Ref::new(&crate::source(), "cheat-engine")
+}
+
 fn describe(path: Option<PathBuf>, found: Option<Install>, installs: &[Install]) -> Folder {
     Folder {
-        id: Ref::new(&crate::source(), "cheat-engine"),
+        id: part_id(),
+        part: part_id(),
         label: text(FOLDER),
         hint: text(FOLDER_HINT),
         path,

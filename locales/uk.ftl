@@ -1090,8 +1090,12 @@ settings-resources = Ресурси
 settings-sync = Синхронізація
 settings-plugins = Плагіни
 settings-about = Про Impulse
-sources-engines = Рушії
-sources-folders = Папки
+# sources-account = Account
+# sources-signed-in = Signed in
+# sources-signed-out = Not signed in
+# sources-signed-out-hint = Trainers and maps need it.
+# sources-signing-in = Signing in...
+# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Якщо вимкнути рушій, він зникне з усіх ігор. Усе створене вами збережеться, доки не ввімкнете його знову.
 sources-last-on = Один рушій має бути ввімкнений
 sources-held = Спершу зупиніть сесію

@@ -82,6 +82,9 @@ pub fn installs() -> Vec<Install> {
     installs_in(Path::new(&local))
 }
 
+/// The part of `Setup` its files are.
+pub const FILES: &str = "files";
+
 /// What the user calls Wand.
 pub const NAME: &str = "Wand";
 

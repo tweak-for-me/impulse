@@ -1078,8 +1078,12 @@ settings-resources = Recursos
 settings-sync = Sincronización
 settings-plugins = Plugins
 settings-about = Info
-sources-engines = Motores
-sources-folders = Carpetas
+# sources-account = Account
+# sources-signed-in = Signed in
+# sources-signed-out = Not signed in
+# sources-signed-out-hint = Trainers and maps need it.
+# sources-signing-in = Signing in...
+# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Desactivar un motor lo quita de todos los juegos. Lo que creaste con él se conserva por si vuelve.
 sources-last-on = Al menos un motor debe seguir activo
 sources-held = Para la sesión primero

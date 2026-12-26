@@ -5,6 +5,7 @@ use std::{rc::Rc, sync::Arc};
 
 use client::{Registry, storage::Paths};
 use gpui_kit::{App, Context, Entity, ScrollHandle, Window, prelude::*};
+use model::SourceId;
 use tweak_ui::widgets::toast;
 
 use super::{
@@ -20,7 +21,7 @@ use crate::{
     about::AboutView,
     cheats::{self, CheatList},
     drop::{Covered, Drops},
-    first_run::{FirstRunView, Parts, SignIn},
+    first_run::{FirstRunView, Parts},
     help::{Bridge, Help},
     hotkeys::HotkeySettings,
     library::{Games, TablesList},
@@ -31,12 +32,12 @@ use crate::{
     remote::RemoteView,
     resources::{ResourcesEvent, ResourcesView},
     search::Search,
-    settings::{FolderSet, Looked, SettingsLink, SettingsTab, SettingsView, TabView, Tabs},
+    settings::{FolderSet, Looked, SettingsLink, SettingsTab, SettingsView, SourcesOwned, SourcesView, TabView, Tabs},
     sounds::SoundsView,
     sync::{FilesCame, OpenSync, SyncChip, SyncView},
     systray::TrayIcon,
     trainer::ReleaseReset,
-    ui::{key, redraw_on, say, text::t},
+    ui::{Run, key, redraw_on, say, text::t},
     update::UpdatePanel,
 };
 
@@ -55,7 +56,7 @@ impl Page {
         let Owners { settings, library, trainers, runs, hotkeys, ask, picker, layer, .. } = &owners;
 
         let artwork = artwork::Backdrop::new(&owners.paths, library, window, cx);
-        let first_run = first_run(&owners, notices.signed_out.clone(), window, cx);
+        let first_run = first_run(&owners, sign_in(notices.signed_out.clone()), window, cx);
         let log = cx.new(|cx| LogView::new(window, cx));
         let drops = {
             let page = cx.weak_entity();
@@ -73,14 +74,14 @@ impl Page {
             settings: settings.clone(),
         };
         let cheat_list = cx.new(|cx| CheatList::new(listed, window, cx));
-        let settings_view = settings_view(&owners, window, cx);
+        let settings_view = settings_view(&owners, sign_in(notices.signed_out.clone()), window, cx);
         let (actions, searched) = commands::actions(library.clone(), trainers.clone(), runs.clone(), ask.clone());
         let games = Games::new(library.clone(), searched, Box::new(list::history(trainers.clone())));
         let search = cx.new(|_| Search::new(vec![Box::new(games), SettingsView::finds(settings_view.downgrade())]));
         let table_select = {
             let page = cx.weak_entity();
-            let open_sources: OpenSources = Rc::new(move |window, cx| {
-                page.update(cx, |page, cx| page.open_at(SettingsLink::Tables, window, cx)).ok();
+            let open_sources: OpenSources = Rc::new(move |source, window, cx| {
+                page.update(cx, |page, cx| page.open_source(source, window, cx)).ok();
             });
             cx.new(|cx| TableSelect::new(library.clone(), trainers.clone(), runs.clone(), open_sources, cx))
         };
@@ -178,10 +179,20 @@ impl Page {
             self.settings_view.update(cx, |view, cx| view.open_at(link, window, cx));
         }
     }
+
+    fn open_source(&mut self, source: &SourceId, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.owners.layer.read(cx).is_over() {
+            self.settings_view.update(cx, |view, cx| view.open_source(source, window, cx));
+        }
+    }
 }
 
-fn first_run(owners: &Owners, signed_out: Entity<SignedOut>, window: &mut Window, cx: &mut App) -> Entity<FirstRunView> {
-    let sign_in: SignIn = Rc::new(move |window, cx| signed_out.update(cx, |notice, cx| notice.open(window, cx)));
+/// Opens the sign-in.
+fn sign_in(signed_out: Entity<SignedOut>) -> Run {
+    Rc::new(move |window, cx| signed_out.update(cx, |notice, cx| notice.open(window, cx)))
+}
+
+fn first_run(owners: &Owners, sign_in: Run, window: &mut Window, cx: &mut App) -> Entity<FirstRunView> {
     let parts = Parts {
         settings: owners.settings.clone(),
         registry: owners.registry.clone(),
@@ -204,8 +215,8 @@ fn map(owners: &Owners, window: &mut Window, cx: &mut Context<Page>) -> Entity<M
 }
 
 /// Settings with the tabs the other slices draw.
-fn settings_view(owners: &Owners, window: &mut Window, cx: &mut Context<Page>) -> Entity<SettingsView> {
-    let Owners { settings, engines, setup, folders, library, resources, plugins, hotkeys, sync, cues, updates, .. } = owners;
+fn settings_view(owners: &Owners, sign_in: Run, window: &mut Window, cx: &mut Context<Page>) -> Entity<SettingsView> {
+    let Owners { settings, library, resources, plugins, hotkeys, sync, cues, updates, .. } = owners;
     let scroll = ScrollHandle::new();
     let updates = cx.new(|cx| UpdatePanel::new(updates.clone(), settings.clone(), cx));
     let resources = cx.new(|cx| ResourcesView::new(resources.clone(), hotkeys.clone(), sync.clone(), scroll.clone(), cx));
@@ -220,9 +231,18 @@ fn settings_view(owners: &Owners, window: &mut Window, cx: &mut Context<Page>) -
         sync: TabView::new(cx.new(|cx| SyncView::new(sync.clone(), cx)), SyncView::listed),
         plugins: TabView::new(cx.new(|cx| PluginsView::new(plugins.clone(), scroll, cx)), PluginsView::listed),
         about: TabView::new(cx.new(|_| AboutView::new(updates.into())), || [UpdatePanel::listed(), AboutView::listed()].concat()),
+    };
+    let sources = SourcesOwned {
+        registry: owners.registry.clone(),
+        engines: owners.engines.clone(),
+        setup: owners.setup.clone(),
+        folders: owners.folders.clone(),
+        account: owners.account.clone(),
+        sign_in,
         tables: cx.new(|cx| TablesList::new(library.clone(), cx)).into(),
     };
-    cx.new(|cx| SettingsView::new(settings.clone(), folders.clone(), engines.clone(), tabs, setup.clone(), window, cx))
+    let sources = cx.new(|cx| SourcesView::new(sources, window, cx));
+    cx.new(|cx| SettingsView::new(settings.clone(), sources, tabs, window, cx))
 }
 
 fn hud(owners: &Owners, map: Entity<MapView>, cheat_list: Entity<CheatList>, window: &mut Window, cx: &mut App) -> Entity<Hud> {

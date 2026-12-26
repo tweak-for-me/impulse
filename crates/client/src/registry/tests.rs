@@ -18,7 +18,16 @@ impl Fake {
 
     fn folder(&self, path: Option<PathBuf>) -> Folder {
         let (label, hint, status) = (Text::Plain(String::new()), Text::Plain(String::new()), Ok(Text::Plain(self.id.as_str().to_owned())));
-        Folder { id: Ref::new(&self.id, "f"), label, hint, path, status, choices: Vec::new(), selected: None }
+        Folder {
+            id: Ref::new(&self.id, "f"),
+            part: Ref::new(&self.id, "p"),
+            label,
+            hint,
+            path,
+            status,
+            choices: Vec::new(),
+            selected: None,
+        }
     }
 
     fn logged(&self) -> Vec<String> {

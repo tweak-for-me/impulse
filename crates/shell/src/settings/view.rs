@@ -2,43 +2,47 @@
 
 use client::looks::Refused;
 use gpui_kit::{
-    AnyView, App, Axis, Context, Div, Entity, EventEmitter, IntoElement, Render, ScrollHandle, StyleRefinement, Window,
+    App, Axis, Context, Div, Entity, EventEmitter, IntoElement, Render, ScrollHandle, StyleRefinement, Window,
     component::{input::InputState, scroll::ScrollableElement, v_flex},
     div,
     prelude::*,
     px,
 };
 use i18n::Key;
+use model::SourceId;
 use tweak_ui::{
     Role, tokens,
     widgets::{Anchor, DialogHandle, Spotted, badge, dialog, pages, pop_inner_radius, spot, tabs},
 };
 
 use super::{
-    Folders, Prefs, Settings, Shown, TabView,
+    Prefs, Settings, SourcesView, TabView,
     appearance::{LookFields, Matches},
     index::Fold,
     proxy::proxy_field,
     search::Finder,
 };
-use crate::{
-    engines::Engines,
-    setup::Setup,
-    ui::{
-        assets::Icon,
-        dialog::{Kept, headed, show},
-        key, redraw_on,
-        text::t,
-    },
+use crate::ui::{
+    assets::Icon,
+    dialog::{Kept, headed, show},
+    key, redraw_on,
+    text::t,
 };
 
 /// Links from outside Settings and from its search.
 #[derive(Clone, Copy)]
 pub enum Destination {
     Tab(Tab),
-    Tables,
-    /// A row on its page, scrolled to and flashed once the fold it sits in is open.
-    Row(Tab, Anchor, Option<Fold>),
+    /// A row on its page, scrolled to and flashed once what it sits in is open.
+    Row(Tab, Anchor, Option<Within>),
+}
+
+/// What of a page a row is drawn in.
+#[derive(Clone, Copy)]
+pub enum Within {
+    Fold(Fold),
+    /// The tab of Sources, by its place.
+    Source(usize),
 }
 
 impl Destination {
@@ -79,10 +83,9 @@ impl Tab {
     }
 }
 
-/// The dialog's open list: a folder row's picks, the languages, the stages or a font picker's families.
+/// The dialog's open list: the languages, the stages or a font picker's families.
 #[derive(PartialEq)]
 pub(super) enum Menu {
-    Folder(usize),
     Language,
     Stage,
     Font(Matches),
@@ -112,8 +115,6 @@ pub struct Tabs {
     pub sync: TabView,
     pub plugins: TabView,
     pub about: TabView,
-    /// Under Sources: the tables imported, which the search does not list.
-    pub tables: AnyView,
 }
 
 impl Tabs {
@@ -142,10 +143,7 @@ pub struct Looked(pub Option<Tab>);
 
 pub struct SettingsView {
     pub(super) settings: Entity<Settings>,
-    pub(super) folders: Entity<Folders>,
-    pub(super) engines: Entity<Engines>,
-    // The folder rows' path fields, one per row of `folders`.
-    pub(super) fields: Vec<Entity<InputState>>,
+    pub(super) sources: Entity<SourcesView>,
     pub(super) look_fields: LookFields,
     pub(super) proxy: Entity<InputState>,
     /// The proxy last typed did not parse.
@@ -162,41 +160,23 @@ pub struct SettingsView {
     pub(super) finder: Finder,
     /// The setting the search last opened, flashing.
     spotted: Option<Spotted>,
-    pub(super) setup: Entity<Setup>,
 }
 
 impl EventEmitter<Looked> for SettingsView {}
 
 impl SettingsView {
-    pub fn new(
-        settings: Entity<Settings>,
-        folders: Entity<Folders>,
-        engines: Entity<Engines>,
-        tabs: Tabs,
-        setup: Entity<Setup>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        cx.observe(&setup, |view, _, cx| {
-            if view.tab == Tab::Sources && view.is_open(cx) {
-                cx.notify();
-            }
-        })
-        .detach();
+    pub fn new(settings: Entity<Settings>, sources: Entity<SourcesView>, tabs: Tabs, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_window_activation(window, |view, window, cx| {
             if window.is_window_active() && view.tab == Tab::Sources && view.is_open(cx) {
-                view.setup.update(cx, |setup, cx| setup.refresh(cx));
+                view.sources.update(cx, |sources, cx| sources.refresh(cx));
             }
         })
         .detach();
-        redraw_on(&[&settings, &folders, &engines], cx);
-        cx.subscribe_in(&folders, window, |view, folders, &Shown(at), window, cx| view.folder_shown(folders, at, window, cx)).detach();
+        redraw_on(&[&settings, &sources], cx);
         let (look_fields, proxy, finder) = (LookFields::new(window, cx), proxy_field(window, cx), Finder::new(window, cx));
         let mut view = Self {
             settings,
-            folders,
-            engines,
-            fields: Vec::new(),
+            sources,
             look_fields,
             proxy,
             proxy_refused: false,
@@ -209,7 +189,6 @@ impl SettingsView {
             dialog: None,
             finder,
             spotted: None,
-            setup,
         };
         view.fields_follow(window, cx);
         view.proxy_follows(window, cx);
@@ -243,7 +222,7 @@ impl SettingsView {
                 .update(cx, |view, cx| {
                     if !view.is_open(cx) {
                         view.spotted = None;
-                        view.menu = None;
+                        view.close_lists(cx);
                         view.find_anew(window, cx);
                         cx.emit(Looked(None));
                     }
@@ -251,30 +230,44 @@ impl SettingsView {
                 .ok();
         });
         self.dialog = show(settings, window, cx);
-        // An update may have installed a newer version since the last look.
-        self.folders.update(cx, |folders, cx| folders.scan(cx));
+        self.sources.update(cx, |sources, cx| sources.opened(cx));
         self.fields_follow(window, cx);
         self.proxy_follows(window, cx);
         self.show_tab(tab, cx);
     }
 
     pub fn open_at(&mut self, link: Destination, window: &mut Window, cx: &mut Context<Self>) {
-        let tab = match link {
-            Destination::Tab(tab) | Destination::Row(tab, ..) => tab,
-            Destination::Tables => Tab::Sources,
-        };
+        let (Destination::Tab(tab) | Destination::Row(tab, ..)) = link;
         self.open_tab(tab, window, cx);
-        match link {
-            Destination::Tables => self.tabs.scroll.scroll_to_top_of_item(1),
-            // Once its page and its fold are drawn.
-            Destination::Row(_, row, fold) => {
-                if let Some(fold) = fold {
-                    self.folds.set(fold, true);
-                }
-                self.spotted = Some(spot(row, window, cx));
+        if let Destination::Row(_, row, within) = link {
+            match within {
+                Some(Within::Fold(fold)) => self.folds.set(fold, true),
+                Some(Within::Source(at)) => self.show_source(at, cx),
+                None => {}
             }
-            Destination::Tab(_) => {}
+            // Once its page and what it sits in are drawn.
+            self.spotted = Some(spot(row, window, cx));
         }
+    }
+
+    /// Opens Sources at what `source` has here.
+    pub fn open_source(&mut self, source: &SourceId, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_tab(Tab::Sources, window, cx);
+        if let Some(at) = self.sources.read(cx).tab_of(source, cx) {
+            self.show_source(at, cx);
+        }
+    }
+
+    fn show_source(&mut self, at: usize, cx: &mut Context<Self>) {
+        if self.sources.update(cx, |sources, cx| sources.show(at, cx)) {
+            self.tabs.scroll.set_offset(Default::default());
+        }
+    }
+
+    /// Its own open list and Sources' one.
+    pub(super) fn close_lists(&mut self, cx: &mut Context<Self>) {
+        self.menu = None;
+        self.sources.update(cx, |sources, cx| sources.close_list(cx));
     }
 
     fn show_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
@@ -282,10 +275,10 @@ impl SettingsView {
             self.tabs.scroll.set_offset(Default::default());
         }
         self.tab = tab;
-        self.menu = None;
+        self.close_lists(cx);
         self.spotted = None;
         if tab == Tab::Sources {
-            self.setup.update(cx, |setup, cx| setup.refresh(cx));
+            self.sources.update(cx, |sources, cx| sources.refresh(cx));
         }
         cx.emit(Looked(Some(tab)));
         cx.notify();
@@ -334,23 +327,30 @@ impl Render for SettingsView {
         let body = match (self.tab, self.tabs.of(self.tab)) {
             (_, Some(page)) => page.view.clone().into_any_element(),
             (Tab::Appearance, _) => self.appearance(cx).into_any_element(),
-            (Tab::Sources, _) => self.sources(cx).into_any_element(),
+            (Tab::Sources, _) => self.sources.clone().into_any_element(),
             _ => self.app(cx).into_any_element(),
         };
         let tk = tokens(cx);
         let at = TABS.iter().position(|&(id, ..)| id == self.tab).unwrap_or_default();
         let block = || v_flex().flex_none().w_full().max_w(px(PAGE));
+        let view = cx.weak_entity();
+        let strip = (self.tab == Tab::Sources).then(|| {
+            let strip = self.sources.read(cx).strip(move |at, _, cx| _ = view.update(cx, |view, cx| view.show_source(at, cx)), cx);
+            v_flex().flex_none().items_center().px(tk.u(8.)).pt(tk.u(1.)).child(block().child(strip))
+        });
         let page = v_flex()
             .id("settings-page")
-            .size_full()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .items_center()
             .px(tk.u(8.))
             .pt(tk.u(3.))
             .pb(tk.u(7.))
             .overflow_y_scroll()
             .track_scroll(&self.tabs.scroll)
-            .child(block().child(body))
-            .when(self.tab == Tab::Sources, |page| page.child(block().child(self.tabs.tables.clone())));
+            .child(block().child(body));
+        let page = v_flex().size_full().children(strip).child(page);
         div().flex().size_full().child(self.rail(cx)).child(
             div()
                 .relative()

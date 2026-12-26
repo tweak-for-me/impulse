@@ -42,6 +42,7 @@ use folders::Shown;
 pub(super) use folders::{FolderSet, Folders};
 pub(super) use index::{Listed, Setting, TabView, setting, setting_about};
 pub(super) use rows::{entry, entry_with, label, row};
+pub(super) use sources::{Owned as SourcesOwned, SourcesView};
 pub(super) use view::{Destination as SettingsLink, Looked, SettingsView, Tab as SettingsTab, Tabs};
 
 use super::{

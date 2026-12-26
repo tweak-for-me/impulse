@@ -316,6 +316,8 @@ pub struct Account {
 /// A folder a source reads from, set in Settings.
 pub struct Folder {
     pub id: Ref,
+    /// The part of `Setup` read from it.
+    pub part: Ref,
     pub label: Text,
     pub hint: Text,
     /// The saved choice, else the source's default.

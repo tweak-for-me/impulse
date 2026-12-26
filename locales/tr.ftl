@@ -1033,8 +1033,12 @@ settings-resources = Depolama
 settings-sync = Eşitleme
 settings-plugins = Eklentiler
 settings-about = Hakkında
-sources-engines = Motorlar
-sources-folders = Klasörler
+# sources-account = Account
+# sources-signed-in = Signed in
+# sources-signed-out = Not signed in
+# sources-signed-out-hint = Trainers and maps need it.
+# sources-signing-in = Signing in...
+# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Bir motoru kapatmak onu tüm oyunlardan kaldırır. Onunla yaptığın ayarlar geri açtığın zaman için saklanır.
 sources-last-on = En az bir motor açık kalmalıdır
 sources-held = Önce oturumu durdur

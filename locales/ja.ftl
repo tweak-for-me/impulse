@@ -979,8 +979,12 @@ settings-resources = リソース
 settings-sync = 同期
 settings-plugins = プラグイン
 settings-about = アプリ情報
-sources-engines = エンジン
-sources-folders = フォルダ
+# sources-account = Account
+# sources-signed-in = Signed in
+# sources-signed-out = Not signed in
+# sources-signed-out-hint = Trainers and maps need it.
+# sources-signing-in = Signing in...
+# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = エンジンをOFFにするとすべてのゲームから外れます。作成したデータは保持され、再びONにすると戻ります。
 sources-last-on = 少なくとも1つのエンジンをONにしておく必要があります
 sources-held = 先に実行を停止してください

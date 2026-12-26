@@ -276,7 +276,8 @@ impl Registry {
             None => {
                 let (label, hint) = (Text::Plain(String::new()), Text::Plain(String::new()));
                 let status = Err(unserved(id));
-                let folder = Folder { id: id.clone(), label, hint, path: Some(path), status, choices: Vec::new(), selected: None };
+                let folder =
+                    Folder { id: id.clone(), part: id.clone(), label, hint, path: Some(path), status, choices: Vec::new(), selected: None };
                 future::ready(folder).boxed()
             }
         }

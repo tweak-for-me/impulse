@@ -9,11 +9,10 @@ use model::{Elsewhere, Failure, FailureKind, Part, Ref, Step, channel};
 use super::{Wand, send};
 use crate::{
     browser,
-    install::{self, files},
+    install::{self, FILES, files},
     texts::{PART_BROWSER, PART_BROWSER_ABOUT, PART_FILES, PART_FILES_ABOUT, PART_FILES_SITE, text},
 };
 
-const FILES: &str = "files";
 const BROWSER: &str = "browser";
 const SITE: &str = "https://wand.com";
 
