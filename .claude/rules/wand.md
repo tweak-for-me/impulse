@@ -30,7 +30,7 @@ Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps. 
 ## Decisions
 - Runs follow Wand's Tophat path (`activate.flags`), the classic loader's 4 and 8 excepted.
 - The game version sent is the install's build (0 when unknown), never the running exe's.
-- A real Wand install wins over our copy of the trainer files, which is never saved as a choice; only the newest copy is kept, renamed in place once every file is signed. WebView2's installer is kept under Wine only.
+- A real Wand install wins over our copy of the trainer files, which is never saved as a choice; only the newest copy is kept, renamed in place once every file is signed. Under Wine WebView2 lies once in the data folder for every prefix (`browser::share`, only what we installed: a game's launcher may need its own), found by `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER`; its installer is kept until it does.
 - Under Wine WebView2 runs with `--no-sandbox`, because Wine enforces none of the sandbox's limits, and a broker started beside a game in a second Steam Linux Runtime container (its own user namespace) cannot set its sandboxed children up.
 - The session is client `infinity`'s, Wand's own: another client's token gets no trainers. `log_in` is Wand's own form (`app_password`, a Turnstile token); that session is ours, kept and refreshed.
 - Account maps' pictures and clips are not taken; the session's token is never kept.

@@ -1,7 +1,8 @@
-//! WebView2, the browser the bridge runs in: found on this PC, or Microsoft's own installer, downloaded and run.
+//! WebView2, the browser the bridge runs in: found on this PC, or Microsoft's own installer, downloaded and run. Under Wine one
+//! lies in the data folder for every prefix: each would need its own else, 1.3 GB and a minute or two.
 
 use std::{
-    fs,
+    env, fs, io,
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::Command,
@@ -25,6 +26,65 @@ const MAX_INSTALLER: u64 = 512 << 20;
 /// The runtime's version on this PC.
 pub fn found() -> Option<String> {
     wry::webview_version().ok()
+}
+
+/// What WebView2's loader takes a runtime's folder from, before an installed one.
+const RUNTIME: &str = "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER";
+const PROGRAM: &str = "msedgewebview2.exe";
+
+/// Under Wine: points the loader to the shared runtime, if it is there. One installed in the prefix stays: a game's own launcher
+/// may need it.
+pub fn use_shared(data_dir: &Path) {
+    if let Some((_, runtime)) = newest(&data_dir.join(DIR))
+        && env::var_os(RUNTIME).is_none()
+    {
+        // SAFETY: on Windows the environment is safe to change beside other threads.
+        unsafe { env::set_var(RUNTIME, runtime) };
+    }
+}
+
+/// Moves the runtime we just installed in this prefix to the shared folder, by a copy where that is another drive.
+fn share(data_dir: &Path) -> Result<()> {
+    let microsoft = Path::new(&env::var_os("ProgramFiles(x86)").context("no Program Files")?).join("Microsoft");
+    let (version, from) = newest(&microsoft.join(r"EdgeWebView\Application")).context("no runtime was installed")?;
+    let to = data_dir.join(DIR).join(&version);
+    if fs::rename(&from, &to).is_err() {
+        // Whole or not there: a copy cut short is no runtime.
+        let staged = data_dir.join(DIR).join(format!("{version}.part"));
+        let _ = fs::remove_dir_all(&staged);
+        copy(&from, &staged).and_then(|()| fs::rename(&staged, &to)).context("copy the runtime")?;
+    }
+    // The installer's second copy, its updater and what it left: over a gigabyte no one needs.
+    for left in ["EdgeWebView", "EdgeCore", "EdgeUpdate"] {
+        let _ = fs::remove_dir_all(microsoft.join(left));
+    }
+    let _ = fs::remove_file(installer(data_dir));
+    use_shared(data_dir);
+    Ok(())
+}
+
+fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let to = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy(&entry.path(), &to)?;
+        } else {
+            fs::copy(entry.path(), to)?;
+        }
+    }
+    Ok(())
+}
+
+/// The newest whole runtime in `dir`: its version, the folder's name.
+fn newest(dir: &Path) -> Option<(String, PathBuf)> {
+    let runtimes = fs::read_dir(dir).ok()?.flatten().filter_map(|entry| {
+        let name = entry.file_name().into_string().ok()?;
+        let version = name.split('.').map(str::parse).collect::<Result<Vec<u32>, _>>().ok()?;
+        entry.path().join(PROGRAM).is_file().then(|| (version, name, entry.path()))
+    });
+    runtimes.max().map(|(_, name, path)| (name, path))
 }
 
 /// Under Wine, lends Tahoma, the UI font, a stand-in where the prefix lacks it: Valve's Wine drops it from some
@@ -61,13 +121,18 @@ pub fn get(data_dir: &Path, progress: impl FnMut(u64, Option<u64>) -> bool, inst
         }
     };
     let ran = install(&program, installing);
-    // Under Wine a Proton data dir is shared by every game's prefix, and each needs its own install.
     drop(program);
+    // Under Wine it stays until the runtime is shared.
     if !agent::wine() {
         let _ = fs::remove_file(&path);
     }
     let version = ran?;
     log::info!("WebView2 {version} installed");
+    if agent::wine()
+        && let Err(e) = share(data_dir)
+    {
+        log::warn!("WebView2 stays in this prefix alone: {e:#}");
+    }
     Ok(())
 }
 
@@ -111,6 +176,27 @@ mod tests {
             let _ = stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(&body));
         });
         (url, server)
+    }
+
+    #[test]
+    fn the_newest_whole_runtime_counts_and_a_copy_takes_every_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        for (folder, whole) in
+            [("99.0.1.2", true), ("158.0.4370.45", true), ("159.0.1.1", false), ("160.0.0.0.part", true), ("SetupMetrics", true)]
+        {
+            fs::create_dir_all(temp.path().join(folder).join("Locales")).unwrap();
+            fs::write(temp.path().join(folder).join("Locales/en.pak"), folder).unwrap();
+            if whole {
+                fs::write(temp.path().join(folder).join(PROGRAM), "").unwrap();
+            }
+        }
+        let (version, runtime) = newest(temp.path()).unwrap();
+        assert_eq!(version, "158.0.4370.45");
+        let to = temp.path().join("to");
+        copy(&runtime, &to.join(&version)).unwrap();
+        assert_eq!(newest(&to).unwrap().0, version);
+        assert_eq!(fs::read_to_string(to.join(version).join("Locales/en.pak")).unwrap(), "158.0.4370.45");
+        assert!(newest(&temp.path().join("none")).is_none());
     }
 
     #[test]

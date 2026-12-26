@@ -170,6 +170,7 @@ fn start(data_dir: PathBuf) -> Result<EventLoopProxy<Cmd>> {
     }
     if agent::wine() {
         crate::browser::lend_ui_font();
+        crate::browser::use_shared(&data_dir);
     }
     let (started, wait) = mpsc::sync_channel(0);
     thread::Builder::new()
