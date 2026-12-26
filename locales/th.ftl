@@ -1116,6 +1116,8 @@ look-motion-hint = ระดับแอนิเมชันของหน้�
 look-motion-none = ไม่มี
 look-motion-reduced = ลดลง
 look-motion-full = เต็มที่
+# look-speed = Scroll speed
+# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
 look-smooth = เลื่อนนุ่มนวล
 look-smooth-hint = ความนุ่มนวลของการเลื่อนด้วยลูกกลิ้งเมื่อเปิดการเคลื่อนไหวเต็มที่ (0 = ปิด)
 look-theme = ธีม

@@ -20,6 +20,8 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - A mod with several hotkeys shows how many it has. Point at the number to see them all, and which ones clash.
 - The game with a running trainer stands out in the list: its row is tinted, with a bright edge.
 - Row numbers are one setting for all games, in the app and in the overlay: the # button above the mods, now in the overlay too.
+- Press the mouse wheel over a list to scroll it like in a browser: the farther you move the pointer, the faster it goes. Click to stop.
+- Scroll speed in the settings of Appearance: how far the mouse wheel goes, from half to four times.
 - Scrolling the mods no longer changes a slider under the pointer. The wheel moves a slider only in the mod you selected.
 - A collection can have a hotkey: click the collection, then Hotkey next to Edit. A note over the game says whether it is on.
 - With Save on, right-click a mod and pick Never save to keep it out of the next start.

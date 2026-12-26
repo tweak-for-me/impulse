@@ -1213,6 +1213,8 @@ look-motion-hint = Скільки руху в інтерфейсі
 look-motion-none = Вимкнено
 look-motion-reduced = Зменшена
 look-motion-full = Повна
+# look-speed = Scroll speed
+# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
 look-smooth = Плавна прокрутка
 look-smooth-hint = Плавний рух коліщатком за повної анімації (0 = вимк)
 look-theme = Тема

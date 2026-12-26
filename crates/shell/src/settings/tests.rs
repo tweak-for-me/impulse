@@ -79,6 +79,16 @@ fn smooth_scrolling_defaults_to_35_and_respects_saved_values() {
 }
 
 #[test]
+fn the_scroll_speed_is_windows_own_until_set_and_stays_within_its_bounds() {
+    assert_eq!(Prefs::default().scroll_speed(), 100);
+    assert!(!serde_json::to_string(&Prefs::default()).unwrap().contains("scroll_speed"));
+    for (saved, speed) in [(0, 50), (250, 250), (9000, 400)] {
+        let prefs: Prefs = serde_json::from_str(&format!(r#"{{"scroll_speed":{saved}}}"#)).unwrap();
+        assert_eq!(prefs.scroll_speed(), speed);
+    }
+}
+
+#[test]
 fn the_array_an_older_build_saved_as_sounds_is_ignored() {
     let prefs: Prefs = serde_json::from_str(r#"{"sounds":["toggle"]}"#).unwrap();
     assert!(prefs.cues.plays(Cue::Button));

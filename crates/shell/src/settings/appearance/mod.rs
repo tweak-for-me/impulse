@@ -19,7 +19,7 @@ use tweak_ui::{
 };
 
 use super::{
-    Badges, Lead, MAX_GLIDE, Panels, Setting, SettingsView,
+    Badges, Lead, MAX_GLIDE, Panels, Prefs, SPEED, SPEED_STEP, Setting, SettingsView,
     index::{Fold, section},
 };
 use crate::ui::{key, text::t};
@@ -43,6 +43,7 @@ const BADGES: Setting = Setting::new(key::BADGES, key::BADGES_HINT).under(key::L
 const PANELS: Setting = Setting::new(key::PANELS, key::PANELS_HINT).under(key::LOOK_LAYOUT);
 const BANNER: Setting = Setting::new(key::BANNER, key::BANNER_HINT).under(key::LOOK_LAYOUT);
 const LOOK_MOTION: Setting = Setting::new(key::LOOK_MOTION, key::LOOK_MOTION_HINT).under(key::LOOK_MOTION);
+const LOOK_SPEED: Setting = Setting::new(key::LOOK_SPEED, key::LOOK_SPEED_HINT).under(key::LOOK_MOTION);
 const LOOK_SMOOTH: Setting = Setting::new(key::LOOK_SMOOTH, key::LOOK_SMOOTH_HINT).under(key::LOOK_MOTION);
 
 impl SettingsView {
@@ -69,6 +70,7 @@ impl SettingsView {
             PANELS,
             BANNER,
             LOOK_MOTION,
+            LOOK_SPEED,
             LOOK_SMOOTH,
             LOOK_NOSE,
             LOOK_FONT,
@@ -125,6 +127,7 @@ impl SettingsView {
             );
         let motion = section(key::LOOK_MOTION, cx)
             .child(self.knob(&LOOK_MOTION, knobs.motion, |k, v| k.motion = v, cx))
+            .child(self.speed(cx))
             .child(self.smooth(full(cx), cx));
         div()
             .flex()
@@ -154,18 +157,36 @@ impl SettingsView {
         )
     }
 
+    fn speed(&self, cx: &mut Context<Self>) -> Anchored<Div> {
+        let slider = self.scrolling(&LOOK_SPEED, SPEED, Prefs::scroll_speed, |prefs, value| prefs.scroll_speed = Some(value), cx);
+        let slider = slider.steps(((SPEED.1 - SPEED.0) / SPEED_STEP + 1) as u8).label(|value| format!("{value:.0}%"));
+        item(&LOOK_SPEED, cx).child(bar(slider))
+    }
+
     fn smooth(&self, full: bool, cx: &mut Context<Self>) -> Anchored<Div> {
+        let set = |prefs: &mut Prefs, value| prefs.smooth_scroll = Some(value);
+        let slider = self.scrolling(&LOOK_SMOOTH, (0, MAX_GLIDE), Prefs::smooth_scroll, set, cx);
+        item(&LOOK_SMOOTH, cx).child(bar(slider.label(|value| format!("{value:.0}")).muted(!full).disabled(!full)))
+    }
+
+    fn scrolling(
+        &self,
+        of: &Setting,
+        (min, max): (u32, u32),
+        get: fn(&Prefs) -> u32,
+        set: fn(&mut Prefs, u32),
+        cx: &mut Context<Self>,
+    ) -> Slider {
         let view = cx.weak_entity();
-        let value = self.settings.read(cx).prefs().smooth_scroll() as f32;
-        let slider = Slider::new(LOOK_SMOOTH.title.0, t(cx, LOOK_SMOOTH.title), value, (0., MAX_GLIDE as f32), move |value, _, cx| {
+        let value = get(self.settings.read(cx).prefs());
+        Slider::new(of.title.0, t(cx, of.title), value as f32, (min as f32, max as f32), move |value, _, cx| {
+            let value = value.round() as u32;
             _ = view.update(cx, |view, cx| {
-                view.settings.update(cx, |settings, cx| settings.set_smooth_scroll(value.round() as u32, cx));
-                cx.notify();
+                if get(view.settings.read(cx).prefs()) != value {
+                    view.settings.update(cx, |settings, cx| settings.set_scrolling(|prefs| set(prefs, value), cx));
+                    cx.notify();
+                }
             });
         })
-        .label(|value| format!("{value:.0}"))
-        .muted(!full)
-        .disabled(!full);
-        item(&LOOK_SMOOTH, cx).child(bar(slider))
     }
 }

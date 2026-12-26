@@ -1102,6 +1102,8 @@ look-motion-hint = 介面動畫的呈現程度
 look-motion-none = 無
 look-motion-reduced = 減少
 look-motion-full = 完整
+# look-speed = Scroll speed
+# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
 look-smooth = 平滑捲動
 look-smooth-hint = 在「完整」動態效果下啟用滾輪滑動（0 = 關閉）
 look-theme = 主題

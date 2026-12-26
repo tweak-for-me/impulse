@@ -1174,6 +1174,8 @@ look-motion-hint = Wie viel sich auf der Oberfläche bewegt
 look-motion-none = Keine
 look-motion-reduced = Reduziert
 look-motion-full = Voll
+# look-speed = Scroll speed
+# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
 look-smooth = Weiches Scrollen
 look-smooth-hint = Sanftes Scrollen per Mausrad bei Bewegung „Voll“ (0 = Aus)
 look-theme = Theme

@@ -1113,6 +1113,8 @@ look-motion-hint = 인터페이스 애니메이션 정도
 look-motion-none = 없음
 look-motion-reduced = 줄임
 look-motion-full = 전체
+# look-speed = Scroll speed
+# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
 look-smooth = 부드러운 스크롤
 look-smooth-hint = 전체 움직임에서 마우스 휠을 부드럽게 이동 (0 = 꺼짐)
 look-theme = 테마

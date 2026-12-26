@@ -1204,6 +1204,8 @@ look-motion-hint = quantité d'animations dans l'interface
 look-motion-none = Aucune
 look-motion-reduced = Réduites
 look-motion-full = Complètes
+# look-speed = Scroll speed
+# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
 look-smooth = Défilement fluide
 look-smooth-hint = inertie de la molette avec Animations complètes (0 = désactivé)
 look-theme = Thème

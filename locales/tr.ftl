@@ -1156,6 +1156,8 @@ look-motion-hint = Arayüzün ne kadar hareketli olacağı
 look-motion-none = Yok
 look-motion-reduced = Azaltılmış
 look-motion-full = Tam
+# look-speed = Scroll speed
+# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
 look-smooth = Akıcı kaydırma
 look-smooth-hint = Tam harekette fare tekerleği kayması (0 = kapalı)
 look-theme = Tema

@@ -1113,6 +1113,8 @@ look-motion-hint = Seberapa banyak animasi di antarmuka
 look-motion-none = Tidak ada
 look-motion-reduced = Dikurangi
 look-motion-full = Penuh
+# look-speed = Scroll speed
+# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
 look-smooth = Gulir halus
 look-smooth-hint = Roda mouse meluncur saat gerakan Penuh (0 = nonaktif)
 look-theme = Tema

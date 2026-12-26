@@ -1157,6 +1157,8 @@ look-motion-hint = इंटरफ़ेस का कितना हिस्�
 look-motion-none = कुछ नहीं
 look-motion-reduced = कम
 look-motion-full = पूरा
+# look-speed = Scroll speed
+# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
 look-smooth = स्मूद स्क्रॉलिंग
 look-smooth-hint = पूरे मोशन में माउस व्हील का स्मूद स्क्रॉल (0 = बंद)
 look-theme = थीम

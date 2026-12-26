@@ -15,7 +15,7 @@ use std::{
 use blocking::unblock;
 use client::profile::OverlayMode;
 use futures::StreamExt;
-use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, MirrorFence, MirrorFrame, Task, WeakEntity};
+use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, MirrorFence, MirrorFrame, ScrollCursor, Task, WeakEntity};
 use i18n::Key;
 use model::{Canvas, CanvasEvent, Cursor, Failure, FailureKind, Fence, Layers, Process, Rect, Texture};
 use overlay_window::place;
@@ -452,6 +452,9 @@ fn cursor(style: CursorStyle) -> Cursor {
             Cursor::ResizeLeftRight
         }
         CursorStyle::ResizeUp | CursorStyle::ResizeDown | CursorStyle::ResizeUpDown | CursorStyle::ResizeRow => Cursor::ResizeUpDown,
+        // Ours are not the system's, which are all a game's window can take.
+        CursorStyle::Scroll(ScrollCursor::LeftRight | ScrollCursor::Left | ScrollCursor::Right) => Cursor::ResizeLeftRight,
+        CursorStyle::Scroll(_) => Cursor::ResizeUpDown,
         CursorStyle::ResizeUpLeftDownRight => Cursor::ResizeFalling,
         CursorStyle::ResizeUpRightDownLeft => Cursor::ResizeRising,
         CursorStyle::OperationNotAllowed => Cursor::NotAllowed,

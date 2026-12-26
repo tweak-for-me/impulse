@@ -1230,6 +1230,8 @@ look-motion-hint = Jak dużo elementów interfejsu się porusza
 look-motion-none = Brak
 look-motion-reduced = Ograniczony
 look-motion-full = Pełny
+# look-speed = Scroll speed
+# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
 look-smooth = Płynne przewijanie
 look-smooth-hint = Łagodne przewijanie kółkiem myszy przy opcji „Pełny” (0 = wył.)
 look-theme = Motyw

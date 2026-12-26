@@ -1102,6 +1102,8 @@ look-motion-hint = 界面的动画幅度
 look-motion-none = 无
 look-motion-reduced = 减弱
 look-motion-full = 完整
+# look-speed = Scroll speed
+# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
 look-smooth = 平滑滚动
 look-smooth-hint = 在 完整 动效下开启滚轮惯性滑动（0 = 关闭）
 look-theme = 主题
