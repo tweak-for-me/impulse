@@ -36,7 +36,7 @@ pub use run::{Attach, Event, Live, Runner, Session};
 pub use source::{
     Account, AccountMaps, Accounts, Caches, Clear, Code, Downloads, Draft, Elsewhere, Files, Folder, Folders, Form, Games, ImportKind,
     ImportStage, ImportStep, Imported, Imports, Maps, Part, Setup, SignIn, Snapshot, Source, Step, Store, Title, Titles, Trainers, Trust,
-    channel,
+    Version, channel,
 };
 pub use store::{Origin, StoreId};
 pub use text::{Arg, Locale, Text};

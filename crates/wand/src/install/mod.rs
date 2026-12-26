@@ -125,11 +125,11 @@ fn installs_in(local: &Path) -> Vec<Install> {
     all
 }
 
-/// The newest install among the `app-*` folders of `root`.
-pub fn newest_in(root: &Path) -> Option<Install> {
+/// The installs among the `app-*` folders of `root`, newest first.
+pub fn all_in(root: &Path) -> Vec<Install> {
     let mut all = versions(root);
     newest_first(&mut all);
-    all.into_iter().next()
+    all
 }
 
 /// What a typed or picked folder means: an install, a folder inside one, or the Squirrel root
@@ -139,7 +139,7 @@ pub fn resolve(path: &Path) -> Option<Install> {
     if !path.is_absolute() {
         return None;
     }
-    path.ancestors().take(DEPTH).find_map(|dir| complete(dir, version_of(dir))).or_else(|| newest_in(path))
+    path.ancestors().take(DEPTH).find_map(|dir| complete(dir, version_of(dir))).or_else(|| all_in(path).into_iter().next())
 }
 
 fn versions(squirrel_root: &Path) -> Vec<Install> {

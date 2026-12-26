@@ -74,9 +74,9 @@ pub const SETUP_WHY: Key = Key("setup-why");
 pub const SETUP_INSTALLING: Key = Key("setup-installing");
 pub const SETUP_PROGRESS: Key = Key("setup-progress");
 pub const SETUP_PROGRESS_OPEN: Key = Key("setup-progress-open");
-pub const SETUP_CHECK: Key = Key("setup-check");
 pub const SETUP_CHECKING: Key = Key("setup-checking");
-pub const SETUP_CURRENT: Key = Key("setup-current");
+pub const SETUP_VERSION: Key = Key("setup-version");
+pub const SETUP_HERE: Key = Key("setup-here");
 
 pub const PAGE_SEARCH: Key = Key("page-search-everything");
 pub const PAGE_SEARCH_KEY: Key = Key("page-search-key");

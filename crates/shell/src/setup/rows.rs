@@ -1,7 +1,7 @@
 //! Component rows shared by the first run, Sources and the missing-components notice.
 
 use gpui_kit::{
-    App, Context, Div, Entity, SharedString, Stateful, Window,
+    AnyElement, App, Context, Div, Entity, SharedString, Stateful, Window,
     component::{h_flex, v_flex},
     prelude::*,
 };
@@ -12,7 +12,7 @@ use tweak_ui::{
     widgets::{Press, Size, Variant, button, progress, text},
 };
 
-use super::{Check, Getting, Setup};
+use super::{Getting, Setup};
 use crate::ui::{
     dialog::link,
     key,
@@ -22,28 +22,7 @@ use crate::ui::{
 /// The rows of the parts `keep` takes, ids by their place in every part.
 pub fn rows(setup: &Entity<Setup>, keep: impl Fn(&Part) -> bool, cx: &App) -> Vec<Div> {
     let parts = setup.read(cx).parts();
-    parts.iter().enumerate().filter(|(_, part)| keep(part)).map(|(at, part)| row(setup, at, part, cx)).collect()
-}
-
-/// Only installed components can be checked for updates.
-pub fn updates(entity: &Entity<Setup>, cx: &App) -> Option<Div> {
-    let setup = entity.read(cx);
-    if setup.missing() || !setup.parts().iter().any(|part| part.found.is_some()) {
-        return None;
-    }
-    let tk = tokens(cx);
-    let note = match &setup.check {
-        Check::Failed(failure) => Some((failed(cx, key::SETUP_WHY, failure), tk.color.warning.ink)),
-        Check::Done if !setup.newer() => Some((t(cx, key::SETUP_CURRENT), tk.color.text_3)),
-        _ => None,
-    };
-    let running = matches!(setup.check, Check::Running);
-    let label = if running { key::SETUP_CHECKING } else { key::SETUP_CHECK };
-    let entity = entity.clone();
-    let check = button("setup-check", t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx)
-        .on_press_unless(running || setup.probing(), move |_, _, cx| entity.update(cx, |setup, cx| setup.check(cx)));
-    let note = note.map(|(line, color)| text(Text::Meta, line, cx).text_color(color).min_w_0());
-    Some(h_flex().gap(tk.u(3.)).min_w_0().children(note).child(check))
+    parts.iter().enumerate().filter(|(_, part)| keep(part)).map(|(at, part)| row(setup, at, part, None, cx)).collect()
 }
 
 /// A button that runs `run` on `part`.
@@ -62,13 +41,15 @@ fn act(
         .on_press(move |_, _: &mut Window, cx: &mut App| setup.update(cx, |setup, cx| run(setup, &part, cx)))
 }
 
-fn row(entity: &Entity<Setup>, at: usize, part: &Part, cx: &App) -> Div {
+/// The row of `part`, `at` its place in every part; `version`: a control that says what is found, in place of the text.
+pub fn row(entity: &Entity<Setup>, at: usize, part: &Part, version: Option<AnyElement>, cx: &App) -> Div {
     let tk = tokens(cx);
     let setup = entity.read(cx);
     let (getting, failure) = (setup.getting(&part.id), setup.failure(&part.id));
     let state = match &part.found {
-        Some(found) => text(Text::Meta, words::text(cx, found), cx).text_color(tk.color.text_3),
-        None => text(Text::Meta, t(cx, key::SETUP_MISSING), cx).text_color(tk.color.warning.ink),
+        _ if version.is_some() => None,
+        Some(found) => Some(text(Text::Meta, words::text(cx, found), cx).text_color(tk.color.text_3)),
+        None => Some(text(Text::Meta, t(cx, key::SETUP_MISSING), cx).text_color(tk.color.warning.ink)),
     };
     let label = match (&part.found, &part.newer) {
         (None, _) if part.get => Some(t(cx, key::SETUP_DOWNLOAD)),
@@ -86,7 +67,7 @@ fn row(entity: &Entity<Setup>, at: usize, part: &Part, cx: &App) -> Div {
         .min_w_0()
         .child(text(Text::Name, words::text(cx, &part.name), cx).text_color(tk.color.text_1))
         .child(text(Text::Hint, words::text(cx, &part.about), cx).text_color(tk.color.text_3));
-    let head = h_flex().items_center().gap(tk.u(3.)).child(names).child(state).children(action);
+    let head = h_flex().items_center().gap(tk.u(3.)).child(names).children(state).children(action).children(version);
     let under = match (getting, failure) {
         (Some(getting), _) => Some(progress_line(entity, at, part, getting, cx)),
         (None, Some(failure)) => Some(
@@ -94,7 +75,7 @@ fn row(entity: &Entity<Setup>, at: usize, part: &Part, cx: &App) -> Div {
                 .items_center()
                 .gap(tk.u(3.))
                 .child(text(Text::Meta, failed(cx, key::SETUP_WHY, failure), cx).text_color(tk.color.warning.ink).flex_1().min_w_0())
-                .child(act(entity, ("setup-retry", at), t(cx, key::SETUP_RETRY), false, &part.id, Setup::get, cx)),
+                .child(act(entity, ("setup-retry", at), t(cx, key::SETUP_RETRY), false, &part.id, Setup::retry, cx)),
         ),
         (None, None) => None,
     };

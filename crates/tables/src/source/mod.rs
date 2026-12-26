@@ -10,7 +10,11 @@ use std::{
 };
 
 use blocking::unblock;
-use futures::{FutureExt, StreamExt, future::BoxFuture, stream::BoxStream};
+use futures::{
+    FutureExt, StreamExt,
+    future::{self, BoxFuture},
+    stream::BoxStream,
+};
 use model::{
     Code, Draft, Failure, Folder, ImportKind, ImportStep, Imported, Locale, Offer, Part, Ref, Snapshot, SourceId, Step, Text, Trainer,
     Trust,
@@ -113,12 +117,13 @@ impl model::Setup for Tables {
         unblock(move || vec![ce.part()]).boxed()
     }
 
-    fn check(&self) -> BoxFuture<'static, Result<Vec<Part>, Failure>> {
-        self.parts().map(Ok).boxed()
+    // The version it installs is known without asking.
+    fn check(&self) -> BoxFuture<'static, Result<(), Failure>> {
+        future::ready(Ok(())).boxed()
     }
 
     /// CE's own installer; dropped before `Installing`, the download stops.
-    fn get(&self, _: &Ref) -> BoxStream<'static, Step> {
+    fn get(&self, _: &Ref, _: Option<&str>) -> BoxStream<'static, Step> {
         let (ce, call) = (self.ce.clone(), self.ce.call());
         model::channel(|tx| {
             unblock(move || {

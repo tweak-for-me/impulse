@@ -230,7 +230,6 @@ impl SettingsView {
                 .ok();
         });
         self.dialog = show(settings, window, cx);
-        self.sources.update(cx, |sources, cx| sources.opened(cx));
         self.fields_follow(window, cx);
         self.proxy_follows(window, cx);
         self.show_tab(tab, cx);

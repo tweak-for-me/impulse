@@ -286,8 +286,17 @@ impl Registry {
             None => {
                 let (label, hint) = (Text::Plain(String::new()), Text::Plain(String::new()));
                 let status = Err(unserved(id));
-                let folder =
-                    Folder { id: id.clone(), part: id.clone(), label, hint, path: Some(path), status, choices: Vec::new(), selected: None };
+                let folder = Folder {
+                    id: id.clone(),
+                    part: id.clone(),
+                    label,
+                    hint,
+                    path: Some(path),
+                    name: None,
+                    status,
+                    choices: Vec::new(),
+                    selected: None,
+                };
                 future::ready(folder).boxed()
             }
         }
@@ -307,15 +316,19 @@ impl Registry {
         self.gather(|c| c.setup.as_ref(), |source| source.parts())
     }
 
-    /// Every source's; the first failure fails it.
-    pub fn check(&self) -> BoxFuture<'static, Result<Vec<Part>, Failure>> {
-        let all = future::try_join_all(self.every(|c| c.setup.as_ref()).iter().map(|source| source.check()));
-        all.map(|lists| Ok(lists?.into_iter().flatten().collect())).boxed()
+    pub fn check(&self, source: &SourceId) -> BoxFuture<'static, Result<(), Failure>> {
+        self.route(source, |c| c.setup.as_ref())
+            .map_or_else(|| future::ready(Err(unserved(source.as_str()))).boxed(), |(source, _)| source.check())
     }
 
-    pub fn get(&self, part: &Ref) -> BoxStream<'static, Step> {
+    pub fn get(&self, part: &Ref, version: Option<&str>) -> BoxStream<'static, Step> {
         self.route(part.source(), |c| c.setup.as_ref())
-            .map_or_else(|| stream::iter([Step::Done(Err(unserved(part)))]).boxed(), |(source, scope)| scope.cut(source.get(part)))
+            .map_or_else(|| stream::iter([Step::Done(Err(unserved(part)))]).boxed(), |(source, scope)| scope.cut(source.get(part, version)))
+    }
+
+    pub fn remove_version(&self, part: &Ref, version: &str) -> BoxFuture<'static, Result<(), Failure>> {
+        self.route(part.source(), |c| c.setup.as_ref())
+            .map_or_else(|| future::ready(Err(unserved(part))).boxed(), |(source, _)| source.remove(part, version))
     }
 
     /// What each source that imports takes, for a file picker.

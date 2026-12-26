@@ -23,6 +23,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - Press the mouse wheel over a list to scroll it like in a browser: the farther you move the pointer, the faster it goes. Click to stop.
 - Scroll speed in the settings of Appearance: how far the mouse wheel goes, from half to four times.
 - Sources in Settings has a tab for Wand and one for Cheat Engine, each with all of its own: its switch, components, folder and your tables. The Wand tab shows your account too.
+- Pick the version of Wand's trainer files on the Wand tab: any that Wand has installed, or Impulse's own copy, which it downloads and updates without Wand. Newer files show up there by themselves.
 - Sign out of your Wand account in Impulse, on the Wand tab. Wand itself stays signed in, and Impulse does not take its sign-in again until you say so.
 - The sign-in window no longer opens by itself: a small note offers it, or to turn Wand off, and stays until you answer. The title bar no longer shows your name.
 - Scrolling the mods no longer changes a slider under the pointer. The wheel moves a slider only in the mod you selected.

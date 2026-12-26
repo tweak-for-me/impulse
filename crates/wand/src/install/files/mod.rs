@@ -1,5 +1,5 @@
-//! Our copy of Wand's trainer files, for a PC without Wand: read from WeMod's public Squirrel feed, only the files that
-//! run trainers, laid out as an install (`<data dir>/wand-files/app-<version>`).
+//! Our own copies of Wand's trainer files, for a PC without Wand or as the user picks: read from WeMod's public Squirrel
+//! feed, only the files that run trainers, laid out as installs (`<data dir>/wand-files/app-<version>`).
 
 mod feed;
 mod package;
@@ -18,55 +18,59 @@ use model::{Failure, FailureKind};
 
 use crate::{
     install::{self, Install, PUBLISHERS},
-    texts::{FILES_UNSIGNED, text},
+    texts::{FILES_IN_USE, FILES_UNSIGNED, text},
 };
-pub use feed::{Release, latest};
+pub use feed::{Release, available};
 use package::{extract, pinned};
 
 const DIR: &str = "wand-files";
 const STAGING: &str = ".staging-";
 
-fn root(data_dir: &Path) -> PathBuf {
+/// Where our copies lie, an `app-<version>` each.
+pub fn root(data_dir: &Path) -> PathBuf {
     data_dir.join(DIR)
 }
 
-/// Our copy's newest install (blocking).
-pub fn newest(data_dir: &Path) -> Option<Install> {
-    install::newest_in(&root(data_dir))
+/// Our copies, newest first (blocking).
+pub fn kept(data_dir: &Path) -> Vec<Install> {
+    install::all_in(&root(data_dir))
 }
 
-pub fn is_ours(data_dir: &Path, install: &Install) -> bool {
-    match (fs::canonicalize(install.root()), fs::canonicalize(root(data_dir))) {
-        (Ok(install), Ok(ours)) => install.starts_with(ours),
-        _ => install.root().starts_with(root(data_dir)),
+/// Whether `dir` is where our copies lie, or in it.
+pub fn holds(data_dir: &Path, dir: &Path) -> bool {
+    match (fs::canonicalize(dir), fs::canonicalize(root(data_dir))) {
+        (Ok(dir), Ok(ours)) => dir.starts_with(ours),
+        _ => dir.starts_with(root(data_dir)),
     }
 }
 
-/// Whether `latest` is newer than `install`, which is ours: a real install updates itself.
-pub fn newer(data_dir: &Path, install: &Install, latest: &Release) -> bool {
-    is_ours(data_dir, install) && latest.version.as_slice() > install.version()
-}
-
-/// Removes every version but the newest and any staging folder left by an ended start (blocking); what cannot be
-/// removed (a file in use) stays for a later start.
+/// Removes any staging folder left by an ended start (blocking); what cannot be removed stays for a later start.
 pub fn prune(data_dir: &Path) {
-    // Listed before the newest is picked: a copy published meanwhile is in neither, and stays.
-    let listed: Vec<_> = fs::read_dir(root(data_dir)).into_iter().flatten().flatten().collect();
-    let keep = newest(data_dir).map(|newest| newest.root().to_owned());
     let own = format!("{STAGING}{}-", process::id());
-    for entry in listed {
+    for entry in fs::read_dir(root(data_dir)).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let stale = match name.starts_with(STAGING) {
-            true => !name.starts_with(&own),
-            false => name.starts_with("app-") && keep.as_deref() != Some(entry.path().as_path()),
-        };
+        let stale = name.starts_with(STAGING) && !name.starts_with(&own);
         if stale && let Err(e) = fs::remove_dir_all(entry.path()) {
             log::debug!("Wand files: {name} stays: {e}");
         }
     }
 }
 
-/// Downloads `release`'s trainer files into our copy and returns it (blocking). `progress(done, total)` counts the
+/// Deletes our copy `label` (blocking). It is moved aside first, which a file in use refuses: all of it goes, or nothing.
+pub fn remove(data_dir: &Path, label: &str) -> Result<()> {
+    let ours = kept(data_dir).into_iter().find(|install| install.label() == label);
+    let ours = ours.with_context(|| format!("no copy of {label}")).context(Failure::new(FailureKind::NotFound))?;
+    let aside = Staging::new(&root(data_dir))?;
+    disk::rename(ours.root(), &aside.path().join("app")).context(in_use())?;
+    log::info!("Wand files {label}: deleted");
+    Ok(())
+}
+
+pub fn in_use() -> Failure {
+    Failure::new(FailureKind::Refused).saying(text(FILES_IN_USE))
+}
+
+/// Downloads `release`'s trainer files into a copy of ours and returns it (blocking). `progress(done, total)` counts the
 /// package's bytes fetched; `false` (nobody listens) stops and keeps nothing, and so does `installing` answering
 /// `false`, asked once the files are checked and before they are put in place.
 pub fn get(

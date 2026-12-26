@@ -160,6 +160,7 @@ impl CheatEngine {
             about: text(PART_ABOUT),
             found: found.map(|install| Text::Plain(install.label())),
             newer,
+            versions: Vec::new(),
             elsewhere: Some(Elsewhere { text: text(PART_SITE), url: SITE.into() }),
             get: true,
             // Tables only.
@@ -315,11 +316,12 @@ fn describe(path: Option<PathBuf>, found: Option<Install>, installs: &[Install])
         label: text(FOLDER),
         hint: text(FOLDER_HINT),
         path,
+        name: None,
         status: found
             .as_ref()
             .ok_or_else(missing)
             .and_then(|found| found.usable().map(|()| Text::Plain(format!("CHEAT ENGINE {}", found.label())))),
-        choices: installs.iter().map(|install| (install.label(), install.dir.clone())).collect(),
+        choices: installs.iter().map(|install| (Text::Plain(install.label()), install.dir.clone())).collect(),
         selected: found.map(|found| found.dir),
     }
 }

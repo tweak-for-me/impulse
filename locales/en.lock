@@ -158,9 +158,9 @@ setup-why bef7f6fdf7a28304
 setup-installing fed3fbcc5d374616
 setup-progress da68ac1d145b2d21
 setup-progress-open 1e840277d4592ecf
-setup-check 78c645cdb10d9bf9
 setup-checking cc21a88451b1106c
-setup-current 58f36d12f7a6c4a2
+setup-version 11f931a213c718be
+setup-here 77899eb2f46abb3e
 page-minimize 763d095d31abede4
 page-maximize 351adbe6f8cb69f4
 page-restore aed085d5b3b97b46
@@ -1346,9 +1346,13 @@ wand-folder e19a45f95b06079f
 wand-folder-hint 26b23eda3c3e9109
 wand-folder-empty 7d2a2bd0269ec55f
 wand-folder-unset a2b54e39613048c7
+wand-folder-real d604e96f861ccb30
+wand-folder-ours d2ae602f2902a9a1
 wand-part-files a39f8069f1db8772
 wand-part-files-site 99b08552ac6451af
-wand-part-files-about e40305b962fe3e40
+wand-part-files-about 1267d725f4e78394
+wand-part-files-real 9c7570ab153c992c
+wand-part-files-ours edec72133fa6b2f6
 wand-part-browser d0f92d6f7a0db616
 wand-part-browser-about beb89f8b6db525ad
 tables-name 0c4c97ad0a6e93b1
@@ -1395,6 +1399,7 @@ tables-lua-about 4dd378a339b6efca
 tables-lua-about-start 46576e60a3e0624b
 tables-trust-changed ed36d88dacd99fd1
 wand-files-unsigned 519da1aca8e26e04
+wand-files-in-use 32706cbba78ce258
 wand-browser-unfinished c6495d83b0aaae80
 wand-category-challenge af8212f35a437be9
 wand-category-enemies 4b292b915bba1546

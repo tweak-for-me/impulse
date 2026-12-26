@@ -16,7 +16,7 @@ use tweak_ui::{
     widgets::{Anchor, Anchored, Dropdown, MenuEvent, Press, anchor, clipped, icon, icon_button},
 };
 
-use super::SourcesView;
+use super::{Picking, SourcesView};
 use crate::{
     settings::{
         Folders, label,
@@ -44,24 +44,27 @@ impl SourcesView {
             cx.subscribe(&state, move |view, input, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     let text = input.read(cx).value().to_string();
-                    view.owned.folders.update(cx, |folders, cx| folders.set(at, &text, cx));
+                    view.owned.folders.update(cx, |folders, cx| folders.typed(at, &text, cx));
                 }
             })
             .detach();
             self.fields.push(state);
         }
-        let text = folders.read(cx).get(at).path.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
+        let folder = folders.read(cx).get(at);
+        let text = match (&folder.name, &folder.path) {
+            (Some(name), _) => text(cx, name),
+            (None, Some(path)) => path.to_string_lossy().into_owned().into(),
+            (None, None) => SharedString::default(),
+        };
         self.fields[at].update(cx, |input, cx| input.set_value(text, window, cx));
     }
 
-    fn pick_folder(&mut self, at: usize, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let text = path.to_string_lossy().into_owned();
-        self.fields[at].update(cx, |input, cx| input.set_value(text.clone(), window, cx));
-        self.owned.folders.update(cx, |folders, cx| folders.set(at, &text, cx));
+    fn pick_folder(&mut self, at: usize, path: PathBuf, cx: &mut Context<Self>) {
+        self.owned.folders.update(cx, |folders, cx| folders.choose(at, path, cx));
     }
 
     /// The folders `part` is read from.
-    pub(super) fn folder_rows(&self, part: &Ref, cx: &mut Context<Self>) -> Vec<Anchored<Div>> {
+    pub(super) fn folder_rows(&self, part: &Ref, cx: &Context<Self>) -> Vec<Anchored<Div>> {
         let shown = self.folders_shown(|folder| folder.part == *part, cx).into_iter();
         shown
             .map(|at| {
@@ -87,34 +90,34 @@ impl SourcesView {
     }
 
     /// The field is the list's trigger: typing is the field's, the chevron and Down open the picks.
-    fn folder_row(&self, at: usize, cx: &mut Context<Self>) -> Div {
+    fn folder_row(&self, at: usize, cx: &Context<Self>) -> Div {
         let (folder, state) = (self.owned.folders.read(cx).get(at), &self.fields[at]);
         let tk = tokens(cx);
-        let choices: Vec<SharedString> = folder.choices.iter().map(|(label, _)| label.clone().into()).collect();
+        let choices: Vec<SharedString> = folder.choices.iter().map(|(label, _)| text(cx, label)).collect();
         let current = folder.choices.iter().position(|(_, path)| Some(path) == folder.selected.as_ref());
-        let open = self.picking == Some(at);
+        let open = self.picking == Some(Picking::Folder(at));
         let name = text(cx, &folder.label);
         let head = folder_head(at, name.clone(), folder, cx);
         let buttons = Self::folder_buttons(at, !choices.is_empty(), open, cx);
         let face = div().id(("folder", at)).child(field(state, name.clone(), cx).w_full().trailing(buttons));
         let view = cx.weak_entity();
-        let on_event = move |event, window: &mut Window, cx: &mut App| {
-            _ = view.update(cx, |view, cx| view.folder_event(at, event, window, cx));
+        let on_event = move |event, _: &mut Window, cx: &mut App| {
+            _ = view.update(cx, |view, cx| view.folder_event(at, event, cx));
         };
         let select = Dropdown::new(move |_| face, name, choices, current, on_event).editable(&state.focus_handle(cx)).open(open);
         div().flex().flex_col().gap(tk.u(2.)).py(tk.u(2.5)).child(head).child(select)
     }
 
-    fn folder_event(&mut self, at: usize, event: MenuEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn folder_event(&mut self, at: usize, event: MenuEvent, cx: &mut Context<Self>) {
         match event {
             MenuEvent::Pick(pick) => {
                 self.picking = None;
                 let path = self.owned.folders.read(cx).get(at).choices.get(pick).map(|(_, path)| path.clone());
                 if let Some(path) = path {
-                    self.pick_folder(at, path, window, cx);
+                    self.pick_folder(at, path, cx);
                 }
             }
-            MenuEvent::Open(open) => self.picking = open.then_some(at),
+            MenuEvent::Open(open) => self.picking = open.then_some(Picking::Folder(at)),
         }
         cx.notify();
     }
@@ -126,14 +129,14 @@ impl SourcesView {
             icon_button(("folder-choices", at), t(cx, key::FOLDER_CHOICES), icon(Icon::ChevronDown.path(), 11., ink), 20., cx)
                 .h_full()
                 .on_press(cx.listener(move |view, _, _, cx| {
-                    view.picking = (!open).then_some(at);
+                    view.picking = (!open).then_some(Picking::Folder(at));
                     cx.notify();
                 }))
         });
         let browse = icon_button(("folder-browse", at), t(cx, key::FOLDER_SELECT), icon(Icon::Folder.path(), 14., ink), 20., cx)
             .h_full()
             .on_press(cx.listener(move |_, _, window, cx| {
-                choose_folder(window, cx, move |view: &mut Self, path, window, cx| view.pick_folder(at, path, window, cx));
+                choose_folder(window, cx, move |view: &mut Self, path, _, cx| view.pick_folder(at, path, cx));
             }));
         div().flex().h_full().children(choices).child(browse)
     }

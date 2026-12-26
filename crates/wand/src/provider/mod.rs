@@ -40,6 +40,8 @@ pub struct Wand {
     transport: Result<Transport, Failure>,
     connection: Arc<Mutex<Connection>>,
     folder: Arc<Setting>,
+    /// The packages of Wand that can be downloaded, as last asked.
+    feed: Arc<Mutex<Vec<files::Release>>>,
     host: Host,
     marks: catalog::Marks,
     archives: map::Archives,
@@ -60,7 +62,7 @@ impl Wand {
             log::error!("Transport: {e:#}");
             Failure::from(e)
         });
-        // Old copies of our files and ended downloads go once, off this thread.
+        // Ended downloads go once, off this thread.
         let dir = data_dir.clone();
         unblock(move || files::prune(&dir)).detach();
         Self {
@@ -70,6 +72,7 @@ impl Wand {
             archives: map::Archives::default(),
             transport,
             folder,
+            feed: Arc::default(),
             data_dir,
             hotkeys: async {
                 unblock(store::hotkeys).await.map(Arc::new).unwrap_or_else(|e| {

@@ -24,7 +24,7 @@ struct Row {
     listed: bool,
 }
 
-/// The row's field shows the source's path now: a new row, or one not edited since the listing started.
+/// The row's field shows the source's path now: a new row, one not edited since the listing started, or a choice made.
 /// Rows only grow, in listing order: `at` names a row for good; one not listed now is hidden.
 pub struct Shown(pub usize);
 
@@ -81,12 +81,21 @@ impl Folders {
         });
     }
 
-    /// Checks the user's `text` for the folder `at`; resolved off the UI thread: the path may be a slow network share.
-    pub fn set(&mut self, at: usize, text: &str, cx: &mut Context<Self>) {
+    /// Checks what the user types for the folder `at`.
+    pub fn typed(&mut self, at: usize, text: &str, cx: &mut Context<Self>) {
+        // "Copy as path" in Explorer wraps the path in quotes.
+        self.set(at, PathBuf::from(text.trim().trim_matches('"')), false, cx);
+    }
+
+    /// Checks the folder the user chose for `at`: its field shows what the source says of it.
+    pub fn choose(&mut self, at: usize, path: PathBuf, cx: &mut Context<Self>) {
+        self.set(at, path, true, cx);
+    }
+
+    /// Resolved off the UI thread: the path may be a slow network share.
+    fn set(&mut self, at: usize, path: PathBuf, chosen: bool, cx: &mut Context<Self>) {
         let row = &mut self.rows[at];
         row.edits = row.edits.wrapping_add(1);
-        // "Copy as path" in Explorer wraps the path in quotes.
-        let path = PathBuf::from(text.trim().trim_matches('"'));
         let checked = self.registry.set_folder(&row.folder.id, path);
         row.checking = true;
         row.check = cx.spawn(async move |folders, cx| {
@@ -95,6 +104,9 @@ impl Folders {
                 .update(cx, |folders, cx| {
                     let row = &mut folders.rows[at];
                     (row.folder, row.checking) = (folder, false);
+                    if chosen {
+                        cx.emit(Shown(at));
+                    }
                     cx.emit(FolderSet);
                     cx.notify();
                 })

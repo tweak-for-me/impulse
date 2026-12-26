@@ -21,6 +21,7 @@ impl Fake {
         Folder {
             id: Ref::new(&self.id, "f"),
             part: Ref::new(&self.id, "p"),
+            name: None,
             label,
             hint,
             path,

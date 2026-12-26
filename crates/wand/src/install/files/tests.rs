@@ -10,44 +10,41 @@ fn a_file_that_is_not_signed_by_wemod_fails_the_copy_with_its_text() {
 }
 
 #[test]
-fn the_newest_copy_stays_and_older_ones_and_stale_staging_go() {
+fn a_start_clears_stale_staging_alone_and_a_version_goes_as_the_user_deletes_it() {
     let temp = tempfile::tempdir().unwrap();
     let data = temp.path();
     let ours = root(data);
-    install::test_install(&ours, "app-12.9.0", true);
-    let newest_dir = install::test_install(&ours, "app-12.100.0", true);
-    install::test_install(&ours, "app-13.0.0", false);
+    let older = install::test_install(&ours, "app-12.9.0", true);
+    let newest = install::test_install(&ours, "app-12.100.0", true);
     let stale = ours.join(format!("{STAGING}1-0"));
     let live = ours.join(format!("{STAGING}{}-7", process::id()));
     fs::create_dir_all(stale.join("x")).unwrap();
     fs::create_dir_all(&live).unwrap();
 
     prune(data);
-    let mut left: Vec<_> = fs::read_dir(&ours).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    left.sort();
-    let mut kept = vec![live.file_name().unwrap().to_string_lossy().into_owned(), "app-12.100.0".to_owned()];
-    kept.sort();
-    assert_eq!(left, kept);
-    assert_eq!(newest(data).unwrap().root(), newest_dir);
+    assert!(!stale.exists() && live.exists());
+    let roots = |data| kept(data).iter().map(|install| install.root().to_owned()).collect::<Vec<_>>();
+    assert_eq!(roots(data), [newest.clone(), older.clone()]);
+
+    let held = fs::File::open(&install::binaries(&kept(data)[1].trainerlib(), true)[0]).unwrap();
+    assert_eq!(Failure::from(remove(data, "12.9.0").unwrap_err()).message, Some(text(FILES_IN_USE)));
+    assert_eq!(kept(data).len(), 2, "nothing of it is gone");
+    drop(held);
+    remove(data, "12.9.0").unwrap();
+    assert!(!older.exists() && roots(data) == [newest]);
+    assert_eq!(Failure::from(remove(data, "12.9.0").unwrap_err()).kind, FailureKind::NotFound);
+    assert_eq!(fs::read_dir(&ours).unwrap().count(), 2, "nothing is left beside it but the live staging");
     prune(&data.join("nothing"));
 }
 
 #[test]
-fn a_newer_feed_version_is_news_only_for_our_copy() {
+fn what_lies_in_our_folder_is_ours_whether_it_is_there_or_not() {
     let temp = tempfile::tempdir().unwrap();
-    let (data, real) = (temp.path().join("data"), temp.path().join("real"));
-    let ours = install::resolve(&install::test_install(&root(&data), "app-12.76.0", true)).unwrap();
-    let elsewhere = install::resolve(&install::test_install(&real, "app-12.76.0", true)).unwrap();
-    let release = |label: &str| Release {
-        label: label.to_owned(),
-        url: String::new(),
-        version: label.split('.').map(|part| part.parse().unwrap()).collect(),
-        size: 1,
-    };
-    assert!(newer(&data, &ours, &release("12.76.1")) && newer(&data, &ours, &release("12.100.0")));
-    assert!(!newer(&data, &ours, &release("12.76.0")) && !newer(&data, &ours, &release("12.9.0")));
-    assert!(!newer(&data, &elsewhere, &release("13.0.0")), "a real install updates itself");
-    assert!(is_ours(&data, &ours) && !is_ours(&data, &elsewhere));
+    let data = temp.path().join("data");
+    assert!(holds(&data, &root(&data)) && holds(&data, &root(&data).join("app-1.0.0")));
+    let real = install::test_install(&temp.path().join("Wand"), "app-12.76.0", true);
+    install::test_install(&root(&data), "app-12.76.0", true);
+    assert!(holds(&data, &root(&data)) && !holds(&data, &real));
 }
 
 /// Reaches WeMod's CDN and downloads the package's trainer files (about 66 MB of its 265 MB) into a temp folder,
@@ -58,7 +55,7 @@ fn the_real_files_download_and_every_one_is_signed() {
     let temp = tempfile::tempdir().unwrap();
     let data = temp.path();
     let started = std::time::Instant::now();
-    let latest = latest().unwrap();
+    let latest = available().unwrap().remove(0);
     let mut last = (0, 0);
     let install = get(
         data,
@@ -82,7 +79,7 @@ fn the_real_files_download_and_every_one_is_signed() {
     );
     assert_eq!(files.len(), 23);
     assert!(install.trainerlib().is_dir() && install.game_launcher().is_file());
-    assert!(is_ours(data, &install) && newest(data).is_some_and(|found| found == install));
+    assert_eq!(kept(data), [install]);
 }
 
 pub(super) fn walk(dir: &Path) -> Vec<PathBuf> {

@@ -2,6 +2,7 @@
 //! folders and the tables imported.
 
 mod account;
+mod components;
 mod engines;
 mod folders;
 
@@ -9,14 +10,14 @@ use std::sync::Arc;
 
 use client::Registry;
 use gpui_kit::{
-    AnyElement, AnyView, App, Axis, Context, Div, Entity, IntoElement, Render, Window,
+    AnyElement, AnyView, App, Axis, Context, Entity, IntoElement, Render, Window,
     component::{input::InputState, v_flex},
     prelude::*,
 };
-use model::SourceId;
+use model::{Ref, SourceId};
 use tweak_ui::{
-    Role, tokens,
-    widgets::{Anchor, anchor, badge, eyebrow, pages, rows, tabs},
+    Role,
+    widgets::{badge, pages, tabs},
 };
 
 use super::{
@@ -26,15 +27,12 @@ use super::{
 use crate::{
     account::Account,
     engines::Engines,
-    setup::{self, Setup},
+    setup::Setup,
     ui::{
         Run, key, redraw_on,
         text::{app_text, t, text},
     },
 };
-
-/// A component's row, by its id.
-const PART: Anchor = Anchor::new("sources-part");
 
 /// What the page shows, each its owner's.
 pub struct Owned {
@@ -49,14 +47,22 @@ pub struct Owned {
     pub tables: AnyView,
 }
 
+#[derive(PartialEq)]
+enum Picking {
+    /// The folder in this row.
+    Folder(usize),
+    /// The versions of this component.
+    Version(Ref),
+}
+
 pub struct SourcesView {
     owned: Owned,
     /// The tab shown: its engine's place in their list, which never changes.
     at: usize,
     // The folder rows' path fields, one per row of `folders`.
     fields: Vec<Entity<InputState>>,
-    /// The folder whose picks are open.
-    picking: Option<usize>,
+    /// The list that is open.
+    picking: Option<Picking>,
 }
 
 impl SourcesView {
@@ -70,11 +76,16 @@ impl SourcesView {
     /// The page comes up: what is on this PC is read again.
     pub(super) fn refresh(&self, cx: &mut Context<Self>) {
         self.owned.setup.update(cx, |setup, cx| setup.refresh(cx));
+        self.owned.folders.update(cx, |folders, cx| folders.scan(cx));
+        self.check(cx);
     }
 
-    /// Settings opens: an update may have installed a newer version since the last look.
-    pub(super) fn opened(&self, cx: &mut Context<Self>) {
-        self.owned.folders.update(cx, |folders, cx| folders.scan(cx));
+    /// Whether the source on the tab shown has something newer.
+    fn check(&self, cx: &mut Context<Self>) {
+        if let Some((engine, _)) = self.owned.engines.read(cx).list().get(self.at) {
+            let source = engine.source.clone();
+            self.owned.setup.update(cx, |setup, cx| setup.check(&source, cx));
+        }
     }
 
     /// An open list would stay over what comes next.
@@ -89,6 +100,7 @@ impl SourcesView {
         let turned = self.at != at;
         self.at = at;
         self.close_list(cx);
+        self.check(cx);
         cx.notify();
         turned
     }
@@ -120,30 +132,12 @@ impl SourcesView {
                     found.push(Named::new(row_of(account::ACCOUNT, &engine.source), &title, &engine.provider, cx));
                 }
                 let parts = self.owned.setup.read(cx).parts().iter().filter(|part| part.id.source() == &engine.source);
-                found.extend(parts.map(|part| Named::new(row_of(PART, &part.id), &part.name, &part.about, cx)));
+                found.extend(parts.map(|part| Named::new(row_of(components::PART, &part.id), &part.name, &part.about, cx)));
                 found.extend(self.folders_named(&engine.source, cx));
             }
             found.into_iter().map(move |named| (at, named))
         })
         .collect()
-    }
-
-    /// The source's components, each with the folder it is read from under it.
-    fn components(&self, source: &SourceId, cx: &mut Context<Self>) -> Option<Div> {
-        let setup = self.owned.setup.clone();
-        let ids: Vec<_> = setup.read(cx).parts().iter().map(|part| part.id.clone()).filter(|id| id.source() == source).collect();
-        if ids.is_empty() {
-            return None;
-        }
-        let drawn = setup::rows(&setup, |part| part.id.source() == source, cx);
-        let parts: Vec<_> = (ids.iter().zip(drawn))
-            .map(|(id, row)| v_flex().child(anchor(row_of(PART, id), row)).children(self.folder_rows(id, cx)))
-            .collect();
-        let tk = tokens(cx);
-        let head = eyebrow(t(cx, key::SETUP_TITLE), cx).flex_1();
-        let head = gpui_kit::component::h_flex().min_h(tk.u(7.)).child(head).children(setup::updates(&setup, cx));
-        let section = v_flex().pt(tk.u(3.)).pb(tk.u(2.)).border_b_1().border_color(tk.color.stroke_1);
-        Some(section.child(head).child(rows().flush().rows(parts)))
     }
 }
 
