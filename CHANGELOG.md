@@ -36,6 +36,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - Opened while a game runs, it attaches to that game: no compatibility tool needed. It closes when you quit the game. (#118)
 - Cheat Engine tables work on Linux: turn Cheat Engine on in Settings.
 - WebView2 is installed once for all games, not again for each one: it saves over a gigabyte and a minute or two per game.
+- An update installs when you quit Impulse: Restart now is not offered on Linux.
 - A game that does not run there says how to attach to it: quit Impulse, start the game, then open Impulse beside it.
 - A trainer that has to launch the game itself says that this does not work on Linux. Its launch failed there and asked to close the game first.
 - Clips on maps play instead of showing colour bars: the installer asks Steam to turn on H.264 video. Installed before? Run it again, or `steam steam://unlockh264/`, then restart Steam.

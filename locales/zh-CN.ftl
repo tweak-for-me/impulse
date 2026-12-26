@@ -1352,6 +1352,7 @@ update-later = 稍后
 update-restart = 立即重启
 update-close = 关闭
 update-busy = 修改器正在运行：退出 Impulse 时会安装更新
+# update-at-quit = the update installs when you quit Impulse
 update-no-notes = 没有更新说明
 update-chip-available = 更新 { $version }
 update-chip-downloading = 正在下载…

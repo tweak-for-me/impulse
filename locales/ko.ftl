@@ -1363,6 +1363,7 @@ update-later = 나중에
 update-restart = 지금 다시 시작
 update-close = 닫기
 update-busy = 트레이너가 실행 중입니다: Impulse를 종료하면 업데이트가 설치됩니다
+# update-at-quit = the update installs when you quit Impulse
 update-no-notes = 릴리스 노트 없음
 update-chip-available = 업데이트 { $version }
 update-chip-downloading = 다운로드 중...

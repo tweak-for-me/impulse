@@ -11,13 +11,14 @@ use anyhow::Result;
 use blocking::unblock;
 use client::storage::{Paths, Stored};
 use gpui_kit::{App, Context, Entity, EventEmitter, SharedString, Task};
+use i18n::Key;
 use serde::{Deserialize, Serialize};
 use updater::{Check, Release, Section, Version};
 
 pub use chip::chip;
 pub use panel::UpdatePanel;
 
-use crate::{about::FEED, run::Runs, settings::Settings};
+use crate::{about::FEED, run::Runs, settings::Settings, ui::key};
 
 /// The first look is a moment after start, so it never competes with the window opening.
 const START_DELAY: Duration = Duration::from_secs(10);
@@ -227,9 +228,17 @@ impl Updates {
         cx.emit(Present(mode));
     }
 
-    /// A running trainer must not be cut off by a restart: it waits for the quit.
+    /// Why the update waits for the quit: a restart would cut a running trainer off, and under Wine leave an Impulse
+    /// that `impulse-proton` did not start, so does not follow.
+    pub fn held(&self, cx: &App) -> Option<Key> {
+        match client::wine() {
+            true => Some(key::UPDATE_AT_QUIT),
+            false => self.runs.read(cx).is_active().then_some(key::UPDATE_BUSY),
+        }
+    }
+
     pub fn can_restart(&self, cx: &App) -> bool {
-        self.ready().is_some() && !self.runs.read(cx).is_active()
+        self.ready().is_some() && self.held(cx).is_none()
     }
 
     pub fn restart(&mut self, cx: &mut Context<Self>) {

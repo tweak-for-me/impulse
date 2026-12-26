@@ -1269,6 +1269,7 @@ update-later 14ab0401175e1020
 update-restart cb631b77a94c016c
 update-close 7b4736a103786e40
 update-busy c0880337ccc87f01
+update-at-quit c36c591792a60282
 update-no-notes 16df96418b93df94
 update-chip-available 503c8c6588a2bbb7
 update-chip-downloading 6f95f63c54b1e16f

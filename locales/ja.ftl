@@ -1352,6 +1352,7 @@ update-later = 後で
 update-restart = 今すぐ再起動
 update-close = 閉じる
 update-busy = トレーナーが実行中です。Impulseを終了するとアップデートがインストールされます
+# update-at-quit = the update installs when you quit Impulse
 update-no-notes = リリースノートなし
 update-chip-available = { $version } に更新
 update-chip-downloading = ダウンロード中…

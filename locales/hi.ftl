@@ -1407,6 +1407,7 @@ update-later = बाद में
 update-restart = अभी रीस्टार्ट करें
 update-close = बंद करें
 update-busy = एक ट्रेनर चल रहा है: Impulse बंद करने पर अपडेट इंस्टॉल होगा
+# update-at-quit = the update installs when you quit Impulse
 update-no-notes = कोई रिलीज़ नोट नहीं
 update-chip-available = अपडेट { $version }
 update-chip-downloading = डाउनलोड हो रहा है...

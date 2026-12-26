@@ -1366,6 +1366,7 @@ update-later = ภายหลัง
 update-restart = รีสตาร์ทเลย
 update-close = ปิด
 update-busy = เทรนเนอร์กำลังรัน: อัปเดตจะติดตั้งเมื่อคุณออกจาก Impulse
+# update-at-quit = the update installs when you quit Impulse
 update-no-notes = ไม่มีบันทึกรุ่น
 update-chip-available = อัปเดต { $version }
 update-chip-downloading = กำลังดาวน์โหลด...

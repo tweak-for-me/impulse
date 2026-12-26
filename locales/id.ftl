@@ -1363,6 +1363,7 @@ update-later = Nanti
 update-restart = Mulai ulang sekarang
 update-close = Tutup
 update-busy = trainer sedang berjalan: pembaruan diinstal saat Anda keluar dari Impulse
+# update-at-quit = the update installs when you quit Impulse
 update-no-notes = tidak ada catatan rilis
 update-chip-available = Perbarui { $version }
 update-chip-downloading = Mengunduh...

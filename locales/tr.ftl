@@ -1406,6 +1406,7 @@ update-later = Sonra
 update-restart = Şimdi yeniden başlat
 update-close = Kapat
 update-busy = bir trainer çalışıyor: güncelleme Impulse'tan çıkınca kurulur
+# update-at-quit = the update installs when you quit Impulse
 update-no-notes = sürüm notu yok
 update-chip-available = Güncelle { $version }
 update-chip-downloading = İndiriliyor...

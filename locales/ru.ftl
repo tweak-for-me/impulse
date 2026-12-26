@@ -1471,6 +1471,7 @@ update-later = Позже
 update-restart = Перезапустить
 update-close = Закрыть
 update-busy = работает трейнер: обновление установится, когда вы выйдете из Impulse
+# update-at-quit = the update installs when you quit Impulse
 update-no-notes = описания релиза нет
 update-chip-available = Обновление { $version }
 update-chip-downloading = Скачивание...

@@ -1424,6 +1424,7 @@ update-later = Später
 update-restart = Jetzt neu starten
 update-close = Schließen
 update-busy = ein Trainer läuft: das Update wird installiert, sobald Impulse beendet wird
+# update-at-quit = the update installs when you quit Impulse
 update-no-notes = keine Versionshinweise
 update-chip-available = Update { $version }
 update-chip-downloading = Lädt...

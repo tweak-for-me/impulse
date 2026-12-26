@@ -152,7 +152,7 @@ impl Render for UpdateNotice {
             }
         };
         let trouble = match status {
-            Status::Ready(_) if !updates.can_restart(cx) => Some(key::UPDATE_BUSY),
+            Status::Ready(_) => updates.held(cx),
             Status::InstallFailed(_) => Some(key::UPDATE_INSTALL_FAILED),
             _ => None,
         }
