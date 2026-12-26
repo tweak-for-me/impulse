@@ -27,7 +27,7 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - A tour's target is a `ui::anchor` const; the view names no tour. Its texts are `tour-{id}-{step}`, in the steps' order.
 - A row Settings' search finds is drawn from what lists it (its `Setting`, or the data a `Named` row is made of) and anchored by it whenever its page is drawn; a row drawn only in some states is left out, else a find opens the page with nothing to show.
 - A map's data is deleted only when asked, through `Maps::erase`, never while it is on screen. An update's restart is refused while a run is active, and always under Wine: `impulse-proton` follows only the process it started.
-- Startup notices wait for those before them (`ahead`): the first run and the agreements, setup, signed out, update; a `--game` exe and the tour wait for all of them. A first start is classified once, from the prefs `app` loads before the window (`PrefsFile`); its components' and sign-in's notices open only when asked.
+- Startup notices wait for those before them (`ahead`): the first run and the agreements, setup, the sign-in, update; a `--game` exe and the tour wait for all of them. A first start is classified once, from the prefs `app` loads before the window (`PrefsFile`); its components' notice opens only when asked. The sign-in's dialog opens by itself only over a `--game` start: otherwise a toast that stays offers it, for a session lost at start or as the user opens a game that needs one (`GameChosen`, never `Opened`: a new list opens games too).
 - A new known failure: a `model::Trouble`, reported where it is seen, worded there; its dialog opens over anything.
 
 ## Traps

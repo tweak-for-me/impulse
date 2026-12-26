@@ -47,6 +47,16 @@ pub trait Accounts: Source {
     fn log_in(&self, _login: String, _password: String) -> BoxStream<'static, SignIn> {
         stream::iter([SignIn::Failed(Failure::new(FailureKind::Unsupported))]).boxed()
     }
+
+    /// Takes the session of the source's own app on this PC (`Form::app`), after a sign-out too; it ends as `sign_in` does.
+    fn adopt(&self) -> BoxStream<'static, SignIn> {
+        stream::iter([SignIn::Failed(Failure::new(FailureKind::Unsupported))]).boxed()
+    }
+
+    /// Forgets the session here, at the next start too, until the user signs in; the service is not told.
+    fn sign_out(&self) -> BoxFuture<'static, Result<(), Failure>> {
+        future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
+    }
 }
 
 /// A source's sign-in form.
@@ -57,6 +67,8 @@ pub struct Form {
     pub reset: String,
     /// The source's words under the form: other ways in, what an account needs.
     pub notes: Vec<Text>,
+    /// The source's own app was here: its session may be taken (`Accounts::adopt`).
+    pub app: bool,
 }
 
 pub trait Games: Source {
@@ -305,6 +317,8 @@ pub enum SignIn {
     Cleared,
     /// Whether the source's own window asks the user to confirm a human check; the sign-in goes on after.
     Confirming(bool),
+    /// The user signed out here: only they sign in again.
+    Out,
     /// No session: signed out, offline or the source cannot start; the failure says which.
     Failed(Failure),
 }

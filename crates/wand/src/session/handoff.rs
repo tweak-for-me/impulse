@@ -27,6 +27,11 @@ pub(super) fn read() -> Result<Session> {
     session(found, crate::now().as_secs_f64())
 }
 
+/// The user signed out in Impulse, whatever Wand has.
+pub(super) fn left() -> anyhow::Error {
+    anyhow!("signed out in Impulse").context(Failure::new(FailureKind::SignedOut).saying(text(NOT_INSTALLED)))
+}
+
 pub(super) fn signed_out() -> Failure {
     Failure::new(FailureKind::SignedOut).saying(text(SIGNED_OUT))
 }

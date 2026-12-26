@@ -11,9 +11,12 @@ use futures::{
 };
 use model::{Account, Failure, FailureKind, Form, SignIn, channel};
 
+use parking_lot::Mutex;
+
 use super::{Wand, send};
 use crate::{
     session::{self, Session, Source, account},
+    store,
     texts::{FORM_GOOGLE, FORM_WINE, LOGIN_UNFINISHED, text},
     transport::Transport,
 };
@@ -90,7 +93,10 @@ impl model::Accounts for Wand {
             }
             let (session, transport, source) = match session.await {
                 Ok(link) => link,
-                Err(failure) => return send(&tx, SignIn::Failed(failure)),
+                Err(failure) => {
+                    let out = unblock(move || session::is_out(&dir)).await;
+                    return send(&tx, if out { SignIn::Out } else { SignIn::Failed(failure) });
+                }
             };
             // A new session from Wand may be another account than the one kept.
             if known && !matches!(source, Source::Wand) {
@@ -106,7 +112,7 @@ impl model::Accounts for Wand {
     fn form(&self) -> Option<Form> {
         // Under Wine Wand does not run, but its sign-in copied from Windows does.
         let notes = [FORM_GOOGLE].into_iter().chain(agent::wine().then_some(FORM_WINE)).map(text).collect();
-        Some(Form { sign_up: SIGN_UP.to_owned(), reset: RESET.to_owned(), notes })
+        Some(Form { sign_up: SIGN_UP.to_owned(), reset: RESET.to_owned(), notes, app: store::has_profile() })
     }
 
     fn log_in(&self, login: String, password: String) -> BoxStream<'static, SignIn> {
@@ -125,20 +131,54 @@ impl model::Accounts for Wand {
                 send(&tx, SignIn::Confirming(false));
                 session::log_in(&transport, dir.clone(), &login, &password, &turnstile).await
             };
-            let session = match signed.await {
-                Ok(session) => Arc::new(session),
-                Err(e) => {
-                    log::warn!("sign-in: {e:#}");
-                    return send(&tx, SignIn::Failed(Failure::from(e)));
-                }
-            };
-            log::info!("Session: new from the sign-in form, expires in {} h", session.expires_in().as_secs() / 3600);
-            let ready: Link = Ok((session.clone(), transport.clone(), Source::Wand));
-            *connection.lock() = Connection { link: future::ready(ready).boxed().shared(), refreshes: false };
-            send(&tx, SignIn::Cleared);
-            announce(&session, &transport, &dir, &tx).await;
+            taken(signed.await, "the sign-in form", transport.clone(), &connection, &dir, &tx).await;
         })
     }
+
+    fn adopt(&self) -> BoxStream<'static, SignIn> {
+        let (transport, dir, connection) = (self.transport.clone(), self.data_dir.clone(), self.connection.clone());
+        channel(|tx| async move {
+            match transport {
+                Ok(transport) => taken(session::adopt(dir.clone()).await, "Wand, as asked", transport, &connection, &dir, &tx).await,
+                Err(failure) => send(&tx, SignIn::Failed(failure)),
+            }
+        })
+    }
+
+    fn sign_out(&self) -> BoxFuture<'static, Result<(), Failure>> {
+        let (transport, dir, connection) = (self.transport.clone(), self.data_dir.clone(), self.connection.clone());
+        unblock(move || {
+            session::sign_out(&dir)?;
+            // The session in use goes too: whoever asks next is told there is none.
+            *connection.lock() = Connection::open(&transport, &dir, false);
+            log::info!("Session: signed out");
+            Ok(())
+        })
+        .boxed()
+    }
+}
+
+/// A session the user asked for: every ask shares it from now on.
+async fn taken(
+    session: anyhow::Result<Session>,
+    from: &str,
+    transport: Transport,
+    connection: &Mutex<Connection>,
+    dir: &Path,
+    tx: &UnboundedSender<SignIn>,
+) {
+    let session = match session {
+        Ok(session) => Arc::new(session),
+        Err(e) => {
+            log::warn!("sign-in: {e:#}");
+            return send(tx, SignIn::Failed(Failure::from(e)));
+        }
+    };
+    log::info!("Session: new from {from}, expires in {} h", session.expires_in().as_secs() / 3600);
+    let ready: Link = Ok((session.clone(), transport.clone(), Source::Wand));
+    *connection.lock() = Connection { link: future::ready(ready).boxed().shared(), refreshes: false };
+    send(tx, SignIn::Cleared);
+    announce(&session, &transport, dir, tx).await;
 }
 
 /// The session's account; one the service refuses at once is no session after all.

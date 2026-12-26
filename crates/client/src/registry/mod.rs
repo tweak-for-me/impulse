@@ -191,6 +191,16 @@ impl Registry {
         self.account(|source| source.log_in(login, password))
     }
 
+    /// The first source's app's session on this PC.
+    pub fn adopt(&self) -> BoxStream<'static, SignIn> {
+        self.account(|source| source.adopt())
+    }
+
+    pub fn sign_out(&self) -> BoxFuture<'static, Result<(), Failure>> {
+        let source = self.first(|c| c.accounts.as_ref());
+        source.map_or_else(|| future::ready(Err(unserved("accounts"))).boxed(), |(source, _)| source.sign_out())
+    }
+
     /// The first source's catalog.
     pub fn games(&self) -> BoxStream<'static, Snapshot<Vec<Game>>> {
         self.snapshot(Scope::cut, None, |c| c.games.as_ref(), "games", |source| source.games())

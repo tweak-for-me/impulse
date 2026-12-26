@@ -3,7 +3,7 @@ Starts Impulse, drives it with posted window messages and captures it with Print
 The real cursor, the foreground window and the screen are never touched, so it is safe to run while
 the machine is in use. Coordinates are client pixels of the window.
 
-  scripts\ui.ps1 -Steps 'click:1016,25;wait:800;shot:out.png'
+  scripts\ui.ps1 -Steps 'click:1117,25;wait:800;shot:out.png'
 
 Steps, separated by ';':  wait:<ms>  move:x,y  click:x,y  rclick:x,y  wheel:x,y,<notches>  text:<chars>  key:<virtual key>  shot:<png path>  mem:<label> (working set and its private part, committed, GPU memory, CPU seconds so far; the WebView2 bridge's processes apart)
   threads:<label> (CPU seconds since the last threads step, by thread name or the module it started in)

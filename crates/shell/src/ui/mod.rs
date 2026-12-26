@@ -17,9 +17,10 @@ pub mod text;
 use std::rc::Rc;
 
 use gpui_kit::{App, Context, Div, ElementId, Entity, Global, ParentElement, Pixels, SharedString, Stateful, Styled, Window, px};
+use model::Failure;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Size, Toast, Toasts, Variant, badge, eyebrow, panel, pop, pressable, text},
+    widgets::{Size, Toast, Toasts, Variant, badge, eyebrow, note, panel, pop, pressable, text},
 };
 
 /// Set by `Settings` on each change of the look or the language: what a cache of drawn text observes.
@@ -65,6 +66,16 @@ pub fn say(note: Toast, window: &mut Window, cx: &mut App) {
     if let Some(toasts) = Toasts::of(window, cx) {
         toasts.push(note, cx);
     }
+}
+
+/// Waits for `done`; a failure shows as a toast, `key` saying why.
+pub fn say_failure(done: impl Future<Output = Result<(), Failure>> + 'static, key: i18n::Key, window: &mut Window, cx: &mut App) {
+    window
+        .spawn(cx, async move |cx| {
+            let Err(failure) = done.await else { return };
+            cx.update(|window, cx| say(note(text::failed(cx, key, &failure)).role(Role::Danger), window, cx)).ok();
+        })
+        .detach();
 }
 
 /// How tall a line of `role` is.

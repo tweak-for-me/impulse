@@ -91,6 +91,10 @@ impl EventEmitter<GameMarksChanged> for Trainers {}
 pub struct ReleaseReset;
 impl EventEmitter<ReleaseReset> for Trainers {}
 
+/// A source had no session to ask for a trainer with.
+pub struct SessionLost;
+impl EventEmitter<SessionLost> for Trainers {}
+
 impl Trainers {
     pub fn new(
         registry: Arc<Registry>,

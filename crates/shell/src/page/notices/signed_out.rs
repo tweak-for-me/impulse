@@ -1,5 +1,6 @@
-//! The notice that no source could sign in: its app is not installed, not signed in, or not reachable. A source with
-//! a sign-in form takes the login and password here. Unlike the disclaimer it can be closed; the header opens it again.
+//! The sign-in: a source with a form takes the login and password here, for another it says why there is no session
+//! (its app is not installed, not signed in, or not reachable). It opens as asked; by itself only over a game a
+//! launcher handed over, which waits for it.
 
 use std::sync::Arc;
 
@@ -39,10 +40,8 @@ pub struct SignedOut {
     account: Entity<Account>,
     setup_notice: Entity<SetupNotice>,
     registry: Arc<Registry>,
-    // Closed by the user, until the header opens it again.
-    dismissed: bool,
-    /// A first start: it opens only when asked, the first run having shown the sign-in.
-    quiet: bool,
+    /// It opens by itself for a session lost, until the user closes it.
+    opens: bool,
     /// Asked for (`open`): up over the notices before it, until it closes.
     called: bool,
     dialog: Option<DialogHandle>,
@@ -60,7 +59,7 @@ impl SignedOut {
         account: Entity<Account>,
         setup_notice: Entity<SetupNotice>,
         registry: Arc<Registry>,
-        quiet: bool,
+        opens: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -82,8 +81,7 @@ impl SignedOut {
             account,
             setup_notice,
             registry,
-            dismissed: false,
-            quiet,
+            opens,
             called: false,
             dialog: None,
             form: None,
@@ -97,8 +95,8 @@ impl SignedOut {
     }
 
     pub fn is_open(&self, cx: &App) -> bool {
-        let due = self.called || (!self.quiet && !self.setup_notice.read(cx).ahead(cx));
-        !self.dismissed && self.account.read(cx).signed_out() && due
+        let account = self.account.read(cx);
+        account.signed_out() && (self.called || (self.opens && account.lost() && !self.setup_notice.read(cx).ahead(cx)))
     }
 
     /// Something at or before this notice is up: the notices after it wait.
@@ -108,12 +106,12 @@ impl SignedOut {
 
     /// A sign-in is under way: the notice may yet come.
     pub fn pending(&self, cx: &App) -> bool {
-        !self.dismissed && self.account.read(cx).trying()
+        self.opens && self.account.read(cx).trying()
     }
 
-    /// Up again after the user closed it, while still signed out.
+    /// Up while signed out.
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.dismissed, self.asked, self.called) = (false, false, true);
+        (self.asked, self.called) = (false, true);
         self.sync(window, cx);
     }
 
@@ -140,7 +138,7 @@ impl SignedOut {
         // Still due: the user closed it, and an attempt of theirs ends with it; else it went as its cause did. The notice
         // waiting behind hears both.
         if self.is_open(cx) {
-            self.dismissed = true;
+            self.opens = false;
             self.account.update(cx, |account, cx| account.cancel(cx));
         }
         self.called = false;
@@ -158,6 +156,11 @@ impl SignedOut {
     fn retry(&mut self, cx: &mut Context<Self>) {
         self.asked = true;
         self.account.update(cx, |account, cx| account.reload(cx));
+    }
+
+    fn adopt(&mut self, cx: &mut Context<Self>) {
+        self.asked = true;
+        self.account.update(cx, |account, cx| account.adopt(cx));
     }
 
     fn filled(&self, cx: &App) -> bool {
@@ -195,6 +198,13 @@ impl SignedOut {
         let sign_in = button("signed-out-sign-in", t(cx, key::SIGNED_OUT_SIGN_IN), Variant::Solid, Role::Accent, Size::Lg, cx)
             .w_full()
             .on_press_unless(trying || !self.filled(cx), cx.listener(|view, _, window, cx| view.submit(window, cx)));
+        // Any other time the app's session was tried before the form came up.
+        let adopt = (form.app && self.account.read(cx).is_out()).then(|| {
+            let label = tf(cx, key::SIGNED_OUT_ADOPT, &[("sources", Arg::Str(names))]);
+            button("signed-out-adopt", label, Variant::Outline, Role::Neutral, Size::Lg, cx)
+                .w_full()
+                .on_press_unless(trying, cx.listener(|view, _, _, cx| view.adopt(cx)))
+        });
         let sign_up = h_flex()
             .justify_center()
             .gap(tk.u(1.5))
@@ -213,6 +223,7 @@ impl SignedOut {
             .child(h_flex().justify_end().child(link("signed-out-reset", t(cx, key::SIGNED_OUT_RESET), Role::Neutral, &form.reset, cx)))
             .children(status)
             .child(sign_in)
+            .children(adopt)
             .child(sign_up)
             .children(notes)
     }

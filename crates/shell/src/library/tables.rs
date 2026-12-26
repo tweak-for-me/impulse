@@ -11,31 +11,15 @@ use futures::{
     future::{self, BoxFuture},
 };
 use gpui_kit::{App, Context, Entity, Task, Window};
-use i18n::{Arg, Key};
+use i18n::Arg;
 use model::{Draft, EngineId, Failure, FailureKind, Imported, Ref};
-use tweak_ui::{
-    Role,
-    widgets::{note, toast},
-};
+use tweak_ui::widgets::toast;
 
 use super::{Library, LibraryEvent, importing::pick_file};
 use crate::ui::{
     key, say,
-    text::{app_text, failed, t, tf},
+    text::{app_text, t, tf},
 };
-
-/// Waits for `done`; a failure shows as a toast, `key` saying why.
-pub(super) fn toast_failure(done: impl Future<Output = Result<(), Failure>> + 'static, key: Key, window: &mut Window, cx: &mut App) {
-    window
-        .spawn(cx, async move |cx| {
-            let Err(failure) = done.await else { return };
-            cx.update(|window, cx| {
-                say(note(failed(cx, key, &failure)).role(Role::Danger), window, cx);
-            })
-            .ok();
-        })
-        .detach();
-}
 
 /// Asks for a newer file of `trainer`, an import, checks it and asks before it takes the import's place.
 pub fn replace_file(library: &Entity<Library>, trainer: Ref, cx: &mut App) {

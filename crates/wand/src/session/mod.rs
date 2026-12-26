@@ -3,14 +3,15 @@ mod api;
 mod handoff;
 
 use std::{
-    fmt,
-    path::PathBuf,
+    fmt, fs,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 
 use anyhow::{Context, Result, anyhow};
 use blocking::unblock;
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::transport::Transport;
@@ -18,6 +19,10 @@ use crate::transport::Transport;
 // Wand's own client: another client's token gets no trainers.
 const CLIENT_ID: &str = "infinity";
 const VAULT: &str = "session.bin";
+/// There since the user signed out, until they sign in: neither the vault nor Wand's token is used.
+const OUT: &str = "signed-out";
+/// Held through every change of what is stored.
+static STORE: Mutex<()> = Mutex::new(());
 // Refresh with under a day left, so a running app does not hit expiry mid-use.
 const REFRESH_MARGIN: u64 = 86_400;
 
@@ -79,14 +84,22 @@ impl TryFrom<Token> for Session {
     }
 }
 
+/// What a session is kept over.
+enum Over {
+    /// Anything: the user signed in, which ends their sign-out.
+    All,
+    /// The token stored as the work on it began. Another one since, or a sign-out, is newer.
+    Stored(Option<String>),
+}
+
 /// The stored session, refreshed when close to expiry or `refresh`; Wand's own token when there is none, it cannot
-/// refresh or its refresh was refused.
+/// refresh or its refresh was refused. None of them once the user signed out.
 pub async fn connect(t: &Transport, data_dir: PathBuf, refresh: bool) -> Result<(Session, Source)> {
     let stored = {
-        let vault = data_dir.join(VAULT);
-        unblock(move || disk::read_sealed::<Session>(&vault)).await
-    }
-    .filter(|s| s.client == CLIENT_ID);
+        let dir = data_dir.clone();
+        unblock(move || if is_out(&dir) { Err(handoff::left()) } else { Ok(stored(&dir)) }).await?
+    };
+    let over = Over::Stored(stored.as_ref().map(|s| s.access_token.clone()));
     let (session, source) = match stored {
         Some(s) if !refresh && !s.needs_refresh() => return Ok((s, Source::Restored)),
         Some(Session { refresh_token: Some(token), .. }) => match refreshed(t, token).await {
@@ -98,17 +111,47 @@ pub async fn connect(t: &Transport, data_dir: PathBuf, refresh: bool) -> Result<
         Some(s) => (from_wand(refresh.then_some(s.access_token)).await?, Source::Wand),
         None => (from_wand(None).await?, Source::Wand),
     };
-    Ok((keep(data_dir, session, source).await, source))
+    Ok((keep(data_dir, session, source, over).await, source))
+}
+
+/// The session kept, another client's is none (blocking).
+fn stored(data_dir: &Path) -> Option<Session> {
+    disk::read_sealed::<Session>(&data_dir.join(VAULT)).filter(|s| s.client == CLIENT_ID)
+}
+
+/// Whether the user signed out here (blocking).
+pub fn is_out(data_dir: &Path) -> bool {
+    data_dir.join(OUT).exists()
+}
+
+/// Forgets the session and whose it was (blocking), or changes nothing.
+pub fn sign_out(data_dir: &Path) -> Result<()> {
+    let _store = STORE.lock();
+    let mark = data_dir.join(OUT);
+    disk::replace(&mark, b"")?;
+    if let Err(e) = disk::found(fs::remove_file(data_dir.join(VAULT))) {
+        let _ = fs::remove_file(mark);
+        return Err(e).context("delete the session");
+    }
+    account::forget(data_dir);
+    Ok(())
 }
 
 /// A failed save keeps the session usable for this run; the next start falls back to Wand.
-async fn keep(data_dir: PathBuf, session: Session, source: Source) -> Session {
+async fn keep(data_dir: PathBuf, session: Session, source: Source, over: Over) -> Session {
     let (session, saved) = unblock(move || {
+        let _store = STORE.lock();
+        if let Over::Stored(token) = &over
+            && (is_out(&data_dir) || stored(&data_dir).map(|s| s.access_token) != *token)
+        {
+            return (session, Ok(()));
+        }
         // The kept name may be another account's.
         if matches!(source, Source::Wand) {
             account::forget(&data_dir);
         }
-        let saved = disk::write_sealed(&data_dir.join(VAULT), &session);
+        let saved = disk::write_sealed(&data_dir.join(VAULT), &session)
+            .and_then(|()| if is_out(&data_dir) { Ok(fs::remove_file(data_dir.join(OUT))?) } else { Ok(()) });
         (session, saved)
     })
     .await;
@@ -127,6 +170,11 @@ async fn from_wand(refused: Option<String>) -> Result<Session> {
     Ok(session)
 }
 
+/// Wand's own token as the user asks for it, after a sign-out too.
+pub async fn adopt(data_dir: PathBuf) -> Result<Session> {
+    Ok(keep(data_dir, from_wand(None).await?, Source::Wand, Over::All).await)
+}
+
 /// The account's own sign-in, kept as a new session; `turnstile` is a token from `Transport::challenge`.
 pub async fn log_in(t: &Transport, data_dir: PathBuf, username: &str, password: &str, turnstile: &str) -> Result<Session> {
     let form = [
@@ -137,7 +185,7 @@ pub async fn log_in(t: &Transport, data_dir: PathBuf, username: &str, password: 
         ("turnstile_token", turnstile),
     ];
     let token: Token = api::call(t, "POST", "/auth/token", None, Some(&form), 200).await.map_err(api::refused)?;
-    Ok(keep(data_dir, token.try_into()?, Source::Wand).await)
+    Ok(keep(data_dir, token.try_into()?, Source::Wand, Over::All).await)
 }
 
 async fn refreshed(t: &Transport, refresh_token: String) -> Result<Session> {
@@ -173,6 +221,8 @@ fn now() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use futures::executor::block_on;
+
     use super::*;
 
     fn lasting(expires_in: u64) -> Result<Session> {
@@ -188,6 +238,29 @@ mod tests {
         let turnstile = transport.challenge(|| println!("Cloudflare asks for a click")).await.unwrap();
         let session = log_in(&transport, dir, &var("IMPULSE_E2E_LOGIN"), &var("IMPULSE_E2E_PASSWORD"), &turnstile).await.unwrap();
         println!("signed in, the session lasts {} s, refreshable: {}", session.expires_in().as_secs(), session.refresh_token.is_some());
+    }
+
+    #[test]
+    fn a_late_session_is_not_kept_over_a_sign_out_or_a_newer_sign_in() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let kept = |token: &str, over| {
+            let session = Session { access_token: token.into(), ..lasting(60).unwrap() };
+            block_on(keep(dir.to_owned(), session, Source::Wand, over));
+            stored(dir).map(|s| s.access_token)
+        };
+        let over = |token: &str| Over::Stored(Some(token.to_owned()));
+        assert_eq!(kept("first", Over::Stored(None)).as_deref(), Some("first"));
+        assert_eq!(kept("refreshed", over("first")).as_deref(), Some("refreshed"));
+        sign_out(dir).unwrap();
+        assert!(is_out(dir) && stored(dir).is_none());
+        sign_out(dir).unwrap();
+        assert_eq!(kept("late", over("refreshed")), None, "a refresh under way as the user signed out");
+        assert_eq!(kept("late", Over::Stored(None)), None);
+        assert!(is_out(dir));
+        assert_eq!(kept("another", Over::All).as_deref(), Some("another"));
+        assert!(!is_out(dir));
+        assert_eq!(kept("late", over("refreshed")).as_deref(), Some("another"), "they signed in again meanwhile");
     }
 
     #[test]

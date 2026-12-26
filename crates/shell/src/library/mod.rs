@@ -146,6 +146,10 @@ fn rows_changed(cx: &mut Context<Library>) {
 pub struct OwnersChanged;
 impl EventEmitter<OwnersChanged> for Library {}
 
+/// The user opened a game: `LibraryEvent::Opened` tells of one opened by a new list too.
+pub struct GameChosen;
+impl EventEmitter<GameChosen> for Library {}
+
 // A session kept open for days asks again at most this often; a trainer's update comes with the catalog.
 const ASK_AGAIN: Duration = Duration::from_secs(3600);
 // Reads every launcher's records and each game's build: not at every switch of windows.
@@ -330,6 +334,7 @@ impl Library {
         self.stop_browsing();
         self.keep_open(id, cx);
         cx.emit(LibraryEvent::Opened);
+        cx.emit(GameChosen);
         cx.notify();
     }
 
@@ -367,6 +372,9 @@ impl Library {
                     let event = if opens || game.is_none() { LibraryEvent::Opened } else { LibraryEvent::Switched };
                     (library.browsed, library.wanted) = (game.map(Arc::new), None);
                     cx.emit(event);
+                    if opens {
+                        cx.emit(GameChosen);
+                    }
                     cx.notify();
                 })
                 .ok();

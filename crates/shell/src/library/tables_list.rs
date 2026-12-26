@@ -16,11 +16,11 @@ use tweak_ui::{
     },
 };
 
-use super::{Library, ask_trust, save_trust, tables::toast_failure};
+use super::{Library, ask_trust, save_trust};
 use crate::ui::{
     assets::Icon,
     dialog::{Kept, card, message, show},
-    key, line_height, section_head,
+    key, line_height, say_failure, section_head,
     text::{Texts, day, t, tf},
 };
 
@@ -161,7 +161,7 @@ impl TablesList {
                         }
                         sure.close(window, cx);
                         let deleted = library.update(cx, |library, cx| library.delete(&offer, cx));
-                        toast_failure(deleted, key::SOURCES_TABLE_NOT_DELETED, window, cx);
+                        say_failure(deleted, key::SOURCES_TABLE_NOT_DELETED, window, cx);
                     },
                 ),
             ];

@@ -12,7 +12,7 @@ use super::{
     Page, Provided, artwork, commands,
     hero::Hero,
     list,
-    notices::{Notices, Opened, Settled, SignedOut},
+    notices::{Notices, Opened, Settled, SignedOut, ToSource},
     owners::Owners,
     pane::Pane,
     tables::{OpenSources, TableSelect},
@@ -36,7 +36,7 @@ use crate::{
     sounds::SoundsView,
     sync::{FilesCame, OpenSync, SyncChip, SyncView},
     systray::TrayIcon,
-    trainer::ReleaseReset,
+    trainer::{ReleaseReset, SessionLost},
     ui::{Run, key, redraw_on, say, text::t},
     update::UpdatePanel,
 };
@@ -116,15 +116,15 @@ impl Page {
     }
 
     fn watch(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let Owners { settings, first_run, folders, account, trainers, runs, maps, resources, hotkeys, sync, layer, updates, .. } =
-            &self.owners;
-        redraw_on(&[settings, account, trainers, runs, maps, hotkeys, updates, layer], cx);
+        let Owners { settings, first_run, folders, trainers, runs, maps, resources, hotkeys, sync, layer, updates, .. } = &self.owners;
+        redraw_on(&[settings, trainers, runs, maps, hotkeys, updates, layer], cx);
         cx.observe_in(first_run, window, |page, _, window, cx| page.refresh_artwork(window, cx)).detach();
         cx.subscribe(folders, |page, _, _: &FolderSet, cx| page.owners.setup.update(cx, |setup, cx| setup.read(cx))).detach();
         cx.subscribe_in(trainers, window, |_, _, _: &ReleaseReset, window, cx| {
             say(toast(t(cx, key::LIBRARY_VERSION_RESET)), window, cx);
         })
         .detach();
+        cx.subscribe(trainers, |page, _, _: &SessionLost, cx| page.owners.account.update(cx, |account, cx| account.recheck(cx))).detach();
         cx.subscribe(sync, |page, _, _: &FilesCame, cx| page.owners.maps.update(cx, |maps, cx| maps.files_came(cx))).detach();
         cx.subscribe(resources, |page, _, event: &ResourcesEvent, cx| match event {
             // Only a source the page reads from reloads it: a plugin's answer cache must not stop a live trainer.
@@ -156,6 +156,8 @@ impl Page {
             page.notices.code.update(cx, |notice, cx| notice.settle(window, cx));
         })
         .detach();
+        cx.subscribe_in(&self.notices.sign_in, window, |page, _, ToSource(source), window, cx| page.open_source(source, window, cx))
+            .detach();
         cx.subscribe(&self.settings_view, |page, _, &Looked(tab), cx| {
             page.notices.setup.update(cx, |notice, _| notice.inline(tab == Some(SettingsTab::Sources)));
             match tab {

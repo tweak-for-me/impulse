@@ -53,7 +53,6 @@ page-search-key 372acc03e86db3be
 page-add-game eb2dc1618de01f79
 page-get-on 18e0b7e7e722e3ac
 page-add-manually 90ddfdf339769109
-page-signed-out fb3e1b868e36de19
 page-admin e44e9c1fd82db4af
 page-overlay 308024dbf57c3a36
 page-process 8ea3338c56b7cc22
@@ -145,6 +144,8 @@ signed-out-confirm 34c938b3579286ff
 signed-out-no-account 90588ee2fefc40ee
 signed-out-sign-up 81bb7a4b9c610371
 signed-out-reset 1dfd4802b4c8fd78
+signed-out-adopt 67c6e3bec04e2ee0
+signed-out-or-off f419205df2612edb
 setup-title 47397b94418c2a3c
 setup-title-missing 0b719bc089c4ef97
 setup-body 2a216684152ec3d6
@@ -923,6 +924,8 @@ sources-signed-in 998c4646daae8e4a
 sources-signed-out 703a625df98db1b2
 sources-signed-out-hint 1ba68a76c2a2481d
 sources-signing-in 945db4d903ec8124
+sources-sign-out 8e0a0ae65d9a497a
+sources-sign-out-failed 419bf53a7061298e
 sources-off-kept 601109ea17bdfec8
 sources-last-on 7f299a3ca96e8072
 sources-held 51b38cc3b2f2246a

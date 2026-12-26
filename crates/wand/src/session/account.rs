@@ -6,7 +6,7 @@ use anyhow::Result;
 use blocking::unblock;
 use serde::{Deserialize, Serialize};
 
-use super::{Session, now};
+use super::{Session, is_out, now};
 use crate::transport::Transport;
 
 const FILE: &str = "account.json";
@@ -42,8 +42,16 @@ pub fn forget(data_dir: &Path) {
 pub async fn fetch(session: &Session, t: &Transport, data_dir: &Path) -> Result<Account> {
     let account: Account = session.get(t, "/v3/account").await?;
     let stored = Stored { fetched_at: now(), account: account.clone() };
-    let file = data_dir.join(FILE);
-    let saved = unblock(move || disk::write_json(&file, &stored)).await;
+    let dir = data_dir.to_owned();
+    let saved = unblock(move || {
+        let saved = disk::write_json(&dir.join(FILE), &stored);
+        // Signed out meanwhile.
+        if is_out(&dir) {
+            forget(&dir);
+        }
+        saved
+    })
+    .await;
     if let Err(e) = saved {
         log::warn!("account not cached: {e:#}");
     }
