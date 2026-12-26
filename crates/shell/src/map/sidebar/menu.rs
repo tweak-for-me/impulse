@@ -13,7 +13,8 @@ use model::Map;
 use tweak_ui::widgets::{ContextMenu, Item};
 
 use super::{
-    Sidebar,
+    Results, Sidebar,
+    parts::{bulk, places_text},
     tree::{FoldKey, fold},
 };
 use crate::{
@@ -76,7 +77,7 @@ impl MenuItems {
     /// MARK ALL AS FOUND and CLEAR FOUND, each while it would change `tally`: of a category, or of one of its groups.
     fn found(&mut self, tally: Tally, category: usize, group: Option<usize>, cx: &App) {
         for on in [true, false] {
-            let (label, enabled) = super::bulk(tally, on);
+            let (label, enabled) = bulk(tally, on);
             if enabled {
                 let within = Some((category, group));
                 self.push(item(label, cx), move |sidebar, _, window, cx| sidebar.confirm_found(within, on, window, cx));
@@ -192,7 +193,7 @@ impl Sidebar {
         if changes.is_empty() {
             return;
         }
-        let name = super::places(changes.len(), cx);
+        let name = places_text(changes.len(), cx);
         let (sidebar, snapshot) = (cx.weak_entity(), Rc::downgrade(results));
         let confirm = move |_: &mut Window, cx: &mut App| {
             // A refreshed copy of the same map may reuse indices for other places.
@@ -207,7 +208,7 @@ impl Sidebar {
                 }
             });
         };
-        let (label, _) = super::bulk(results.progress, on);
+        let (label, _) = bulk(results.progress, on);
         let words = if on { key::MAP_BULK_MARK } else { key::MAP_BULK_CLEAR };
         ask((label, words, label), &name, confirm, window, cx);
     }
@@ -225,7 +226,7 @@ impl Sidebar {
     }
 }
 
-fn offer_category(key: &FoldKey, board: &Board, results: &super::Results, offer: &mut MenuItems, cx: &App) {
+fn offer_category(key: &FoldKey, board: &Board, results: &Results, offer: &mut MenuItems, cx: &App) {
     let categories = &board.layers.categories;
     let Some(index) = (0..categories.len()).find(|&index| fold(index, &categories[index].id) == *key) else { return };
     let category = &categories[index];
@@ -245,7 +246,7 @@ fn offer_category(key: &FoldKey, board: &Board, results: &super::Results, offer:
     }
 }
 
-fn offer_group(id: &Link, board: &Board, results: &super::Results, offer: &mut MenuItems, cx: &App) {
+fn offer_group(id: &Link, board: &Board, results: &Results, offer: &mut MenuItems, cx: &App) {
     let Some(at) = board.layers.at(id) else { return };
     offer.show(Rc::from([id.clone()]), board.saved.view(), cx);
     offer.found(results.groups[at.0][at.1], at.0, Some(at.1), cx);

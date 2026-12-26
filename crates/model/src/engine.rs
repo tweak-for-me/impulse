@@ -10,6 +10,8 @@ pub struct Engine {
     pub source: SourceId,
     /// Its texts are the app's (`SourceId::app()`): they show while its source is off and its domain gone.
     pub name: Text,
+    /// Whose program is behind it: its tab in Settings.
+    pub provider: Text,
     /// Its short name, on a game's badge.
     pub tag: Text,
     /// What it gives and what it needs, in a line.

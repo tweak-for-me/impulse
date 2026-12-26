@@ -1,15 +1,14 @@
 //! The user's Cheat Engine: the folder they chose, else the newest in Program Files. Never run in place, where our
-//! `autorun` would run on their own starts too, but from our copy of it.
+//! `autorun` would run on their own starts too, but from our copy of it. Under Wine it is installed beside our copies, for every
+//! prefix.
 
 mod get;
 
 use std::{
+    cmp::Reverse,
     env, fs, io, mem,
     path::{Path, PathBuf},
-    sync::{
-        Mutex, MutexGuard,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::atomic::{AtomicU64, Ordering},
     time::UNIX_EPOCH,
 };
 
@@ -17,17 +16,20 @@ use anyhow::{Context, Result, anyhow, ensure};
 use disk::Stored;
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use model::{Elsewhere, Failure, FailureKind, Folder, Part, Ref, Text};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{
     engine::EXE,
-    lock,
     texts::{FOLDER, FOLDER_EMPTY, FOLDER_HINT, FOLDER_OLD, FOLDER_OURS, PART_ABOUT, PART_SITE, text},
 };
 
+/// The program as its maker names it.
+pub const PROGRAM: &str = "Cheat Engine";
 const FILE: &str = "ce.json";
 const COPIES: &str = "ce";
+const SHARED: &str = "cheat-engine";
 const STAGED: &str = ".staged";
 const SITE: &str = "https://www.cheatengine.org/downloads.php";
 /// The oldest CE `rpc.lua` runs on: its TCP client came with 7.7.
@@ -42,6 +44,8 @@ struct Saved {
 
 pub struct CheatEngine {
     copies: PathBuf,
+    /// Under Wine: where CE is installed, as Program Files are one prefix's.
+    shared: Option<PathBuf>,
     /// CE's installers, while they wait to run.
     setup: PathBuf,
     // Held while saving, so writes happen in the order they are applied.
@@ -65,7 +69,7 @@ struct Ending<'a>(&'a Mutex<Progress>);
 
 impl Drop for Ending<'_> {
     fn drop(&mut self) {
-        *lock(self.0) = Progress::default();
+        *self.0.lock() = Progress::default();
     }
 }
 
@@ -96,16 +100,17 @@ impl CheatEngine {
         let chosen = Mutex::new(Stored::load(root.join(FILE)));
         let (copies, setup) = (root.join(COPIES), root.join(get::DIR));
         get::sweep(&setup);
-        Self { copies, setup, chosen, calls: AtomicU64::new(0), copying: Mutex::new(false), progress: Mutex::default() }
+        let shared = agent::wine().then(|| root.join(SHARED));
+        Self { copies, shared, setup, chosen, calls: AtomicU64::new(0), copying: Mutex::new(false), progress: Mutex::default() }
     }
 
     /// The install in use (blocking): the saved choice, else the newest.
     fn install(&self) -> Option<Install> {
-        self.pick(|| installs().into_iter().next())
+        self.pick(|| self.installs().into_iter().next())
     }
 
     fn pick(&self, newest: impl FnOnce() -> Option<Install>) -> Option<Install> {
-        let chosen = self.chosen().folder.clone();
+        let chosen = self.chosen.lock().folder.clone();
         chosen.and_then(|dir| self.resolve(&dir)).or_else(newest)
     }
 
@@ -120,7 +125,7 @@ impl CheatEngine {
 
     /// What Settings shows (blocking).
     pub fn folder(&self) -> Folder {
-        let installs = installs();
+        let installs = self.installs();
         let found = self.pick(|| installs.first().cloned());
         describe(found.as_ref().map(|found| found.dir.clone()), found, &installs)
     }
@@ -133,7 +138,7 @@ impl CheatEngine {
     /// Checks `path` and saves it (blocking), unless a newer call was made meanwhile. Choosing the newest install
     /// clears the choice, to keep following it.
     pub fn set(&self, call: u64, path: PathBuf) -> Folder {
-        let installs = installs();
+        let installs = self.installs();
         let found = self.resolve(&path);
         if let Some(found) = &found {
             let newest = installs.first().is_some_and(|first| disk::same_dir(&first.dir, &found.dir));
@@ -150,11 +155,12 @@ impl CheatEngine {
         let found = self.install();
         let newer = found.as_ref().filter(|found| found.version < get::VERSION).map(|_| Text::Plain(short(get::VERSION)));
         Part {
-            id: Ref::new(&crate::source(), "cheat-engine"),
-            name: Text::Plain("Cheat Engine".into()),
+            id: part_id(),
+            name: Text::Plain(PROGRAM.into()),
             about: text(PART_ABOUT),
             found: found.map(|install| Text::Plain(install.label())),
             newer,
+            versions: Vec::new(),
             elsewhere: Some(Elsewhere { text: text(PART_SITE), url: SITE.into() }),
             get: true,
             // Tables only.
@@ -168,10 +174,10 @@ impl CheatEngine {
         let installer = get::Installer::download(&self.setup, progress)?;
         ensure!(installing(), "nobody is waiting for Cheat Engine");
         // Held until the new install is chosen: no copy reads an install being written, and one waiting reads the new.
-        let _copying = lock(&self.copying);
-        installer.run()?;
+        let _copying = self.copying.lock();
+        installer.run(self.shared.as_deref())?;
         drop(installer);
-        let found = installs().into_iter().next().filter(|install| install.version >= get::VERSION);
+        let found = self.installs().into_iter().next().filter(|install| install.version >= get::VERSION);
         let found =
             found.ok_or_else(|| anyhow!("no Cheat Engine {} after its installer", short(get::VERSION)).context(get::unfinished()))?;
         self.choose(call, None);
@@ -188,7 +194,7 @@ impl CheatEngine {
     /// comes when no copy follows.
     pub fn subscribe(&self) -> UnboundedReceiver<(u64, u64)> {
         let (tx, rx) = mpsc::unbounded();
-        let mut progress = lock(&self.progress);
+        let mut progress = self.progress.lock();
         if let Some(last) = progress.last {
             let _ = tx.unbounded_send(last);
         }
@@ -197,7 +203,7 @@ impl CheatEngine {
     }
 
     fn report(&self, done: u64, total: u64) {
-        let mut progress = lock(&self.progress);
+        let mut progress = self.progress.lock();
         progress.last = Some((done, total));
         progress.watchers.retain(|tx| tx.unbounded_send((done, total)).is_ok());
     }
@@ -206,53 +212,62 @@ impl CheatEngine {
     /// the other copies: no CE of this session ran from them, and one of another keeps its files open.
     pub fn copy(&self) -> Result<PathBuf> {
         // Taken first: the install is read and stamped after any installer that was running.
-        let mut swept = lock(&self.copying);
+        let mut swept = self.copying.lock();
         let _ending = Ending(&self.progress);
         let install = self.install().ok_or_else(|| anyhow!("no Cheat Engine").context(missing()))?;
         install.usable().map_err(|old| {
             anyhow!("Cheat Engine {} in {} is older than {}", dotted(install.version), install.dir.display(), short(OLDEST)).context(old)
         })?;
-        let copy = self.copies.join(&install.stamp);
         if !mem::replace(&mut *swept, true) {
-            for entry in fs::read_dir(&self.copies).into_iter().flatten().flatten() {
-                if entry.file_name() != install.stamp.as_str() {
-                    let _ = fs::remove_dir_all(entry.path());
-                }
-            }
+            self.sweep(&install.stamp);
         }
+        let copy = self.copies.join(&install.stamp);
         if !copy.join(EXE).is_file() {
-            let staged = self.copies.join(format!("{}{STAGED}", install.stamp));
-            let _ = fs::remove_dir_all(&staged);
-            // Without its scripts: they would ask what no one sees on CE's desktop, or reach the network.
-            let tree = walk(&install.dir, Path::new(""), Some("autorun")).with_context(|| format!("read {}", install.dir.display()))?;
-            let total = tree.iter().filter_map(|(_, bytes)| *bytes).sum();
-            let mut done = 0;
-            self.report(done, total);
-            fs::create_dir_all(staged.join("autorun")).with_context(|| format!("create {}", staged.display()))?;
-            for (path, bytes) in &tree {
-                let (from, to) = (install.dir.join(path), staged.join(path));
-                if bytes.is_none() {
-                    fs::create_dir_all(&to).with_context(|| format!("create {}", to.display()))?;
-                    continue;
-                }
-                done += fs::copy(&from, &to).with_context(|| format!("copy {}", from.display()))?;
-                self.report(done, total);
-            }
-            disk::rename(&staged, &copy).with_context(|| format!("move {} to {}", staged.display(), copy.display()))?;
+            self.make(&install, &copy)?;
         }
         Ok(copy)
     }
 
-    /// Saves `folder` (`None`: follow the newest), unless a newer call was made meanwhile.
-    fn choose(&self, call: u64, folder: Option<&Path>) {
-        let mut chosen = self.chosen();
-        if call == self.calls.load(Ordering::SeqCst) {
-            chosen.edit(|saved| saved.folder = folder.map(Path::to_path_buf));
+    fn sweep(&self, kept: &str) {
+        for entry in fs::read_dir(&self.copies).into_iter().flatten().flatten().filter(|entry| entry.file_name() != kept) {
+            let _ = fs::remove_dir_all(entry.path());
         }
     }
 
-    fn chosen(&self) -> MutexGuard<'_, Stored<Saved>> {
-        lock(&self.chosen)
+    /// Without the install's scripts: they would ask what no one sees on CE's desktop, or reach the network.
+    fn make(&self, install: &Install, copy: &Path) -> Result<()> {
+        let staged = self.copies.join(format!("{}{STAGED}", install.stamp));
+        let _ = fs::remove_dir_all(&staged);
+        let tree = walk(&install.dir, Path::new(""), Some("autorun")).with_context(|| format!("read {}", install.dir.display()))?;
+        let total = tree.iter().filter_map(|(_, bytes)| *bytes).sum();
+        let mut done = 0;
+        self.report(done, total);
+        fs::create_dir_all(staged.join("autorun")).with_context(|| format!("create {}", staged.display()))?;
+        for (path, bytes) in &tree {
+            let (from, to) = (install.dir.join(path), staged.join(path));
+            if bytes.is_none() {
+                fs::create_dir_all(&to).with_context(|| format!("create {}", to.display()))?;
+                continue;
+            }
+            done += fs::copy(&from, &to).with_context(|| format!("copy {}", from.display()))?;
+            self.report(done, total);
+        }
+        disk::rename(&staged, copy).with_context(|| format!("move {} to {}", staged.display(), copy.display()))
+    }
+
+    /// The installs in Program Files and the shared one, newest first.
+    fn installs(&self) -> Vec<Install> {
+        let mut found: Vec<Install> = program_files().chain(self.shared.clone()).filter_map(|dir| resolve(&dir)).collect();
+        found.sort_by_key(|install| Reverse(install.version));
+        found
+    }
+
+    /// Saves `folder` (`None`: follow the newest), unless a newer call was made meanwhile.
+    fn choose(&self, call: u64, folder: Option<&Path>) {
+        let mut chosen = self.chosen.lock();
+        if call == self.calls.load(Ordering::SeqCst) {
+            chosen.edit(|saved| saved.folder = folder.map(Path::to_path_buf));
+        }
     }
 }
 
@@ -282,27 +297,31 @@ fn dotted(version: [u16; 4]) -> String {
     version.map(|part| part.to_string()).join(".")
 }
 
-/// The installs in Program Files, newest first.
-fn installs() -> Vec<Install> {
+/// CE's folders in Program Files.
+fn program_files() -> impl Iterator<Item = PathBuf> {
     let roots = ["ProgramFiles", "ProgramFiles(x86)"].into_iter().filter_map(env::var_os).map(PathBuf::from);
     let folders = roots.flat_map(|root| fs::read_dir(root).into_iter().flatten().flatten());
     let named = folders.filter(|entry| entry.file_name().to_string_lossy().to_lowercase().starts_with("cheat engine"));
-    let mut found: Vec<Install> = named.filter_map(|entry| resolve(&entry.path())).collect();
-    found.sort_by_key(|install| std::cmp::Reverse(install.version));
-    found
+    named.map(|entry| entry.path())
+}
+
+fn part_id() -> Ref {
+    Ref::new(&crate::source(), "cheat-engine")
 }
 
 fn describe(path: Option<PathBuf>, found: Option<Install>, installs: &[Install]) -> Folder {
     Folder {
-        id: Ref::new(&crate::source(), "cheat-engine"),
+        id: part_id(),
+        part: part_id(),
         label: text(FOLDER),
         hint: text(FOLDER_HINT),
         path,
+        name: None,
         status: found
             .as_ref()
             .ok_or_else(missing)
             .and_then(|found| found.usable().map(|()| Text::Plain(format!("CHEAT ENGINE {}", found.label())))),
-        choices: installs.iter().map(|install| (install.label(), install.dir.clone())).collect(),
+        choices: installs.iter().map(|install| (Text::Plain(install.label()), install.dir.clone())).collect(),
         selected: found.map(|found| found.dir),
     }
 }
@@ -345,8 +364,9 @@ mod tests {
     #[test]
     #[ignore = "installs Cheat Engine"]
     fn the_pinned_installer_installs_its_release() {
-        let root = env::temp_dir().join(format!("impulse-ce-get-{}", std::process::id()));
-        let ce = CheatEngine::load(&root);
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let ce = CheatEngine::load(root);
         let mut reads = 0;
         let progress = |_, _| {
             reads += 1;
@@ -357,6 +377,5 @@ mod tests {
         let part = ce.part();
         assert!(part.found.is_some() && part.newer.is_none(), "{:?} -> {:?}", part.found, part.newer);
         assert_eq!(fs::read_dir(root.join(get::DIR)).unwrap().count(), 0, "the installer is not kept");
-        let _ = fs::remove_dir_all(&root);
     }
 }

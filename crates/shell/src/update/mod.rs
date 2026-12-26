@@ -11,13 +11,14 @@ use anyhow::Result;
 use blocking::unblock;
 use client::storage::{Paths, Stored};
 use gpui_kit::{App, Context, Entity, EventEmitter, SharedString, Task};
+use i18n::Key;
 use serde::{Deserialize, Serialize};
 use updater::{Check, Release, Section, Version};
 
 pub use chip::chip;
 pub use panel::UpdatePanel;
 
-use crate::{about::FEED, run::Runs, settings::Settings};
+use crate::{about::FEED, run::Runs, settings::Settings, ui::key};
 
 /// The first look is a moment after start, so it never competes with the window opening.
 const START_DELAY: Duration = Duration::from_secs(10);
@@ -50,6 +51,9 @@ pub enum Mode {
 
 /// Something asks for a dialog; the page closes what is in the way and `UpdateNotice` shows it.
 pub struct Present(pub Mode);
+
+/// An update is looked for, by itself or by hand, whatever Impulse's own is doing.
+pub struct Looked;
 
 #[derive(Clone, PartialEq)]
 pub enum Status {
@@ -113,6 +117,7 @@ pub struct Updates {
 }
 
 impl EventEmitter<Present> for Updates {}
+impl EventEmitter<Looked> for Updates {}
 
 impl Updates {
     pub fn new(settings: Entity<Settings>, runs: Entity<Runs>, paths: &Paths, cx: &mut Context<Self>) -> Self {
@@ -227,9 +232,17 @@ impl Updates {
         cx.emit(Present(mode));
     }
 
-    /// A running trainer must not be cut off by a restart: it waits for the quit.
+    /// Why the update waits for the quit: a restart would cut a running trainer off, and under Wine leave an Impulse
+    /// that `impulse-proton` did not start, so does not follow.
+    pub fn held(&self, cx: &App) -> Option<Key> {
+        match client::wine() {
+            true => Some(key::UPDATE_AT_QUIT),
+            false => self.runs.read(cx).is_active().then_some(key::UPDATE_BUSY),
+        }
+    }
+
     pub fn can_restart(&self, cx: &App) -> bool {
-        self.ready().is_some() && !self.runs.read(cx).is_active()
+        self.ready().is_some() && self.held(cx).is_none()
     }
 
     pub fn restart(&mut self, cx: &mut Context<Self>) {
@@ -246,6 +259,7 @@ impl Updates {
 
     /// `by_hand`: by the user, who gets the answer in a dialog; one found by itself only shows in the status bar.
     fn ask(&mut self, by_hand: bool, cx: &mut Context<Self>) {
+        cx.emit(Looked);
         if self.busy.is_some() {
             return;
         }

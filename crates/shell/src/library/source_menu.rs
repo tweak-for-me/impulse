@@ -136,34 +136,31 @@ pub fn version_rows(
     cx: &App,
 ) -> (Vec<Release>, Option<usize>, Option<SharedString>) {
     let note = |key| (vec![(t(cx, key), None)], None, None);
-    match releases {
-        None | Some(Load::Pending) => note(key::LIBRARY_VERSION_LOADING),
-        Some(Load::Failed(_)) => note(key::LIBRARY_VERSION_NONE),
-        Some(Load::Ready(releases)) if releases.is_empty() => note(key::LIBRARY_VERSION_NONE),
-        Some(Load::Ready(releases)) => {
-            let mut current = None;
-            let mut caption = None;
-            let mut rows = Vec::with_capacity(releases.len());
-            for (at, release) in releases.iter().enumerate() {
-                let day = release.released.as_deref().map(|date| date.get(..10).unwrap_or(date)).filter(|day| !day.is_empty());
-                let label = match (at, day) {
-                    (0, Some(day)) => tf(cx, key::LIBRARY_VERSION_NEWEST, &[("date", Arg::Str(day))]),
-                    (0, None) => t(cx, key::LIBRARY_VERSION_CURRENT_LATEST),
-                    (_, Some(day)) => day.into(),
-                    (_, None) => t(cx, key::LIBRARY_VERSION_UNDATED),
-                };
-                rows.push((label, Some(tf(cx, key::TRAINER_MODS, &[("count", Arg::Num(release.cheats.into()))]))));
-                if current.is_none() && Some(release.id.as_str()) == shown {
-                    current = Some(at);
-                    caption = match at {
-                        0 => Some(t(cx, key::LIBRARY_VERSION_CURRENT_LATEST)),
-                        _ => day.map(SharedString::from),
-                    };
-                }
-            }
-            (rows, current, caption)
-        }
-    }
+    let releases = match releases {
+        None | Some(Load::Pending) => return note(key::LIBRARY_VERSION_LOADING),
+        Some(Load::Ready(releases)) if !releases.is_empty() => releases,
+        Some(Load::Ready(_) | Load::Failed(_)) => return note(key::LIBRARY_VERSION_NONE),
+    };
+    let row = |(at, release): (usize, &TrainerVersion)| {
+        let label = match (at, released_on(release)) {
+            (0, Some(day)) => tf(cx, key::LIBRARY_VERSION_NEWEST, &[("date", Arg::Str(day))]),
+            (0, None) => t(cx, key::LIBRARY_VERSION_CURRENT_LATEST),
+            (_, Some(day)) => day.into(),
+            (_, None) => t(cx, key::LIBRARY_VERSION_UNDATED),
+        };
+        (label, Some(tf(cx, key::TRAINER_MODS, &[("count", Arg::Num(release.cheats.into()))])))
+    };
+    let current = releases.iter().position(|release| Some(release.id.as_str()) == shown);
+    let caption = current.and_then(|at| match at {
+        0 => Some(t(cx, key::LIBRARY_VERSION_CURRENT_LATEST)),
+        _ => released_on(&releases[at]).map(SharedString::from),
+    });
+    (releases.iter().enumerate().map(row).collect(), current, caption)
+}
+
+fn released_on(release: &TrainerVersion) -> Option<&str> {
+    let date = release.released.as_deref()?;
+    Some(date.get(..10).unwrap_or(date)).filter(|day| !day.is_empty())
 }
 
 /// Does `pick` for the game `id`.

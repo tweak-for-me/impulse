@@ -5,7 +5,12 @@ use std::collections::{HashMap, HashSet};
 use launchers::store_key;
 use model::Ref;
 
-use super::{Game, GameId, Library, Title, by_name, facts, store_of, title};
+use super::{
+    Game, GameId, Library, by_name,
+    game::{Title, title},
+    rows::facts,
+    store_of,
+};
 
 /// A row of the search.
 pub struct Find {

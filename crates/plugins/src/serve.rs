@@ -1,7 +1,7 @@
 //! The snapshot stream every guest answer shares (maps, titles, offers): the kept copy, then the guest's answer only
 //! when the copy is missing or stale.
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
 use blocking::unblock;
@@ -10,6 +10,7 @@ use futures::{
     stream::{self, BoxStream},
 };
 use model::{Failure, Locale, Snapshot};
+use parking_lot::MutexGuard;
 use sdk::wire;
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -110,11 +111,11 @@ impl Inner {
     }
 
     fn set_failure(&self, failure: Option<Failure>) {
-        *self.failure.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = failure;
+        *self.failure.lock() = failure;
     }
 
-    /// The keys `refresh` marked; a poisoned lock holds a plain set that is still good.
-    pub fn stale_keys(&self) -> std::sync::MutexGuard<'_, std::collections::HashSet<String>> {
-        self.stale.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    /// The keys `refresh` marked.
+    pub fn stale_keys(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.stale.lock()
     }
 }

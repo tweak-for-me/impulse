@@ -14,7 +14,10 @@ use tweak_ui::{
     widgets::{Item, Menu, Press, Size, Variant, WithTip, button, clipped, icon, icon_button, text, text_field, tip},
 };
 
-use super::{HIDDEN, Listing, Sidebar};
+use super::{
+    Sidebar,
+    entries::{HIDDEN, Listing},
+};
 use crate::{
     settings::{Badges, Prefs, Sort},
     ui::{

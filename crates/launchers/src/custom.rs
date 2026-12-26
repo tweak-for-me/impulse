@@ -9,11 +9,12 @@ use std::{
 use anyhow::Result;
 use model::{Game, Install, Match, Origin, normalize_folder};
 
-use super::{
-    Found, apart,
+use crate::{
+    Found,
     command::{Command, passed},
-    matched, present, rank, same_path, settled,
-    xbox::{self, Manifest},
+    matching::{apart, matched, rank, settled},
+    paths::{present, same_path},
+    stores::xbox::{self, Manifest},
 };
 
 /// Folders above a picked executable tried as the install or its package: `Binaries\Win64\x.exe` is three down.
@@ -98,8 +99,6 @@ pub fn install(game: Option<&Game>, games: &[Game], exe: &Path) -> Option<Found>
 
 #[cfg(test)]
 mod tests {
-    use std::env;
-
     use super::*;
 
     fn game(id: &str, exe: &str) -> Game {
@@ -123,7 +122,8 @@ mod tests {
 
     #[test]
     fn a_picked_executable_brings_the_titles_other_games_of_its_store_that_are_there() {
-        let root = env::temp_dir().join(format!("impulse-parts-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         let (one, two, three) = (r"Game\ME1\Win64\One.exe", r"Game\ME2\Win64\Two.exe", r"Game\ME3\Win64\Three.exe");
         write_exe(&root.join(one));
         write_exe(&root.join(two));
@@ -153,7 +153,6 @@ mod tests {
         assert_eq!((alone.install.location.as_path(), alone.matches.len()), (root.join(one).parent().unwrap(), 1));
         assert_eq!(edition(&games[1], &games, &root.join(one)).id, games[0].id);
         assert_eq!(edition(&games[1], &games, &root.join("Launcher.exe")).id, games[1].id);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -167,7 +166,8 @@ mod tests {
 
     #[test]
     fn owners_are_found_above_the_executable() {
-        let root = env::temp_dir().join(format!("impulse-custom-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         let bin = root.join("Binaries").join("Win64");
         fs::create_dir_all(&bin).unwrap();
         fs::write(bin.join("Game.exe"), []).unwrap();
@@ -179,7 +179,7 @@ mod tests {
             crate::tests::game("none", None, &[]),
         ];
         let found: Vec<_> = owners(&games, &bin.join("Game.exe")).into_iter().map(|(game, dir)| (game.id.id(), dir)).collect();
-        assert_eq!(found, [("deep", root.clone()), ("unity", root.clone())]);
+        assert_eq!(found, [("deep", root.to_owned()), ("unity", root.to_owned())]);
 
         let installed = install(Some(&games[0]), &games, &bin.join("Game.exe")).unwrap();
         assert_eq!(installed.install.location, root);
@@ -190,6 +190,5 @@ mod tests {
         let unnamed = install(None, &games, &bin.join("Game.exe")).unwrap();
         assert!(unnamed.install.location == bin && unnamed.matches.is_empty(), "with no record, the executable's folder");
         assert!(install(Some(&games[0]), &games, &bin.join("Gone.exe")).is_none());
-        fs::remove_dir_all(root).unwrap();
     }
 }

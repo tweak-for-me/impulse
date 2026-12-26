@@ -2,8 +2,10 @@
 
 use std::time::Duration;
 
+use foreground::Away;
 use futures::{StreamExt, channel::mpsc};
 use gpui_kit::{App, Context, Entity, Window, component::Theme};
+use overlay_window::HWND;
 use tray::{Event, Menu, Tray, WindowIcon, Words};
 use tweak_ui::look;
 
@@ -75,7 +77,7 @@ impl TrayIcon {
             while let Some(event) = received.next().await {
                 // Outside an update: showing the window runs GPUI's callbacks at once, and an update refuses them.
                 if matches!(event, Event::Open) {
-                    tray::show(hwnd);
+                    foreground::open(hwnd);
                     continue;
                 }
                 icon.update(cx, |icon, cx| icon.clicked(event, hwnd, cx)).ok();
@@ -90,7 +92,7 @@ impl TrayIcon {
         icon
     }
 
-    fn clicked(&mut self, event: Event, hwnd: isize, cx: &mut Context<Self>) {
+    fn clicked(&mut self, event: Event, hwnd: HWND, cx: &mut Context<Self>) {
         match event {
             Event::Open => {}
             Event::Stop => self.runs.update(cx, |runs, cx| runs.stop_all(cx)),
@@ -101,7 +103,7 @@ impl TrayIcon {
 
     /// A live trainer is stopped as STOP stops it first, so its mods do not stay on in the game; meanwhile
     /// Impulse is gone from the screen and the tray.
-    fn quit(&mut self, hwnd: isize, cx: &mut Context<Self>) {
+    fn quit(&mut self, hwnd: HWND, cx: &mut Context<Self>) {
         // Quitting skips drops: the icon would stay until a hover.
         self.tray = None;
         self.runs.update(cx, |runs, cx| runs.stop_all(cx));
@@ -109,7 +111,7 @@ impl TrayIcon {
             return cx.quit();
         }
         self.quitting = true;
-        tray::hide(hwnd);
+        foreground::put_away(hwnd, Away::Hidden);
         cx.spawn(async move |_, cx| {
             cx.background_executor().timer(STOP_WAIT).await;
             cx.update(|cx| cx.quit());
@@ -118,7 +120,7 @@ impl TrayIcon {
     }
 
     /// `false` keeps the window: hidden in the tray, or back from over a game, where the overlay has the input.
-    fn may_close(&mut self, hwnd: isize, cx: &mut Context<Self>) -> bool {
+    fn may_close(&mut self, hwnd: HWND, cx: &mut Context<Self>) -> bool {
         if self.settings.read(cx).prefs().quit_on_close || self.tray.is_none() {
             if !self.runs.read(cx).is_active() {
                 return true;
@@ -128,13 +130,13 @@ impl TrayIcon {
         }
         match self.layer.read(cx).is_over() {
             true => self.layer.read(cx).leave(),
-            false => tray::hide(hwnd),
+            false => foreground::put_away(hwnd, Away::Hidden),
         }
         false
     }
 
     /// The tray's icon and the window's in the accent, drawn again only when it changed.
-    fn tint(&mut self, hwnd: isize, cx: &App) {
+    fn tint(&mut self, hwnd: HWND, cx: &App) {
         let rgb = look::accent(cx).hex();
         if self.accent.replace(rgb) == Some(rgb) {
             return;
@@ -143,7 +145,7 @@ impl TrayIcon {
         if let Some(tray) = &mut self.tray {
             tray.set_icon(&draw).unwrap_or_else(|e| log::warn!("tray icon: {e}"));
         }
-        match tray::window_icon(hwnd, &draw) {
+        match tray::window_icon(hwnd.0 as isize, &draw) {
             // Set before the old one goes.
             Ok(icon) => self.window_icon = Some(icon),
             Err(e) => log::warn!("window icon: {e}"),

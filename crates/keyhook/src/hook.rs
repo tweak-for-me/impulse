@@ -19,36 +19,26 @@ use windows_sys::Win32::{
             THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE, THREAD_PRIORITY_TIME_CRITICAL, ThreadPowerThrottling,
         },
     },
-    UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, VK_CAPITAL},
-    UI::WindowsAndMessaging::{
-        CallNextHookEx, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT,
-        PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN,
-        WM_MOUSEMOVE, WM_QUIT, WM_SYSKEYDOWN, WM_USER,
+    UI::{
+        Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, VK_CAPITAL},
+        WindowsAndMessaging::{
+            CallNextHookEx, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, HC_ACTION, HHOOK, HOOKPROC, KBDLLHOOKSTRUCT, MSG,
+            MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL,
+            WH_MOUSE_LL, WINDOWS_HOOK_ID, WM_KEYDOWN, WM_MOUSEMOVE, WM_QUIT, WM_SYSKEYDOWN, WM_USER,
+        },
     },
 };
 
-use crate::{lag::Lag, mouse};
-
-type Handler = Box<dyn FnMut(Stroke) -> bool>;
+use crate::{
+    keys::{Keys, Stroke},
+    lag::Lag,
+    mouse,
+};
 
 // Asks the hook thread to install (wParam 1) or remove (0) the mouse hook.
 const SET_MOUSE: u32 = WM_USER + 1;
 // The hook's first late key, its lag in wParam: logged from the loop, never inside the hook.
 const LATE: u32 = WM_USER + 2;
-
-/// One key or button change, as the hook saw it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Stroke {
-    /// A virtual key, or `model::mouse`'s code for a button or a wheel notch.
-    pub vk: u8,
-    pub down: bool,
-    /// Autorepeat of a key whose first down was shown to the handler.
-    pub repeat: bool,
-    /// A key already down as the hook started (`down` too): held from now on, nothing fires on it.
-    pub held: bool,
-    /// The keyboard's scan code; 0 for a mouse code.
-    pub scan: u16,
-}
 
 thread_local! {
     static KEYS: RefCell<Option<Keys>> = const { RefCell::new(None) };
@@ -56,6 +46,14 @@ thread_local! {
 }
 
 struct HookHandle(HHOOK);
+
+impl HookHandle {
+    fn new(kind: WINDOWS_HOOK_ID, procedure: HOOKPROC) -> io::Result<Self> {
+        // SAFETY: `procedure` is a hook procedure of this module, run by this thread's message loop.
+        let hook = unsafe { SetWindowsHookExW(kind, procedure, GetModuleHandleW(ptr::null()), 0) };
+        if hook.is_null() { Err(io::Error::last_os_error()) } else { Ok(Self(hook)) }
+    }
+}
 
 impl Drop for HookHandle {
     fn drop(&mut self) {
@@ -80,43 +78,20 @@ impl Hook {
     pub fn start(mouse: bool, handler: impl FnMut(Stroke) -> bool + Send + 'static) -> io::Result<Self> {
         let (ready, started) = mpsc::sync_channel(1);
         thread::Builder::new().name("keyhook".into()).spawn(move || {
-            KEYS.set(Some(Keys { handler: Box::new(handler), state: [State::Up; 256], up: is_up }));
+            KEYS.set(Some(Keys::new(handler)));
             hurry();
-            // SAFETY: plain Win32 calls on this thread; `msg` outlives them.
-            let ran = unsafe {
-                let mut msg: MSG = mem::zeroed();
-                // Creates the queue `Drop` posts to.
-                PeekMessageW(&mut msg, ptr::null_mut(), WM_USER, WM_USER, PM_NOREMOVE);
-                let raw_keys = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard), GetModuleHandleW(ptr::null()), 0);
-                let _keys = (!raw_keys.is_null()).then_some(HookHandle(raw_keys));
-                // After the hook and before the loop that runs it: a release from now on reaches it.
-                for vk in held_keys() {
-                    KEYS.with_borrow_mut(|keys| keys.as_mut().map(|keys| keys.seed(vk)));
+            let hooks = match Hooks::install(mouse) {
+                Ok(hooks) => hooks,
+                Err(e) => {
+                    let _ = ready.send(Err(e));
+                    return;
                 }
-                let mut pointer_hook: Option<HookHandle> = None;
-                let started = if _keys.is_none() { Err(io::Error::last_os_error()) } else { set_pointer(&mut pointer_hook, mouse) };
-                let ok = started.is_ok();
-                let _ = ready.send(started.map(|()| GetCurrentThreadId()));
-                while ok && GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
-                    match msg.message {
-                        SET_MOUSE => {
-                            let on = msg.wParam != 0;
-                            // A mouse hook refused leaves the buttons unseen: their chords do not fire.
-                            let _ = set_pointer(&mut pointer_hook, on);
-                            if !on {
-                                release_buttons();
-                            }
-                        }
-                        LATE => log::warn!("keyhook: a key came {} ms late; every app's keys wait for the hook", msg.wParam),
-                        _ => {}
-                    }
-                }
-                ok
             };
-            if ran {
-                let lag = LAG.get();
-                log::log!(if lag.any_late() { log::Level::Warn } else { log::Level::Debug }, "keyhook: {lag}");
-            }
+            // SAFETY: a plain query of this thread's id.
+            let _ = ready.send(Ok(unsafe { GetCurrentThreadId() }));
+            hooks.run();
+            let lag = LAG.get();
+            log::log!(if lag.any_late() { log::Level::Warn } else { log::Level::Debug }, "keyhook: {lag}");
         })?;
         let thread = started.recv().map_err(|_| io::Error::other("the hook thread ended"))??;
         Ok(Self { thread })
@@ -128,6 +103,56 @@ impl Hook {
         // SAFETY: posts to the hook thread's queue, made before `start` returned.
         if unsafe { PostThreadMessageW(self.thread, SET_MOUSE, usize::from(on), 0) } == 0 {
             return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+}
+
+/// What the hook thread holds: the keyboard's hook, and the mouse's while it is asked for.
+struct Hooks {
+    pointer: Option<HookHandle>,
+    _keyboard: HookHandle,
+}
+
+impl Hooks {
+    fn install(mouse: bool) -> io::Result<Self> {
+        let mut msg = MSG::default();
+        // Creates the queue `Hook` posts to.
+        // SAFETY: `msg` outlives the call.
+        unsafe { PeekMessageW(&mut msg, ptr::null_mut(), WM_USER, WM_USER, PM_NOREMOVE) };
+        let mut hooks = Self { pointer: None, _keyboard: HookHandle::new(WH_KEYBOARD_LL, Some(keyboard))? };
+        // After the hook and before the loop that runs it: a release from now on reaches it.
+        for vk in held_keys() {
+            KEYS.with_borrow_mut(|keys| keys.as_mut().map(|keys| keys.seed(vk)));
+        }
+        hooks.set_pointer(mouse)?;
+        Ok(hooks)
+    }
+
+    /// The message loop that runs them, until the `Hook` is dropped.
+    fn run(mut self) {
+        let mut msg = MSG::default();
+        // SAFETY: `msg` outlives the calls.
+        while unsafe { GetMessageW(&mut msg, ptr::null_mut(), 0, 0) } > 0 {
+            match msg.message {
+                SET_MOUSE => {
+                    let on = msg.wParam != 0;
+                    // A mouse hook refused leaves the buttons unseen: their chords do not fire.
+                    let _ = self.set_pointer(on);
+                    if !on {
+                        release_buttons();
+                    }
+                }
+                LATE => log::warn!("keyhook: a key came {} ms late; every app's keys wait for the hook", msg.wParam),
+                _ => {}
+            }
+        }
+    }
+
+    /// Idempotent.
+    fn set_pointer(&mut self, on: bool) -> io::Result<()> {
+        if on != self.pointer.is_some() {
+            self.pointer = on.then(|| HookHandle::new(WH_MOUSE_LL, Some(pointer))).transpose()?;
         }
         Ok(())
     }
@@ -196,24 +221,6 @@ pub fn foreground_pid() -> u32 {
     pid
 }
 
-/// Idempotent: `hook` holds the mouse hook while it is on.
-fn set_pointer(hook: &mut Option<HookHandle>, on: bool) -> io::Result<()> {
-    if on == hook.is_some() {
-        return Ok(());
-    }
-    if on {
-        // SAFETY: plain Win32 call on the hook thread.
-        let made = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(pointer), GetModuleHandleW(ptr::null()), 0) };
-        if made.is_null() {
-            return Err(io::Error::last_os_error());
-        }
-        *hook = Some(HookHandle(made));
-    } else {
-        *hook = None;
-    }
-    Ok(())
-}
-
 // A button held when the mouse hook goes off would never be seen up.
 fn release_buttons() {
     for vk in [LBUTTON, RBUTTON, MBUTTON, XBUTTON1, XBUTTON2] {
@@ -261,152 +268,11 @@ fn feed(vk: u8, down: bool, scan: u16) -> bool {
     KEYS.with_borrow_mut(|keys| keys.as_mut().is_some_and(|keys| keys.key(vk, down, scan)))
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum State {
-    Up,
-    Shown,
-    Hidden,
-    /// Down before the hook: its repeats go nowhere, its release comes.
-    Held,
-}
-
-/// The hook reports autorepeat as more downs: a repeat and the release keep the first down's verdict.
-struct Keys {
-    handler: Handler,
-    state: [State; 256],
-    up: fn(u8) -> bool,
-}
-
-impl Keys {
-    fn key(&mut self, vk: u8, down: bool, scan: u16) -> bool {
-        let current = self.state[usize::from(vk)];
-        if down && (current == State::Up || stale(self.up, vk, current)) {
-            self.release_stale();
-        }
-        let state = &mut self.state[usize::from(vk)];
-        let stroke = |repeat| Stroke { vk, down, repeat, held: false, scan };
-        match (down, *state) {
-            (true, State::Up) => {
-                let hide = (self.handler)(stroke(false));
-                *state = if hide { State::Hidden } else { State::Shown };
-                hide
-            }
-            (true, shown @ (State::Shown | State::Hidden)) => {
-                (self.handler)(stroke(true));
-                shown == State::Hidden
-            }
-            (true, State::Held) | (false, State::Up) => false,
-            (false, was) => {
-                *state = State::Up;
-                (self.handler)(stroke(false));
-                // The system never saw its down.
-                was == State::Hidden
-            }
-        }
-    }
-
-    fn seed(&mut self, vk: u8) {
-        self.state[usize::from(vk)] = State::Held;
-        (self.handler)(Stroke { vk, down: true, repeat: false, held: true, scan: 0 });
-    }
-
-    /// A key let go where the hook does not see (the lock screen, a UAC prompt) would stay held. Only the
-    /// shown ones: a hidden down never reached the system's state.
-    fn release_stale(&mut self) {
-        for vk in 1..=u8::MAX {
-            let state = &mut self.state[usize::from(vk)];
-            if stale(self.up, vk, *state) {
-                *state = State::Up;
-                (self.handler)(Stroke { vk, down: false, repeat: false, held: false, scan: 0 });
-            }
-        }
-    }
-}
-
-/// Down as far as the hook knows, yet up for the system.
-fn stale(up: fn(u8) -> bool, vk: u8, state: State) -> bool {
-    matches!(state, State::Shown | State::Held) && !model::mouse::is_mouse(vk) && up(vk)
-}
-
-fn is_up(vk: u8) -> bool {
-    // SAFETY: a plain query of the system's key state.
-    (unsafe { GetAsyncKeyState(i32::from(vk)) }) >= 0
-}
-
 #[cfg(test)]
 mod tests {
-    use std::{
-        sync::{Arc, Mutex},
-        time::Duration,
-    };
+    use std::time::Duration;
 
     use super::*;
-
-    #[test]
-    fn a_hidden_key_hides_its_repeats_and_release_and_stray_releases_are_dropped() {
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let log = seen.clone();
-        let handler = move |stroke: Stroke| {
-            log.lock().unwrap().push((stroke.vk, stroke.down, stroke.repeat));
-            stroke.vk == 0x70
-        };
-        let mut keys = Keys { handler: Box::new(handler), state: [State::Up; 256], up: |_| false };
-        let verdicts: Vec<bool> = [(0x41, false), (0x70, true), (0x70, true), (0x70, false), (0x41, true), (0x41, true)]
-            .into_iter()
-            .map(|(vk, down)| keys.key(vk, down, 0))
-            .collect();
-        assert_eq!(verdicts, [false, true, true, true, false, false]);
-        let strokes = [(0x70, true, false), (0x70, true, true), (0x70, false, false), (0x41, true, false), (0x41, true, true)];
-        assert_eq!(*seen.lock().unwrap(), strokes);
-    }
-
-    // Each stroke's key, down and held.
-    type Log = Arc<Mutex<Vec<(u8, bool, bool)>>>;
-
-    fn logged(up: fn(u8) -> bool) -> (Keys, Log) {
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let log = seen.clone();
-        let handler = move |stroke: Stroke| {
-            log.lock().unwrap().push((stroke.vk, stroke.down, stroke.held));
-            false
-        };
-        (Keys { handler: Box::new(handler), state: [State::Up; 256], up }, seen)
-    }
-
-    #[test]
-    fn a_key_held_before_the_hook_comes_as_held_then_only_at_its_release() {
-        let (mut keys, seen) = logged(|_| false);
-        keys.seed(0x41);
-        assert_eq!([keys.key(0x41, true, 0), keys.key(0x41, false, 0)], [false, false]);
-        assert_eq!(*seen.lock().unwrap(), [(0x41, true, true), (0x41, false, false)]);
-    }
-
-    #[test]
-    fn a_shown_key_the_system_has_up_is_released_at_the_next_press() {
-        // Nobody holds F23 or F24 while the tests run.
-        let (mut keys, seen) = logged(is_up);
-        keys.key(0x86, true, 0);
-        keys.key(0x87, true, 0);
-        assert_eq!(*seen.lock().unwrap(), [(0x86, true, false), (0x86, false, false), (0x87, true, false)]);
-    }
-
-    #[test]
-    fn a_stale_shown_key_pressed_first_reconciles_instead_of_repeating() {
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let log = seen.clone();
-        let mut keys = Keys {
-            handler: Box::new(move |s: Stroke| {
-                log.lock().unwrap().push((s.vk, s.down, s.repeat));
-                false
-            }),
-            state: [State::Up; 256],
-            up: |vk| vk == 0x86,
-        };
-        keys.key(0x86, true, 0);
-        // Same key pressed again while system sees it up (release happened on lock screen).
-        keys.key(0x86, true, 0);
-        assert_eq!(*seen.lock().unwrap(), [(0x86, true, false), (0x86, false, false), (0x86, true, false)]);
-    }
 
     #[test]
     fn a_dropped_hook_ends_its_thread() {

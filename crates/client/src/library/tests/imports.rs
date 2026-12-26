@@ -35,7 +35,7 @@ fn the_first_trained_record_wins_then_the_first_import() {
 fn groups_match_single_queries_even_with_repeated_kept_choices_and_disabled_engines() {
     let all = Arc::new(catalog());
     let second = found(Origin::Launcher(StoreId::parse("steam:3").unwrap()), "c:/second", &[(&all[2].id, None)]);
-    let mut library = list(&all, vec![gog(&[(&all[0].id, None)]), second], vec![], vec![], &paths());
+    let mut library = list(&all, vec![gog(&[(&all[0].id, None)]), second], vec![], vec![], &temp_paths());
     let imports = [table("local:a", "shared"), table("local:b", "current"), table("local:c", "unused")];
     let [a, b, c] = imports.each_ref().map(|i| &i.offer.id);
     let first = library.games()[0].id.clone();

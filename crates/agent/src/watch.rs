@@ -1,9 +1,12 @@
 //! Whether the game's process runs, told on each change. WinEvent hooks on windows shown or brought to the front and
-//! the match's exit wake the thread; nothing polls.
+//! the match's exit wake the thread. It polls only while another program of the install runs without the match: that
+//! one may start with no window, as a game's own server does (V Rising).
 
 use std::{
     cell::RefCell,
-    io, mem, ptr,
+    io, mem,
+    path::Path,
+    ptr,
     sync::Arc,
     thread,
     time::{Duration, Instant},
@@ -28,6 +31,8 @@ use crate::{handle::Handle, process};
 
 /// A scan is due at most this long after the first window of a burst shows.
 const SETTLE: Duration = Duration::from_millis(400);
+/// Between scans while the install's other programs run.
+const NEARBY: Duration = Duration::from_secs(2);
 
 /// The stop event, shared by `Watch` and its thread.
 struct Stop(Handle);
@@ -73,7 +78,7 @@ impl Drop for Hook {
 }
 
 /// Watches for `rule`'s process: `seen` gets the one found now (or `None`), then each change, until it returns
-/// false or the `Watch` drops. Starts a thread of its own; nothing polls.
+/// false or the `Watch` drops. Starts a thread of its own.
 pub fn watch(rule: Rule, seen: impl FnMut(Option<Process>) -> bool + Send + 'static) -> Result<Watch> {
     // SAFETY: no security attributes and no name.
     let event = unsafe { CreateEventW(ptr::null(), 1, 0, ptr::null()) };
@@ -115,8 +120,9 @@ fn serve(rule: Rule, stop: &Stop, mut seen: impl FnMut(Option<Process>) -> bool)
                     held = Some(handle);
                     Some(process)
                 }
-                Found::Absent => {
+                Found::Absent { nearby } => {
                     held = None;
+                    due = nearby.then(|| Instant::now() + NEARBY);
                     None
                 }
                 // Told nothing yet: the next scan says whether another one runs.
@@ -133,32 +139,52 @@ fn serve(rule: Rule, stop: &Stop, mut seen: impl FnMut(Option<Process>) -> bool)
                 }
             }
         }
-        let handles = [stop.0.0, held.as_ref().map_or(ptr::null_mut(), |handle| handle.0)];
-        let count = if held.is_some() { 2 } else { 1 };
-        let timeout = due.map_or(INFINITE, |at| {
-            u32::try_from(at.saturating_duration_since(Instant::now()).as_millis().saturating_add(1)).unwrap_or(INFINITE - 1)
-        });
-        // SAFETY: `handles` holds `count` live handles: the stop event and the match's process, both owned here.
-        let woken = unsafe { MsgWaitForMultipleObjectsEx(count, handles.as_ptr(), timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
-        match woken {
-            WAIT_OBJECT_0 => return Ok(()),
-            w if count == 2 && w == WAIT_OBJECT_0 + 1 => due = Some(Instant::now()),
-            w if w == WAIT_OBJECT_0 + count => {
+        match wait(stop, held.as_ref(), due)? {
+            Woken::Stopped => return Ok(()),
+            Woken::Exited => due = Some(Instant::now()),
+            Woken::Messages => {
                 pump();
                 if STATE.with_borrow_mut(|state| mem::take(&mut state.as_mut().expect("set above").pending)) {
-                    due.get_or_insert(Instant::now() + SETTLE);
+                    let soon = Instant::now() + SETTLE;
+                    due = Some(due.map_or(soon, |at| at.min(soon)));
                 }
             }
-            WAIT_TIMEOUT => {}
-            _ => bail!("cannot wait for windows or the process: {}", io::Error::last_os_error()),
+            Woken::Due => {}
         }
     }
+}
+
+enum Woken {
+    Stopped,
+    /// The match exited.
+    Exited,
+    Messages,
+    Due,
+}
+
+/// Waits for the stop event, the exit of `held`, this thread's messages or the time `due`.
+fn wait(stop: &Stop, held: Option<&Handle>, due: Option<Instant>) -> Result<Woken> {
+    let handles = [stop.0.0, held.map_or(ptr::null_mut(), |handle| handle.0)];
+    let count = if held.is_some() { 2 } else { 1 };
+    let timeout = due.map_or(INFINITE, |at| {
+        u32::try_from(at.saturating_duration_since(Instant::now()).as_millis().saturating_add(1)).unwrap_or(INFINITE - 1)
+    });
+    // SAFETY: `handles` holds `count` live handles: the stop event and the match's process, both borrowed for the call.
+    let woken = unsafe { MsgWaitForMultipleObjectsEx(count, handles.as_ptr(), timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
+    Ok(match woken {
+        WAIT_OBJECT_0 => Woken::Stopped,
+        woken if woken == WAIT_OBJECT_0 + count => Woken::Messages,
+        woken if woken == WAIT_OBJECT_0 + 1 => Woken::Exited,
+        WAIT_TIMEOUT => Woken::Due,
+        _ => bail!("cannot wait for windows or the process: {}", io::Error::last_os_error()),
+    })
 }
 
 enum Found {
     /// The match, and a handle to wait for its exit.
     Running(Handle, Process),
-    Absent,
+    /// `nearby`: another program of the install runs.
+    Absent { nearby: bool },
     /// The match exited between the list and its open.
     Vanished,
 }
@@ -166,7 +192,9 @@ enum Found {
 /// The process the rule names; age is not asked, the run waits for that itself. A match whose exit cannot be waited
 /// for (an elevated or protected game) is an error: the watch cannot follow it, and Attach finds out on press.
 fn scan(rule: &Rule) -> Result<Found> {
-    let Some(found) = process::find(rule)? else { return Ok(Found::Absent) };
+    let running = process::running()?;
+    let nearby = running.iter().any(|other| rule.holds(&other.process.path));
+    let Some(found) = process::named(running, rule) else { return Ok(Found::Absent { nearby }) };
     let handle = match process::open(&found.process, PROCESS_SYNCHRONIZE) {
         Ok(handle) => handle,
         Err(e) if process::marked(&e, FailureKind::Protected) => return Err(e),
@@ -178,8 +206,7 @@ fn scan(rule: &Rule) -> Result<Found> {
 }
 
 fn pump() {
-    // SAFETY: an all-zero MSG is a valid output buffer.
-    let mut message: MSG = unsafe { mem::zeroed() };
+    let mut message = MSG::default();
     // SAFETY: `message` outlives the call; no window filter.
     while unsafe { PeekMessageW(&mut message, ptr::null_mut(), 0, 0, PM_REMOVE) } != 0 {
         // SAFETY: `message` was filled by `PeekMessageW`.
@@ -189,8 +216,8 @@ fn pump() {
     }
 }
 
-/// Marks a scan pending when a top-level window of another matching process shows or comes to the front. Cheap: no
-/// scan here.
+/// Marks a scan pending when a top-level window of another matching process shows or comes to the front, or of any
+/// program of the install while there is no match. Cheap: no scan here.
 unsafe extern "system" fn shown(_hook: HWINEVENTHOOK, _event: u32, window: HWND, object: i32, child: i32, _thread: u32, _time: u32) {
     if object != OBJID_WINDOW || child != CHILDID_SELF as i32 {
         return;
@@ -208,7 +235,8 @@ unsafe extern "system" fn shown(_hook: HWINEVENTHOOK, _event: u32, window: HWND,
         let Some(state) = state.as_mut().filter(|state| !state.pending && state.current != Some(pid)) else {
             return;
         };
-        state.pending = process::of(pid).is_some_and(|process| state.rule.matches(&process.path));
+        let named = |path: &Path| state.rule.matches(path) || (state.current.is_none() && state.rule.holds(path));
+        state.pending = process::of(pid).is_some_and(|process| named(&process.path));
     });
 }
 
@@ -295,6 +323,42 @@ mod tests {
         fs::remove_file(&copy).unwrap();
         assert_eq!(before.unwrap(), None);
         assert_eq!(seen.unwrap().unwrap().pid, game.id());
+    }
+
+    #[test]
+    #[ignore = "a program the next test runs"]
+    fn a_program_with_no_window() {
+        thread::sleep(WITHIN * 2);
+    }
+
+    #[test]
+    fn a_program_with_no_window_is_seen_while_another_of_its_install_runs() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let start = |name: &str| {
+            let exe = dir.join(name);
+            fs::copy(env::current_exe().unwrap(), &exe).unwrap();
+            Command::new(exe)
+                .args(["--ignored", "--exact", "watch::tests::a_program_with_no_window"])
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap()
+        };
+        let mut client = start("client.exe");
+        let (tx, rx) = mpsc::channel();
+        let watching = watch(Rule { location: dir.to_owned(), ..rule("server.exe") }, move |process| tx.send(process).is_ok()).unwrap();
+        let before = rx.recv_timeout(WITHIN);
+        let mut server = start("server.exe");
+        let seen = rx.recv_timeout(WITHIN);
+        for program in [&mut client, &mut server] {
+            program.kill().unwrap();
+            program.wait().unwrap();
+        }
+        let gone = rx.recv_timeout(WITHIN);
+        drop(watching);
+        assert_eq!(before.unwrap(), None);
+        assert_eq!(seen.unwrap().unwrap().pid, server.id());
+        assert_eq!(gone.unwrap(), None);
     }
 
     #[test]

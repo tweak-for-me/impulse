@@ -18,6 +18,12 @@ pub fn settle_key(cheat: &Cheat, value: f64, alternate: Option<f64>) -> Option<(
 }
 
 impl Sheet {
+    /// The keys bound for the cheat's row: its own, its actions' and its value keys.
+    pub fn keys_bound(&self, index: usize) -> usize {
+        let slots = self.on_row(index).flat_map(|at| &self.hotkeys[at]).flatten().count();
+        slots + self.value_keys[index].iter().filter(|key| key.chord.is_some()).count()
+    }
+
     /// An option a new trainer dropped stays in the store but cannot fire.
     pub fn lay(&mut self, (hotkeys, mut value_keys): Keys) {
         for (cheat, keys) in self.cheats.iter().zip(&mut value_keys) {
@@ -48,7 +54,7 @@ impl Sheet {
 
 #[cfg(test)]
 mod tests {
-    use model::{Args, Kind};
+    use model::{Args, Chord, Kind, Shown, Text};
 
     use super::*;
     use crate::trainer::{
@@ -140,6 +146,20 @@ mod tests {
         assert_eq!(sheet.value_key(0, pair.id, None), Some(9.));
         sheet.reset();
         assert_eq!(sheet.value_key(0, pair.id, None), Some(0.));
+    }
+
+    #[test]
+    fn a_row_counts_its_own_keys_its_actions_and_its_value_keys_once_bound() {
+        let freeze = Cheat {
+            shown: Shown { action: Some(("ammo".into(), Text::Plain("Freeze".into()))), ..Shown::default() },
+            ..cheat("freeze", Kind::Toggle, Args::default())
+        };
+        let mut sheet = sheet_with(vec![cheat("ammo", Kind::Number, Args::default()), freeze], 1, &Default::default());
+        assert_eq!(sheet.keys_bound(0), 0);
+        let chord = Chord::from_vks(&[112]);
+        let values = vec![ValueKey { chord, ..key(5., None) }, key(7., None)];
+        sheet.lay((vec![vec![None, chord], vec![chord]], vec![values, Vec::new()]));
+        assert_eq!((sheet.keys_bound(0), sheet.keys_bound(1)), (3, 1));
     }
 
     #[test]

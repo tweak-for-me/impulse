@@ -1,41 +1,45 @@
-//! Impulse's icon in the notification area and its menu, the window hidden behind it, and the one Impulse
-//! of a session. Windows only.
+//! Impulse's icon in the notification area and its menu, and the one Impulse of a session. Windows only.
 //! The icon lives on a hidden window of the thread that makes it, whose message loop runs its events.
 
 mod icon;
 
 use std::{
     cell::{Cell, RefCell},
-    io, mem, ptr, thread,
+    io, mem,
+    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    ptr, thread,
     time::Duration,
+};
+
+use windows_sys::{
+    Win32::{
+        Foundation::{ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM},
+        System::{
+            LibraryLoader::GetModuleHandleW,
+            Threading::{CreateMutexW, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+        },
+        UI::{
+            Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW},
+            WindowsAndMessaging::{
+                AllowSetForegroundWindow, AppendMenuW, ChangeWindowMessageFilterEx, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
+                DestroyMenu, DestroyWindow, FindWindowW, GWLP_USERDATA, GetCursorPos, GetSystemMetrics, GetWindowLongPtrW,
+                GetWindowThreadProcessId, IMAGE_ICON, LR_SHARED, LoadImageW, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSGFLT_ALLOW,
+                PostMessageW, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, SetMenuDefaultItem,
+                SetWindowLongPtrW, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
+            },
+        },
+    },
+    core::{PCWSTR, w},
 };
 
 use icon::Drawn;
 pub use icon::{Draw, WindowIcon, window_icon};
 
-use windows_sys::Win32::{
-    Foundation::{CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM},
-    System::{
-        LibraryLoader::GetModuleHandleW,
-        Threading::{CreateMutexW, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
-    },
-    UI::{
-        Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW},
-        WindowsAndMessaging::{
-            AllowSetForegroundWindow, AppendMenuW, ChangeWindowMessageFilterEx, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
-            DestroyMenu, DestroyWindow, FindWindowW, GWLP_USERDATA, GetCursorPos, GetSystemMetrics, GetWindowLongPtrW,
-            GetWindowThreadProcessId, IMAGE_ICON, IsIconic, LR_SHARED, LoadImageW, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING,
-            MSGFLT_ALLOW, PostMessageW, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SW_HIDE, SW_RESTORE, SW_SHOW,
-            SetForegroundWindow, SetMenuDefaultItem, SetWindowLongPtrW, ShowWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP,
-            WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
-        },
-    },
-};
-
 /// The hidden window's class: a second Impulse finds the first by it.
-const CLASS: &str = "ImpulseTray";
+const CLASS: PCWSTR = w!("ImpulseTray");
 const CALLBACK: u32 = WM_APP + 1;
 const WAKE: u32 = WM_APP + 2;
+const END: u32 = WM_APP + 3;
 // An Impulse started by an update waits this long at most for the one it replaces to end.
 const HANDOVER_WAIT: u32 = 15_000;
 // Menu ids; 0 is no pick.
@@ -86,50 +90,26 @@ pub struct Tray {
 impl Tray {
     /// Adds the icon, the executable's icon resource 1; `on_event` runs on this thread.
     pub fn new(tip: &str, on_event: impl Fn(Event) + 'static) -> io::Result<Self> {
-        let class = wide(CLASS);
-        // SAFETY: plain Win32 calls; the strings outlive them, and `inner` is freed only in `drop`, after the window.
-        unsafe {
-            let instance = GetModuleHandleW(ptr::null());
-            let mut window_class: WNDCLASSW = mem::zeroed();
-            window_class.lpfnWndProc = Some(procedure);
-            window_class.hInstance = instance;
-            window_class.lpszClassName = class.as_ptr();
-            // Fails harmlessly once the class exists.
-            RegisterClassW(&window_class);
-            let window =
-                CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, ptr::null_mut(), ptr::null_mut(), instance, ptr::null());
-            if window.is_null() {
-                return Err(io::Error::last_os_error());
-            }
-            let mut icon: NOTIFYICONDATAW = mem::zeroed();
-            icon.cbSize = mem::size_of::<NOTIFYICONDATAW>() as u32;
-            icon.hWnd = window;
-            icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
-            icon.uCallbackMessage = CALLBACK;
-            // The small size the icon draws for itself, not the large one shrunk by the shell.
-            let (width, height) = (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
-            icon.hIcon = LoadImageW(instance, 1 as _, IMAGE_ICON, width, height, LR_SHARED);
-            for (at, unit) in tip.encode_utf16().take(icon.szTip.len() - 1).enumerate() {
-                icon.szTip[at] = unit;
-            }
-            if Shell_NotifyIconW(NIM_ADD, &icon) == 0 {
-                DestroyWindow(window);
-                return Err(io::Error::other("the notification area refused the icon"));
-            }
-            let taskbar_created = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
-            // An elevated Impulse still hears Explorer and a second, plain Impulse.
-            for message in [taskbar_created, WAKE] {
-                ChangeWindowMessageFilterEx(window, message, MSGFLT_ALLOW, ptr::null_mut());
-            }
-            let inner = Box::into_raw(Box::new(Inner {
-                on_event: Box::new(on_event),
-                menu: RefCell::default(),
-                icon: Cell::new(icon),
-                taskbar_created,
-            }));
-            SetWindowLongPtrW(window, GWLP_USERDATA, inner as isize);
-            Ok(Self { window, inner, drawn: None })
+        let window = hidden_window()?;
+        let icon = own_icon(window, tip);
+        // SAFETY: the icon's data is whole.
+        if unsafe { Shell_NotifyIconW(NIM_ADD, &icon) } == 0 {
+            // SAFETY: made above, and nothing holds it yet.
+            unsafe { DestroyWindow(window) };
+            return Err(io::Error::other("the notification area refused the icon"));
         }
+        // SAFETY: the name is NUL-terminated.
+        let taskbar_created = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
+        // An elevated Impulse still hears Explorer and a second, plain Impulse.
+        for message in [taskbar_created, WAKE] {
+            // SAFETY: a plain call on our own window.
+            unsafe { ChangeWindowMessageFilterEx(window, message, MSGFLT_ALLOW, ptr::null_mut()) };
+        }
+        let inner = Inner { on_event: Box::new(on_event), menu: RefCell::default(), icon: Cell::new(icon), taskbar_created };
+        let inner = Box::into_raw(Box::new(inner));
+        // SAFETY: `inner` is freed only in `drop`, after the window.
+        unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, inner as isize) };
+        Ok(Self { window, inner, drawn: None })
     }
 
     pub fn set_menu(&self, menu: Menu) {
@@ -168,6 +148,40 @@ impl Drop for Tray {
     }
 }
 
+/// The window the icon's messages go to, never shown.
+fn hidden_window() -> io::Result<HWND> {
+    // SAFETY: plain Win32 calls with static strings.
+    let window = unsafe {
+        let instance = GetModuleHandleW(ptr::null());
+        let class = WNDCLASSW { lpfnWndProc: Some(procedure), hInstance: instance, lpszClassName: CLASS, ..Default::default() };
+        // Fails harmlessly once the class exists.
+        RegisterClassW(&class);
+        CreateWindowExW(0, CLASS, CLASS, 0, 0, 0, 0, 0, ptr::null_mut(), ptr::null_mut(), instance, ptr::null())
+    };
+    if window.is_null() { Err(io::Error::last_os_error()) } else { Ok(window) }
+}
+
+/// The executable's icon for `window`, `tip` its tooltip.
+fn own_icon(window: HWND, tip: &str) -> NOTIFYICONDATAW {
+    let mut icon = NOTIFYICONDATAW {
+        cbSize: mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: window,
+        uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
+        uCallbackMessage: CALLBACK,
+        ..Default::default()
+    };
+    // SAFETY: plain calls; a shared icon is the system's to free.
+    icon.hIcon = unsafe {
+        // The small size the icon draws for itself, not the large one shrunk by the shell.
+        let (width, height) = (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
+        LoadImageW(GetModuleHandleW(ptr::null()), 1 as _, IMAGE_ICON, width, height, LR_SHARED)
+    };
+    for (at, unit) in tip.encode_utf16().take(icon.szTip.len() - 1).enumerate() {
+        icon.szTip[at] = unit;
+    }
+    icon
+}
+
 /// Claims the one Impulse of this session. `false`: another runs, and was asked to show its window.
 /// `after` is the pid of an Impulse that is ending (an update's restart): it is waited for, not woken.
 pub fn claim(after: Option<u32>) -> bool {
@@ -176,7 +190,7 @@ pub fn claim(after: Option<u32>) -> bool {
     }
     // SAFETY: a plain call with a NUL-terminated name. The handle stays open for the process's life.
     let other = unsafe {
-        let mutex = CreateMutexW(ptr::null(), 0, wide(r"Local\Impulse").as_ptr());
+        let mutex = CreateMutexW(ptr::null(), 0, w!("Local\\Impulse"));
         // An elevated Impulse's mutex is there but closed to a plain one.
         let error = GetLastError();
         error == ERROR_ALREADY_EXISTS || mutex.is_null() && error == ERROR_ACCESS_DENIED
@@ -184,7 +198,7 @@ pub fn claim(after: Option<u32>) -> bool {
     if other {
         // Its icon's window may not be there yet.
         for _ in 0..50 {
-            if wake() {
+            if ask(WAKE) {
                 break;
             }
             thread::sleep(Duration::from_millis(100));
@@ -194,21 +208,27 @@ pub fn claim(after: Option<u32>) -> bool {
 }
 
 fn wait_for_exit(pid: u32) {
-    // SAFETY: plain calls; the handle is closed here, and a pid that is gone only fails the open.
-    unsafe {
-        let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
-        if !process.is_null() {
-            WaitForSingleObject(process, HANDOVER_WAIT);
-            CloseHandle(process);
-        }
+    // SAFETY: a plain call; a pid that is gone only fails it.
+    let process = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+    if process.is_null() {
+        return;
     }
+    // SAFETY: opened above, and nobody else's.
+    let process = unsafe { OwnedHandle::from_raw_handle(process) };
+    // SAFETY: a live process handle.
+    unsafe { WaitForSingleObject(process.as_raw_handle(), HANDOVER_WAIT) };
 }
 
-/// Asks the Impulse running to show its window. `false`: no icon of one yet.
-fn wake() -> bool {
+/// Asks the Impulse running to quit, as its menu's Quit does.
+pub fn quit() {
+    ask(END);
+}
+
+/// Sends `message` to the Impulse running. `false`: no icon of one yet.
+fn ask(message: u32) -> bool {
     // SAFETY: plain Win32 calls with a NUL-terminated class name.
     unsafe {
-        let running = FindWindowW(wide(CLASS).as_ptr(), ptr::null());
+        let running = FindWindowW(CLASS, ptr::null());
         if running.is_null() {
             return false;
         }
@@ -216,22 +236,7 @@ fn wake() -> bool {
         let mut pid = 0;
         GetWindowThreadProcessId(running, &mut pid);
         AllowSetForegroundWindow(pid);
-        PostMessageW(running, WAKE, 0, 0) != 0
-    }
-}
-
-pub fn hide(window: isize) {
-    // SAFETY: a stale handle only fails the call.
-    unsafe { ShowWindow(window as HWND, SW_HIDE) };
-}
-
-/// Shows the window in front, restored if it was minimized.
-pub fn show(window: isize) {
-    let window = window as HWND;
-    // SAFETY: a stale handle only fails the calls.
-    unsafe {
-        ShowWindow(window, if IsIconic(window) != 0 { SW_RESTORE } else { SW_SHOW });
-        SetForegroundWindow(window);
+        PostMessageW(running, message, 0, 0) != 0
     }
 }
 
@@ -252,6 +257,7 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
         }
         CALLBACK => {}
         WAKE => (inner.on_event)(Event::Open),
+        END => (inner.on_event)(Event::Quit),
         // SAFETY: the icon's data is whole.
         _ if message == inner.taskbar_created => drop(unsafe { Shell_NotifyIconW(NIM_ADD, &inner.icon.get()) }),
         // SAFETY: forwards the arguments Windows gave this procedure, for the window it is running for.
@@ -262,22 +268,24 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
 
 /// Shows the menu at the cursor and waits for a pick.
 fn pick(window: HWND, menu: &Menu) -> Option<Event> {
-    // SAFETY: plain Win32 calls; the menu is destroyed before returning and the strings outlive the calls.
-    let id = unsafe {
-        let popup = CreatePopupMenu();
-        let item = |flags, id, text: &str| AppendMenuW(popup, flags, id, wide(text).as_ptr());
-        let Words { open, stop, overlay, quit } = &menu.words;
-        item(MF_STRING, OPEN, open);
-        SetMenuDefaultItem(popup, OPEN as u32, 0);
-        if let Some(game) = &menu.playing {
-            item(MF_SEPARATOR, 0, "");
-            item(MF_STRING | MF_GRAYED, 0, game);
-            item(MF_STRING, STOP, stop);
-            item(MF_STRING | if menu.over { MF_CHECKED } else { 0 }, OVERLAY, overlay);
-        }
+    // SAFETY: a plain call; the menu is destroyed below.
+    let popup = unsafe { CreatePopupMenu() };
+    // SAFETY: the menu is live, and copies the NUL-terminated text.
+    let item = |flags, id, text: &str| unsafe { AppendMenuW(popup, flags, id, wide(text).as_ptr()) };
+    let Words { open, stop, overlay, quit } = &menu.words;
+    item(MF_STRING, OPEN, open);
+    if let Some(game) = &menu.playing {
         item(MF_SEPARATOR, 0, "");
-        item(MF_STRING, QUIT, quit);
-        let mut at = POINT { x: 0, y: 0 };
+        item(MF_STRING | MF_GRAYED, 0, game);
+        item(MF_STRING, STOP, stop);
+        item(MF_STRING | if menu.over { MF_CHECKED } else { 0 }, OVERLAY, overlay);
+    }
+    item(MF_SEPARATOR, 0, "");
+    item(MF_STRING, QUIT, quit);
+    let mut at = POINT { x: 0, y: 0 };
+    // SAFETY: plain Win32 calls on our own window and menu.
+    let id = unsafe {
+        SetMenuDefaultItem(popup, OPEN as u32, 0);
         GetCursorPos(&mut at);
         // Without the foreground the menu would not close on a click beside it.
         SetForegroundWindow(window);

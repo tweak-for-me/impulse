@@ -8,11 +8,11 @@ paths:
 The installed games, from each launcher's own records, and the start of a game.
 
 ## Invariants
-- Launchers' files and registry are only read. Discovery works without a catalog; only what a catalog alone can name (EA, standalone, packages outside Gaming Services) waits for one.
+- Launchers' files and registry are only read. Discovery works without a catalog; only what a catalog alone can name (standalone games, packages outside Gaming Services) waits for one.
 - Nothing a shell parses: a launcher runs by its absolute path from its registry key through `ShellExecuteW`, arguments apart. Only plain ids reach a URI or an argument (a `steam://` URI takes only a number; Epic's id is percent-encoded); a bad id is an error, never a launch.
 - `store_links` takes links from a remote catalog: a store app's route only while Windows has a handler for its scheme, else an `https://` page on a known store host; never another scheme, route or host, nor odd characters. GOG without Galaxy gets our own search link, of the encoded name.
 - The trainer's start arguments are remote text: a control character in ones a command line gets is an error; each store takes them its own way (its module's `command`; `start.rs`' tests hold each), never through a shell.
-- A standalone launcher file is the catalog's: never run. EA and standalone games are not started.
+- A standalone launcher file is the catalog's: never run, so a standalone game is not started.
 - Every `Match` is made by `matched` (the build as Wand reads each kind) and every `Found` install goes through `settled` (`with_final_path`: the location's final path among its `alternates`; and its anti-cheat read).
 
 ## Traps
@@ -21,6 +21,8 @@ The installed games, from each launcher's own records, and the start of a game.
 - Registry views: launchers write under `WOW6432Node` (`View::Wow32`); packaged apps are in the 64-bit view.
 - Under Proton the prefix holds a stub Steam, which lists the libraries as Wine names them: the running game's as `S:`, a folder of `Z:`, with no app metadata of its own (`steam::once`). Linux paths are read as `Z:` (`steam::from_unix`); `STEAM_COMPAT_LIBRARY_PATHS` adds the libraries Steam launched the game with, each path its `steamapps`.
 - An EA version file under `__Installer` is the installer's own: it names no game.
+- EA's installer writes its records for other launchers' copies too (Steam's Mass Effect): such a copy starts through its launcher, so `Match::via` is never EA's.
+- Epic keeps installs in three places by the launcher's age: the classic manifests, its helper's `.egi`, the new launcher's log, which removes the first two. Only the manifests have a title.
 - A GDK stub run directly exits: a picked executable under a package the user has starts through the package.
 - A start returns once the shell has it, not when the game runs: the wait after it is needed. `ShellExecuteW` succeeds above 32.
 - Wand reads the disk and registry as the user, not SYSTEM: its path resolves and file times are the user's, as ours.
@@ -30,7 +32,9 @@ The installed games, from each launcher's own records, and the start of a game.
 ## Decisions
 - Installs match Wand's: one launcher install per game, of the store id its record lists first; Wand's installed gate (no build from the version file, not one), but a package's file that is there and refuses reading (a protected Xbox folder) is one, its build unknown. Unlike Wand, a record naming no version file is one, since another release's trainer may serve it.
 - Steam starts with the launch option its app record describes as without anti-cheat, when there is one.
-- A new launcher is one module: `STORE` (its name and mark), listed in `store::STORES`; `apps()`, added to `discover` (to `probe` when it needs a catalog) through `timed`, as a slow scan shows in the debug log; `command()`, added to `start::store`, when its games start; `page()`, added to `store::page`, when it shows one.
+- A new launcher is one module of `stores`: `STORE` (its name and mark), listed in `STORES`; `apps()`, added to `discover` (to `probe` when it needs a catalog) through `timed`, as a slow scan shows in the debug log; `command()`, added to `start::store`, when its games start; `page()`, added to `pages::page`, when it shows one.
+- EA's and Amazon's own ids are in no catalog record: their games are matched by the record's version file in the folder (Amazon's by the name too), for the other launchers an id decides, as in Wand.
+- A game installed while the app runs is noticed when the window comes back, by a whole scan compared with the last one kept: no second list of every launcher's files to watch, and an updated game's build is seen too.
 - GOG's search page, not the game's: its web page is by a slug the catalog does not name.
 - Store marks are Simple Icons' (CC0), never taken from another app.
 - An `Install`'s label is only what the launcher records (Rockstar records none); a folder's name is a fallback of whoever shows it.

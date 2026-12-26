@@ -23,3 +23,6 @@ windows-sys = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

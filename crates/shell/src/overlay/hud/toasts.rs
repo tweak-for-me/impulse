@@ -11,8 +11,8 @@ use crate::{
     map::Went,
     overlay::{
         Layer,
+        cards::notes::{self, Kind},
         docks::{Tweaks, pref, stops_row, switch_row},
-        notes::{self, Kind},
     },
     settings::{SHOW_FOR, Settings, ToastChoices},
     ui::{
@@ -21,7 +21,7 @@ use crate::{
     },
 };
 
-// The area holds three.
+// The area holds three: the first of those on, and the last, a mod's small pill.
 const SAMPLES: usize = 3;
 
 pub(super) fn tweaks(settings: &Entity<Settings>) -> Tweaks {
@@ -45,12 +45,15 @@ pub(super) fn tweaks(settings: &Entity<Settings>) -> Tweaks {
 pub(super) fn sample(choices: ToastChoices, left: bool, layer: &Layer, cx: &App) -> Div {
     let (name, group) = (t(cx, key::OVERLAY_NEARBY_SAMPLE_NAME), t(cx, key::OVERLAY_NEARBY_SAMPLE_GROUP));
     let back = layer.key(Global::TeleportBack).map(|key| key_text(Some(key)));
-    let toasts: Vec<_> = Kind::ALL
+    let mut kinds: Vec<_> = Kind::ALL.into_iter().filter(|kind| kind.on(choices)).collect();
+    if let Some(last) = kinds.len().checked_sub(1) {
+        kinds.drain((SAMPLES - 1).min(last)..last);
+    }
+    let toasts: Vec<_> = kinds
         .into_iter()
-        .filter(|kind| kind.on(choices))
-        .take(SAMPLES)
         .map(|kind| match kind {
             Kind::Ready => notes::ready(key_text(Some(layer.hotkey())), cx),
+            Kind::Mods => notes::switched(t(cx, key::OVERLAY_TOASTS_SAMPLE_MOD), true, cx),
             Kind::Teleported => notes::teleported(&Went::Pin(name.clone()), back.clone(), cx),
             Kind::Found => notes::found(name.clone(), Some(group.clone()), Some(Tally { found: 12, total: 40 }), cx),
             Kind::Pinned => notes::pinned(t(cx, key::OVERLAY_TOASTS_SAMPLE_MAP), None, cx),

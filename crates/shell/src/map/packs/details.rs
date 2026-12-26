@@ -36,36 +36,7 @@ pub type OnCompare = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// DETAILS of `pack` over `map`, its lines made once; with `compare`, COMPARE ON MAP, which closes it first.
 pub fn details(pack: Rc<Pack>, map: &Map, compare: Option<OnCompare>, cx: &App) -> Dialog {
-    let changes = pack.changes(map);
-    let num = |count: usize| Arg::Num(count as f64);
-    let pins = |count: usize| tf(cx, key::MAP_PACK_PINS, &[("count", num(count))]);
-    let mut added: Vec<Row> = (changes.categories.iter())
-        .map(|(name, groups, count)| {
-            (true, name.clone().into(), tf(cx, key::MAP_PACK_GROUPS_PINS, &[("groups", num(*groups)), ("pins", num(*count))]))
-        })
-        .collect();
-    added.extend(changes.added.iter().map(|added| {
-        let named = tf(cx, key::MAP_PACK_IN_GROUP, &[("category", Arg::Str(&added.category)), ("group", Arg::Str(&added.group))]);
-        (added.new, named, pins(added.pins))
-    }));
-    let pins_of = |indexes: &[usize]| -> Vec<Row> {
-        let row = |&index: &usize| (false, map.pins[index].name.clone().into(), group(map, &map.pins[index]).name.clone().into());
-        indexes.iter().map(row).collect()
-    };
-    let files = (changes.icons + changes.media > 0).then(|| {
-        let counts = [("icons", num(changes.icons)), ("media", num(changes.media))];
-        vec![(false, tf(cx, key::MAP_PACK_FILES_COUNT, &counts), SharedString::default())]
-    });
-    let kinds: Vec<(Key, Vec<Row>)> = [
-        Some((key::MAP_PACK_ADDED, added)),
-        Some((key::MAP_PACK_HIDDEN, pins_of(&changes.hidden))),
-        Some((key::MAP_PACK_REPLACED, pins_of(&changes.moved))),
-        files.map(|files| (key::MAP_PACK_FILES, files)),
-    ]
-    .into_iter()
-    .flatten()
-    .filter(|(_, rows)| !rows.is_empty())
-    .collect();
+    let kinds = changed(&pack, map, cx);
     dialog(t(cx, key::MAP_PACK_CHANGES), move |handle, _, cx| {
         let (tk, about) = (tokens(cx), &pack.about);
         let who = h_flex()
@@ -95,6 +66,36 @@ pub fn details(pack: Rc<Pack>, map: &Map, compare: Option<OnCompare>, cx: &App) 
         });
         headed(t(cx, key::MAP_PACK_CHANGES), WIDTH, Some(handle), v_flex().child(list).children(compare), cx)
     })
+}
+
+/// What `pack` changes of `map`, by the kinds it has.
+fn changed(pack: &Pack, map: &Map, cx: &App) -> Vec<(Key, Vec<Row>)> {
+    let changes = pack.changes(map);
+    let num = |count: usize| Arg::Num(count as f64);
+    let categories = changes.categories.iter().map(|(name, groups, pins)| {
+        let count = tf(cx, key::MAP_PACK_GROUPS_PINS, &[("groups", num(*groups)), ("pins", num(*pins))]);
+        (true, name.clone().into(), count)
+    });
+    let added = changes.added.iter().map(|added| {
+        let named = tf(cx, key::MAP_PACK_IN_GROUP, &[("category", Arg::Str(&added.category)), ("group", Arg::Str(&added.group))]);
+        (added.new, named, tf(cx, key::MAP_PACK_PINS, &[("count", num(added.pins))]))
+    });
+    let pins = |indexes: &[usize]| -> Vec<Row> {
+        let row = |&index: &usize| (false, map.pins[index].name.clone().into(), group(map, &map.pins[index]).name.clone().into());
+        indexes.iter().map(row).collect()
+    };
+    let files = (changes.icons + changes.media > 0).then(|| {
+        let counts = [("icons", num(changes.icons)), ("media", num(changes.media))];
+        (false, tf(cx, key::MAP_PACK_FILES_COUNT, &counts), SharedString::default())
+    });
+    let mut kinds = vec![
+        (key::MAP_PACK_ADDED, categories.chain(added).collect()),
+        (key::MAP_PACK_HIDDEN, pins(&changes.hidden)),
+        (key::MAP_PACK_REPLACED, pins(&changes.moved)),
+        (key::MAP_PACK_FILES, files.into_iter().collect()),
+    ];
+    kinds.retain(|(_, rows)| !rows.is_empty());
+    kinds
 }
 
 /// A kind's heading over its lines.

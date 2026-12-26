@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use model::Chord;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{TrainerProfile, Values};
@@ -28,6 +29,12 @@ pub struct Collection {
     /// The members with no value. Apart, so an earlier version still reads `mods`.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub bare: BTreeSet<String>,
+    /// Its hotkey, as virtual keys. Not in `bindings.json`: that one syncs, and an id is this PC's alone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) keys: Vec<u16>,
+    /// The hotkey's press is hidden from the game.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub block: bool,
 }
 
 /// The collection that is on, and the mods it turned on itself: turning it off leaves the others.
@@ -38,6 +45,14 @@ pub struct Active {
 }
 
 impl Collection {
+    pub fn chord(&self) -> Option<Chord> {
+        Chord::from_vks(&self.keys)
+    }
+
+    pub fn bind(&mut self, chord: Option<Chord>) {
+        self.keys = chord.into_iter().flat_map(|chord| chord.vks().map(u16::from)).collect();
+    }
+
     pub fn members(&self) -> impl Iterator<Item = &str> {
         self.mods.keys().chain(&self.bare).map(String::as_str)
     }
@@ -46,7 +61,7 @@ impl Collection {
         self.mods.contains_key(id) || self.bare.contains(id)
     }
 
-    pub fn keep_mod(&mut self, id: &str, value: Option<f64>) {
+    pub(crate) fn keep_mod(&mut self, id: &str, value: Option<f64>) {
         self.drop_mod(id);
         match value {
             Some(value) => drop(self.mods.insert(id.to_owned(), value)),
@@ -54,7 +69,7 @@ impl Collection {
         }
     }
 
-    pub fn drop_mod(&mut self, id: &str) {
+    pub(crate) fn drop_mod(&mut self, id: &str) {
         self.mods.remove(id);
         self.bare.remove(id);
     }
@@ -71,6 +86,22 @@ impl Collection {
 impl TrainerProfile {
     pub fn collection(&self, id: u32) -> Option<&Collection> {
         self.collections.iter().find(|collection| collection.id == id)
+    }
+
+    pub fn collection_mut(&mut self, id: u32) -> Option<&mut Collection> {
+        self.collections.iter_mut().find(|collection| collection.id == id)
+    }
+
+    /// The collections with a hotkey.
+    pub fn keyed(&self) -> impl Iterator<Item = (&Collection, Chord)> {
+        self.collections.iter().filter_map(|collection| Some((collection, collection.chord()?)))
+    }
+
+    /// Takes every collection's hotkey off.
+    pub fn unkey(&mut self) {
+        for collection in &mut self.collections {
+            (collection.keys, collection.block) = (Vec::new(), false);
+        }
     }
 
     /// Adds an empty one; `None` without a name or past `COLLECTIONS_LIMIT`.
@@ -127,6 +158,23 @@ mod tests {
         assert_eq!(looks, [(1, COLORS[0], 1), (2, COLORS[1], 1)]);
         let back: TrainerProfile = serde_json::from_str(&serde_json::to_string(&profile).unwrap()).unwrap();
         assert_eq!(back.collections, profile.collections);
+    }
+
+    #[test]
+    fn a_hotkey_stays_with_its_collection_until_all_are_unset() {
+        let mut profile = TrainerProfile::default();
+        for name in ["a", "b"] {
+            profile.collect(name, "gem", 0).unwrap();
+        }
+        let plain = serde_json::to_string(&profile.collections).unwrap();
+        let f1 = Chord::from_vks(&[0xA2, 0x70]);
+        profile.collections[1].bind(f1);
+        profile.collections[1].block = true;
+        let mut back: TrainerProfile = serde_json::from_str(&serde_json::to_string(&profile).unwrap()).unwrap();
+        let keyed: Vec<_> = back.keyed().map(|(of, chord)| (of.id, Some(chord), of.block)).collect();
+        assert_eq!(keyed, [(2, f1, true)]);
+        back.unkey();
+        assert_eq!(serde_json::to_string(&back.collections).unwrap(), plain, "nothing of it is left in the file");
     }
 
     #[test]

@@ -1,11 +1,5 @@
 //! The custom title bar: gaps drag the window, controls occlude the drag area.
 
-use super::{Page, decor, notices::SignedOut};
-use crate::{
-    remote::RemoteView,
-    search::Search,
-    ui::{anchor, assets::Icon, key, text::t},
-};
 use std::cell::RefCell;
 
 use gpui_kit::{
@@ -14,7 +8,14 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, capped, clipped, icon, icon_button, pressable, text, tip},
+    widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, capped, icon, icon_button, pressable, text, tip},
+};
+
+use super::{Page, decor};
+use crate::{
+    remote::RemoteView,
+    search::Search,
+    ui::{anchor, assets::Icon, key, text::t},
 };
 
 pub(super) const HEIGHT: f32 = 52.;
@@ -83,10 +84,6 @@ fn beat(corner: Point<Pixels>) -> Option<Path> {
 impl Page {
     pub(super) fn header(&self, window: &Window, cx: &App) -> impl IntoElement {
         let tk = tokens(cx);
-        let account = self.owners.account.read(cx);
-        // A kept name is no session: NOT SIGNED IN wins, and opens the sign-in again.
-        let sign_in = account.signed_out().then(|| sign_in_button(&self.notices.signed_out, cx));
-        let name = account.user().filter(|_| sign_in.is_none()).map(|user| SharedString::from(user.name.clone()));
         let (settings, help) = (self.settings_view.clone(), self.help.clone());
         let help_label = t(cx, key::HELP);
         title_bar(cx).child(search_box(&self.search, cx)).child(
@@ -103,15 +100,11 @@ impl Page {
                         .on_press(move |_, window, cx| help.update(cx, |help, cx| help.open(window, cx)))
                         .tipped(),
                 ))
-                .children(sign_in)
                 .child(anchor(
                     anchor::SETTINGS,
                     header_control("settings", t(cx, key::SETTINGS), Icon::Settings, cx)
-                        .gap(tk.u(2.5))
                         .on_press(move |_, window, cx| settings.update(cx, |view, cx| view.open(window, cx)))
-                        .when_some(name.filter(|name| !name.is_empty()), |button, name| {
-                            button.child(clipped("account-name", Text::Name, name).max_w(px(160.)).text_color(tk.color.text_1))
-                        }),
+                        .tipped(),
                 ))
                 .child(window_buttons(window, cx)),
         )
@@ -186,18 +179,6 @@ fn elevated_mark(cx: &App) -> impl IntoElement {
     let label = t(cx, key::PAGE_ADMIN);
     let h = tk.character.controls[Size::Md as usize].height;
     h_flex().id("elevated").occlude().h(px(h)).px(tk.u(2.25)).child(icon(Icon::Shield.path(), 16., tk.color.warning.ink)).tip(tip(label))
-}
-
-/// NOT SIGNED IN, a press away from the sign-in a closed notice left.
-fn sign_in_button(signed_out: &Entity<SignedOut>, cx: &App) -> impl IntoElement {
-    let tk = tokens(cx);
-    let signed_out = signed_out.clone();
-    pressable("sign-in", t(cx, key::SIGNED_OUT_SIGN_IN), Variant::Ghost, Role::Accent, Size::Md, cx)
-        .occlude()
-        .px(tk.u(2.25))
-        .child(text(Text::Name, t(cx, key::PAGE_SIGNED_OUT), cx).text_color(tk.color.accent.ink))
-        .on_press(move |_, window, cx| signed_out.update(cx, |notice, cx| notice.open(window, cx)))
-        .tipped()
 }
 
 /// The phone opens the REMOTE PANEL dialog; the mark shows the server is on.

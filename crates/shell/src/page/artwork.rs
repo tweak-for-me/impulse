@@ -121,22 +121,21 @@ mod tests {
 
     #[test]
     fn broken_banner_uses_the_cached_spare_and_respects_grayscale() {
-        let cache = std::env::temp_dir().join(format!("impulse-banner-{}", std::process::id()));
-        fs::create_dir_all(&cache).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let cache = temp.path();
         let url = "https://example.invalid/art.png";
-        let cover = media::file(&cache, url);
+        let cover = media::file(cache, url);
         image::RgbImage::from_pixel(2, 1, image::Rgb([250, 40, 10])).save_with_format(&cover, image::ImageFormat::Png).unwrap();
         let path = cache.join("bad.jpg");
         fs::write(&path, b"broken").unwrap();
         let mut banner =
             Banner { game: GameId::exe(&path), hero: Image::File(path), spare: Some(Image::Url(url.into())), grayscale: false };
         let registry = Registry::default();
-        assert_eq!(banner.load(&cache, &registry).unwrap().to_rgb8().get_pixel(0, 0).0, [250, 40, 10]);
+        assert_eq!(banner.load(cache, &registry).unwrap().to_rgb8().get_pixel(0, 0).0, [250, 40, 10]);
         banner.grayscale = true;
-        let [r, g, b] = banner.load(&cache, &registry).unwrap().to_rgb8().get_pixel(0, 0).0;
+        let [r, g, b] = banner.load(cache, &registry).unwrap().to_rgb8().get_pixel(0, 0).0;
         assert_eq!((r, g), (g, b));
         banner.spare = None;
-        assert!(banner.load(&cache, &registry).is_none());
-        fs::remove_dir_all(cache).unwrap();
+        assert!(banner.load(cache, &registry).is_none());
     }
 }

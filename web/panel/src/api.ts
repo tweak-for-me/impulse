@@ -1,4 +1,4 @@
-// Generated from crates/client/src/api.rs by its tests; `IMPULSE_BLESS=1 cargo test -p client api` rewrites it.
+// Generated from crates/client/src/api by its tests; `IMPULSE_BLESS=1 cargo test -p client api` rewrites it.
 
 export const VERSION = 15;
 

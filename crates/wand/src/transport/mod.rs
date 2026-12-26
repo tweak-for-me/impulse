@@ -5,7 +5,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicU64, Ordering},
         mpsc,
     },
@@ -15,6 +15,7 @@ use std::{
 use anyhow::{Context, Result, anyhow};
 use futures::channel::oneshot;
 use model::{Failure, FailureKind};
+use parking_lot::Mutex;
 use serde::Serialize;
 use tao::event_loop::EventLoopProxy;
 
@@ -105,7 +106,7 @@ pub struct Transport {
 impl Transport {
     /// A handle on the process's bridge, started by the first (blocking until it is up).
     pub fn shared(data_dir: PathBuf) -> Result<Self> {
-        let mut shared = crate::lock(&SHARED);
+        let mut shared = SHARED.lock();
         let proxy = match &*shared {
             Some(proxy) => proxy.clone(),
             None => shared.insert(start(data_dir)?).clone(),
@@ -125,13 +126,13 @@ impl Transport {
 
     /// Its owner is done: its requests fail from now on, and the bridge lets its browser go with what waits on it.
     pub fn close(&self) {
-        let mut closed = crate::lock(&self.closed);
+        let mut closed = self.closed.lock();
         *closed = true;
         let _ = self.proxy.send_event(Cmd::Close);
     }
 
     fn send(&self, cmd: Cmd) -> Result<()> {
-        let closed = crate::lock(&self.closed);
+        let closed = self.closed.lock();
         if *closed {
             return Err(offline("transport is closed"));
         }
@@ -169,6 +170,7 @@ fn start(data_dir: PathBuf) -> Result<EventLoopProxy<Cmd>> {
     }
     if agent::wine() {
         crate::browser::lend_ui_font();
+        crate::browser::use_shared(&data_dir);
     }
     let (started, wait) = mpsc::sync_channel(0);
     thread::Builder::new()

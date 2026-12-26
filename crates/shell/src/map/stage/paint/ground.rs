@@ -13,7 +13,7 @@ use super::turned_about;
 use crate::{
     map::stage::{
         Stage,
-        camera::Camera,
+        camera::{Camera, Pixel},
         tiles::{BACKDROP, Key, STAND_INS},
     },
     ui::art::{self, Router},
@@ -22,12 +22,18 @@ use crate::{
 // A tile, or a map that is one picture, is held whole in memory and in the atlas: at most this many texels across.
 const TILE_SIDE: u32 = 4096;
 
+/// The tiles of `level` that `camera` shows of those the server has, row by row.
+fn seen(pyramid: &Tiles, camera: &Camera, level: u8, area: Pixel) -> impl Iterator<Item = (u32, u32)> {
+    let (columns, rows) = camera.tiles(level, area);
+    rows.flat_map(move |row| columns.clone().map(move |column| (column, row)))
+        .filter(move |&(column, row)| pyramid.covers(level, column, row) && camera.sees(level, column, row, area))
+}
+
 impl Stage {
     /// Draws `camera`'s tiles and loads `end`'s, the view it is on its way to.
     pub(super) fn paint_tiles(&mut self, pyramid: &Tiles, camera: &Camera, end: &Camera, window: &mut Window, cx: &mut Context<Self>) {
         let (area, origin) = (self.size(), self.bounds.origin);
         let level = camera.level(self.tile, &(pyramid.min_zoom..=pyramid.max_zoom));
-        let (columns, rows) = camera.tiles(level, area);
         let rect = |[left, top, right, bottom]: [f64; 4]| {
             let corner = |x: f64, y: f64| origin + point(px(x as f32), px(y as f32));
             Bounds::from_corners(corner(left, top), corner(right, bottom))
@@ -36,22 +42,20 @@ impl Stage {
         let angle = camera.angle();
         let middle = origin + point(px(area.0 as f32 / 2.), px(area.1 as f32 / 2.));
         let turn = (angle != 0.).then(|| turned_about(middle, window.scale_factor(), angle as f32));
-        for row in rows {
-            for column in columns.clone().filter(|column| pyramid.covers(level, *column, row) && camera.sees(level, *column, row, area)) {
-                let place = rect(camera.tile(level, column, row, area));
-                // A stand-in paints only its share of the tile: an ancestor's part scaled up, a descendant whole.
-                self.tiles.draw((level, column, row), |(from, column, row), image| {
-                    let whole = rect(camera.tile(from, column, row, area));
-                    let part = place.intersect(&whole);
-                    // Out to the padded image's edge, so `part` maps onto the real texels.
-                    let texels = image.size(0).width.0.saturating_sub(2).max(1);
-                    let whole = whole.dilate(whole.size.width / texels as f32);
-                    let _ = match turn {
-                        Some(turn) => window.paint_image_transformed(part, whole, image, 0, turn),
-                        None => window.paint_image(part, whole, Corners::default(), image, 0, false),
-                    };
-                });
-            }
+        for (column, row) in seen(pyramid, camera, level, area) {
+            let place = rect(camera.tile(level, column, row, area));
+            // A stand-in paints only its share of the tile: an ancestor's part scaled up, a descendant whole.
+            self.tiles.draw((level, column, row), |(from, column, row), image| {
+                let whole = rect(camera.tile(from, column, row, area));
+                let part = place.intersect(&whole);
+                // Out to the padded image's edge, so `part` maps onto the real texels.
+                let texels = image.size(0).width.0.saturating_sub(2).max(1);
+                let whole = whole.dilate(whole.size.width / texels as f32);
+                let _ = match turn {
+                    Some(turn) => window.paint_image_transformed(part, whole, image, 0, turn),
+                    None => window.paint_image(part, whole, Corners::default(), image, 0, false),
+                };
+            });
         }
         self.load_view(pyramid, end, cx);
     }
@@ -76,15 +80,12 @@ impl Stage {
         for level in std::iter::once(backdrop).chain((level > backdrop).then_some(level)) {
             let (columns, rows) = camera.tiles(level, area);
             let middle = ((columns.start() + columns.end()) / 2, (rows.start() + rows.end()) / 2);
-            for row in rows {
-                for column in columns.clone().filter(|column| pyramid.covers(level, *column, row) && camera.sees(level, *column, row, area))
+            for (column, row) in seen(pyramid, camera, level, area) {
+                if let Some(load) = self.tiles.need((level, column, row), lowest, now)
+                    && free
                 {
-                    if let Some(load) = self.tiles.need((level, column, row), lowest, now)
-                        && free
-                    {
-                        let distance = column.abs_diff(middle.0).pow(2) + row.abs_diff(middle.1).pow(2);
-                        wanted.push((level != backdrop, distance, load));
-                    }
+                    let distance = column.abs_diff(middle.0).pow(2) + row.abs_diff(middle.1).pow(2);
+                    wanted.push((level != backdrop, distance, load));
                 }
             }
         }

@@ -139,7 +139,7 @@ mod tests {
         assert_eq!(judge(&policy), Reach::Public);
     }
 
-    /// Reads this machine's policy: `IMPULSE_FIREWALL=<exe>:<port> cargo test -p firewall -- --ignored --nocapture`.
+    /// Reads this machine's policy: `IMPULSE_FIREWALL=<exe>@<ip>:<port> cargo test -p firewall -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn reads_this_machines_policy() {

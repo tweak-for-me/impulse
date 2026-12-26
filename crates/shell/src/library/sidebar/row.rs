@@ -14,11 +14,11 @@ use model::Image;
 use tweak_ui::{
     Radius, Role, Text, tokens,
     widgets::{
-        Press, Side, WithTip, badge, clipped, control, dot, eyebrow, flush_row, icon, icon_button, list_row, ring, text, tip, tipped,
+        Press, Side, Tip, WithTip, badge, clipped, control, dot, eyebrow, flush_row, icon, icon_button, list_row, ring, text, tip, tipped,
     },
 };
 
-use super::{CELL, Entry, Sidebar, badges::Mark};
+use super::{CELL, Sidebar, badges::Mark, entries::Entry};
 use crate::{
     settings::{Badges, Lead},
     ui::{art, assets::Icon, key, text::t},
@@ -36,6 +36,8 @@ const LEAD: f32 = 22.;
 /// A thumbnail beside the name and its badges.
 const BIG: f32 = 36.;
 const DOT: f32 = 5.;
+/// The live game's edge.
+const EDGE: f32 = 3.;
 
 /// What a row shows of its game.
 struct Face<'a> {
@@ -116,6 +118,11 @@ impl Sidebar {
             .relative()
             .flex_none()
             .when(!current && self.row_menu.targets(face.game), |row| row.bg(tk.color.hover))
+            // Washed as a mod that is on. The edge tells it from the open one, washed so too in some looks.
+            .when(self.is_live(&face), |row| {
+                let edge = div().absolute().left_0().top_0().bottom_0().w(px(EDGE)).bg(tk.color.accent.base);
+                row.bg(tk.color.accent.soft).child(edge)
+            })
             .on_mouse_down(MouseButton::Right, Self::on_right(face.game, face.faint && face.away.is_none(), cx));
         if rail {
             let dots = (self.look != Badges::Hidden).then(|| dots(face.marks, cx)).flatten();
@@ -136,6 +143,10 @@ impl Sidebar {
         row.group(GROUP).w_full().h(height).on_hover(move |over, _, cx| hot.write(cx, *over)).child(game).child(star).into_any_element()
     }
 
+    fn is_live(&self, face: &Face) -> bool {
+        self.marks.live.as_ref() == Some(face.game)
+    }
+
     fn star(&self, game: &GameId, cx: &App) -> impl IntoElement + use<> {
         let tk = tokens(cx);
         let (label, glyph, ink) = if self.marks.favorites.contains_key(game) {
@@ -154,38 +165,30 @@ impl Sidebar {
 
     fn line(&self, number: usize, face: &Face, current: bool, cx: &Context<Self>) -> Stateful<Div> {
         let tk = tokens(cx);
-        let name_color = match (current, face.faint) {
+        let name_color = match (current || self.is_live(face), face.faint) {
             (true, _) => tk.color.accent.ink,
             (false, true) => tk.color.text_4,
             (false, false) => tk.color.text_2,
         };
-        let text_marks = self.look == Badges::Text;
         let name = clipped("game-name", tk.character.compact_name, face.name.clone()).flex_1().min_w_0().text_color(name_color);
-        let words = (text_marks && !face.marks.is_empty()).then(|| {
-            let words = face.marks.iter().map(|mark| {
-                let word = badge(mark.word.clone(), mark.role).small();
-                if mark.framed { word.outline(None) } else { word }
-            });
-            h_flex().gap(px(4.)).min_w_0().overflow_hidden().children(words)
-        });
+        let text_marks = self.look == Badges::Text;
+        let words = (text_marks && !face.marks.is_empty()).then(|| words(face.marks));
         let lead = self.settings.read(cx).prefs().lead;
-        let big = text_marks && lead == Lead::Thumbnail;
-        let lead = match lead {
-            Lead::Number => text(Text::Meta, format!("{number:02}"), cx).w(px(LEAD)).flex_none().text_color(if current {
-                tk.color.accent.ink
-            } else {
-                tk.color.text_4
-            }),
-            Lead::Thumbnail => thumb(face.thumbnail, face.faint, if big { BIG } else { LEAD }, cx),
-        };
-        let details = || tip(face.label.clone()).side(Side::Right);
-        let lead = if face.label == face.name { lead.into_any_element() } else { tipped("lead", lead, details()).into_any_element() };
-        let body = if big {
+        let body = if text_marks && lead == Lead::Thumbnail {
+            let lead = with_label(thumb(face.thumbnail, face.faint, BIG, cx), face);
             h_flex().gap(tk.u(2.5)).child(lead).child(v_flex().flex_1().min_w_0().gap(px(3.)).child(name).children(words))
         } else {
+            let lead = match lead {
+                Lead::Number => text(Text::Meta, format!("{number:02}"), cx).w(px(LEAD)).flex_none().text_color(if current {
+                    tk.color.accent.ink
+                } else {
+                    tk.color.text_4
+                }),
+                Lead::Thumbnail => thumb(face.thumbnail, face.faint, LEAD, cx),
+            };
             let mark =
                 div().w(px(MARK)).flex_none().when(current, |cell| cell.child(div().size(px(6.)).flex_none().bg(tk.color.accent.base)));
-            let line = h_flex().gap(tk.u(2.5)).min_w_0().child(mark).child(lead).child(name);
+            let line = h_flex().gap(tk.u(2.5)).min_w_0().child(mark).child(with_label(lead, face)).child(name);
             v_flex().gap(px(3.)).child(line).children(words.map(|words| words.pl(px(MARK + LEAD) + tk.u(5.))))
         };
         let row = h_flex()
@@ -202,12 +205,28 @@ impl Sidebar {
             Badges::Dots if face.away.is_some() => {
                 row.child(text(Text::Tag, self.not_installed[0].word.clone(), cx).flex_none().text_color(tk.color.text_4))
             }
-            Badges::Dots => {
-                row.children(dots(face.marks, cx).map(|dots| tipped("marks", dots.top_0().right_0().px(px(6.)).pt(px(5.)), details())))
-            }
+            Badges::Dots => row
+                .children(dots(face.marks, cx).map(|dots| tipped("marks", dots.top_0().right_0().px(px(6.)).pt(px(5.)), label_tip(face)))),
             _ => row,
         }
     }
+}
+
+fn label_tip(face: &Face) -> Tip {
+    tip(face.label.clone()).side(Side::Right)
+}
+
+/// `lead` says on hover what its row does not: the words of its marks.
+fn with_label(lead: Div, face: &Face) -> AnyElement {
+    if face.label == face.name { lead.into_any_element() } else { tipped("lead", lead, label_tip(face)).into_any_element() }
+}
+
+fn words(marks: &[Mark]) -> Div {
+    let words = marks.iter().map(|mark| {
+        let word = badge(mark.word.clone(), mark.role).small();
+        if mark.framed { word.outline(None) } else { word }
+    });
+    h_flex().gap(px(4.)).min_w_0().overflow_hidden().children(words)
 }
 
 /// A dot per mark, a ring for a framed one, in a box the caller places; none without marks. A framed neutral one

@@ -1,8 +1,10 @@
 //! The app's one keyboard and mouse hook: every hotkey (the trainer's chords, the overlay's keys) judged by where the
 //! user is as it is pressed, the capture of a new chord, and the keys typed into the HUD inside the game.
 
+mod judge;
+
 use std::{
-    cell::Cell,
+    io,
     sync::{
         Arc,
         atomic::{AtomicU8, AtomicU32, Ordering::Relaxed},
@@ -11,13 +13,14 @@ use std::{
 };
 
 use blocking::unblock;
+use foreground::Held;
 use futures::channel::mpsc;
 use gpui_kit::{Context, Entity, Task};
-use keyhook::{Binding, Capture, Hook, Matcher, Step, Stroke};
-use model::{Modifiers, Trigger, mouse};
-use topmost::Held;
+use keyhook::{Binding, Hook, Step};
+use model::Trigger;
 
 use crate::run::{GameEvent, Runs};
+use judge::Judge;
 
 /// Where a binding acts, judged as it is pressed.
 #[derive(Clone, Copy, PartialEq)]
@@ -71,7 +74,6 @@ pub struct Input {
     typed: Option<mpsc::UnboundedReceiver<HudKey>>,
     hook: Option<Running>,
     starting: Option<Starting>,
-    generation: u64,
 }
 
 struct Starting {
@@ -127,7 +129,6 @@ impl Input {
             typed: Some(typed),
             hook: None,
             starting: None,
-            generation: 0,
         }
     }
 
@@ -161,16 +162,13 @@ impl Input {
         self.typed.take()
     }
 
-    /// Every key and button goes to the capture until `end_capture`, and nothing fires; `None` without a hook.
-    pub fn capture(&mut self, cx: &mut Context<Self>) -> Option<mpsc::UnboundedReceiver<Step>> {
+    /// Every key and button goes to the capture until `end_capture`, and nothing fires. The steps end when the hook
+    /// cannot start.
+    pub fn capture(&mut self, cx: &mut Context<Self>) -> mpsc::UnboundedReceiver<Step> {
         let (steps, received) = mpsc::unbounded();
         self.capture = Some(steps);
         self.sync(cx);
-        if self.hook.is_none() && self.starting.is_none() {
-            self.capture = None;
-            return None;
-        }
-        Some(received)
+        received
     }
 
     pub fn end_capture(&mut self, cx: &mut Context<Self>) {
@@ -210,7 +208,6 @@ impl Input {
 
     /// A hook on its way is dropped as it comes.
     fn stop(&mut self) {
-        self.generation += 1;
         self.starting = None;
         self.hook = None;
     }
@@ -225,189 +222,34 @@ impl Input {
         Config { bound: bound.collect(), capture: self.capture.clone() }
     }
 
-    /// Starts the hook off this thread; it is taken in only while it is still wanted, with the mouse as asked by then.
+    /// Starts the hook off this thread; it is taken in with the mouse as asked by then.
     fn start(&mut self, config: Config, mouse: bool, cx: &mut Context<Self>) {
-        self.generation += 1;
-        let generation = self.generation;
         let (configs, received) = sync::channel();
         let _ = configs.send(config);
-        let mut judge = Judge {
-            matcher: Matcher::default(),
-            capture: None,
-            typing: self.typing.clone(),
-            shared: self.shared.clone(),
-            configs: received,
-            holding: Vec::new(),
-            typed: [false; 256],
-        };
-        let task = cx.spawn(async move |input, cx| match unblock(move || Hook::start(mouse, move |stroke| judge.stroke(stroke))).await {
-            Ok(hook) => {
-                let _ = input.update(cx, |input, _| {
-                    if input.generation == generation
-                        && input.wanted()
-                        && let Some(starting) = input.starting.take()
-                    {
-                        if starting.mouse != mouse
-                            && let Err(e) = hook.set_mouse(starting.mouse)
-                        {
-                            log::warn!("mouse hotkeys: {e}");
-                        }
-                        input.hook = Some(Running { hook, mouse: starting.mouse, configs: starting.configs });
-                    }
-                });
-            }
-            Err(e) => {
-                log::warn!("hotkeys are off: {e}");
-                let _ = input.update(cx, |input, _| {
-                    if input.generation == generation {
-                        input.starting = None;
-                        input.capture = None;
-                    }
-                });
-            }
+        let mut judge = Judge::new(self.shared.clone(), received, self.typing.clone());
+        let task = cx.spawn(async move |input, cx| {
+            let hook = unblock(move || Hook::start(mouse, move |stroke| judge.stroke(stroke))).await;
+            let _ = input.update(cx, |input, _| input.started(hook, mouse));
         });
         self.starting = Some(Starting { mouse, configs, _task: task });
     }
-}
 
-/// The hook thread's side.
-struct Judge {
-    // Also the ledger of the keys held, fed every key.
-    matcher: Matcher<Bound>,
-    capture: Option<(Capture, mpsc::UnboundedSender<Step>)>,
-    typing: mpsc::UnboundedSender<HudKey>,
-    shared: Arc<Shared>,
-    configs: sync::Receiver<Config>,
-    /// The releases owed, by the key whose up they wait for.
-    holding: Vec<(u8, Action)>,
-    /// The keys whose down went to the HUD: their repeats follow it.
-    typed: [bool; 256],
-}
-
-impl Judge {
-    /// Whether to hide the key from every app.
-    fn stroke(&mut self, Stroke { vk, down, repeat, held, scan }: Stroke) -> bool {
-        while let Ok(config) = self.configs.try_recv() {
-            self.apply(config);
-        }
-        // A modifier held as the run goes live still counts for the keys pressed with it.
-        if held {
-            self.matcher.track(vk, true);
-            return false;
-        }
-        let (hud, live) = (self.shared.hud(), self.shared.live.load(Relaxed));
-        // Asked once per key, and only when something needs it.
-        let front = Cell::new(None);
-        let in_front = || {
-            let known = front.get().unwrap_or_else(|| live != 0 && keyhook::foreground_pid() == live);
-            front.set(Some(known));
-            known
+    /// `mouse`: as the hook was started with.
+    fn started(&mut self, hook: io::Result<Hook>, mouse: bool) {
+        let Some(starting) = self.starting.take() else { return };
+        let hook = match hook {
+            Ok(hook) => hook,
+            Err(e) => {
+                log::warn!("hotkeys are off: {e}");
+                self.capture = None;
+                return;
+            }
         };
-        // Inside, the user binds in the game: keys typed in another app are not the capture's.
-        if let Some((capture, steps)) = &mut self.capture
-            && (hud != Hud::Inside || in_front())
+        if starting.mouse != mouse
+            && let Err(e) = hook.set_mouse(starting.mouse)
         {
-            if repeat {
-                return false;
-            }
-            self.matcher.track(vk, down);
-            let step = capture.key(vk, down);
-            if let Some(step) = step {
-                let _ = steps.unbounded_send(step);
-            }
-            // A click it passes on still reaches the window and ends the capture there.
-            return down && step.is_some();
+            log::warn!("mouse hotkeys: {e}");
         }
-        if !down && !repeat {
-            self.holding.retain(|(held, release)| {
-                *held != vk || {
-                    release();
-                    false
-                }
-            });
-        }
-        let active = |bound: &Bound| match bound.scope {
-            Scope::Anywhere => true,
-            Scope::Game => hud == Hud::Off && in_front(),
-            Scope::Hud => hud != Hud::Off || in_front(),
-        };
-        // Judged as it fires: a key the user hid from the game still reaches another app in front.
-        let (Self { matcher, holding, .. }, mut hide) = (&mut *self, false);
-        let fire = |bound: &Bound| {
-            (bound.action)();
-            hide |= bound.hide && in_front();
-            holding.extend(bound.release.clone().map(|release| (vk, release)));
-        };
-        let hidden = !repeat && (matcher.key(vk, down, active, fire) || hide);
-        // What would reach a focused HUD over the game goes to the one inside it, hidden from the game whatever input
-        // it reads; never what is typed elsewhere.
-        let typed = &mut self.typed[usize::from(vk)];
-        *typed = down && hud == Hud::Inside && in_front() && if repeat { *typed } else { !hidden && !mouse::is_mouse(vk) };
-        if !*typed {
-            return hidden;
-        }
-        let Modifiers { control, alt, shift, win } = self.matcher.modifiers();
-        let held = Held { control, alt, shift, caps: keyhook::caps_lock() };
-        let _ = self.typing.unbounded_send(HudKey { vk, scan, held });
-        // The system's own keys go on: Alt, Win and their shortcuts keep working.
-        !(keyhook::is_system_key(vk) || alt || win)
-    }
-
-    fn apply(&mut self, Config { bound, capture }: Config) {
-        // A capture consumes key-up. Otherwise a surviving binding still owns its release.
-        self.holding.retain(|(_, release)| {
-            let keep = capture.is_none()
-                && bound.iter().any(|(_, binding)| binding.action.release.as_ref().is_some_and(|up| Arc::ptr_eq(up, release)));
-            if !keep {
-                release();
-            }
-            keep
-        });
-        self.matcher.replace(bound);
-        // The same capture keeps what it holds so far.
-        let same = matches!((&self.capture, &capture), (Some((_, old)), Some(new)) if old.same_receiver(new));
-        if !same {
-            self.capture = capture.map(|steps| (Capture::default(), steps));
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_sibling_changing_does_not_release_a_held_key_but_a_rebind_does() {
-        let mut judge = Judge {
-            matcher: Matcher::default(),
-            capture: None,
-            typing: mpsc::unbounded().0,
-            shared: Arc::default(),
-            configs: sync::channel().1,
-            holding: Vec::new(),
-            typed: [false; 256],
-        };
-        let (sent, released) = sync::channel();
-        let up: Action = Arc::new(move || sent.send(()).unwrap());
-        let key = |vk, release| {
-            let trigger = Trigger::Chord(model::Chord::from_vks(&[vk]).unwrap());
-            let bound = Bound { trigger, scope: Scope::Anywhere, hide: false, action: Arc::new(|| {}), release };
-            (trigger, Binding { action: bound, block: false })
-        };
-        let a = || key(65, Some(up.clone()));
-        let b = || key(66, None);
-        let press = |down| Stroke { vk: 65, down, repeat: false, held: false, scan: 0 };
-        judge.apply(Config { bound: vec![a()], capture: None });
-        judge.stroke(press(true));
-        judge.apply(Config { bound: vec![a(), b()], capture: None });
-        judge.apply(Config { bound: vec![a()], capture: None });
-        assert!(released.try_recv().is_err());
-        judge.stroke(press(false));
-        assert!(released.try_recv().is_ok());
-        judge.stroke(press(true));
-        judge.apply(Config { bound: vec![b()], capture: None });
-        assert!(released.try_recv().is_ok());
-        judge.stroke(press(false));
-        assert!(released.try_recv().is_err());
+        self.hook = Some(Running { hook, mouse: starting.mouse, configs: starting.configs });
     }
 }

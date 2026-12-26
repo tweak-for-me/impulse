@@ -7,7 +7,8 @@ use model::{Failure, FailureKind, Origin};
 
 use crate::{
     command::{Ask, Command},
-    custom, epic, gog, rockstar, steam, ubisoft, xbox,
+    custom,
+    stores::{amazon, ea, epic, gog, rockstar, steam, ubisoft, xbox},
 };
 
 /// How a store's games start.
@@ -18,7 +19,7 @@ struct Store {
     command: fn(&Ask, Option<PathBuf>) -> Result<Option<Command>>,
 }
 
-/// The stores whose games are started: EA and standalone games are not.
+/// The stores whose games are started: standalone games are not.
 fn store(name: &str) -> Option<Store> {
     Some(match name {
         "steam" => Store { launcher: steam::launcher, command: steam::command },
@@ -27,6 +28,8 @@ fn store(name: &str) -> Option<Store> {
         "uplay" => Store { launcher: ubisoft::launcher, command: ubisoft::command },
         "rockstar" => Store { launcher: rockstar::launcher, command: rockstar::command },
         "uwp" => Store { launcher: || None, command: xbox::command },
+        "origin" => Store { launcher: || None, command: ea::command },
+        "amazon" => Store { launcher: || None, command: amazon::command },
         _ => return None,
     })
 }
@@ -34,7 +37,7 @@ fn store(name: &str) -> Option<Store> {
 /// Starts the game through its launcher, or the executable the user picked in its own folder (blocking). `app`: the
 /// package application to open (`Installation::app`), else the manifest's first. `arguments`: the trainer's for the
 /// game, remote text, for the launchers that pass any on.
-/// `false`: its launcher is not here or cannot start it (EA, a standalone game), so the user starts the game and the run waits.
+/// `false`: its launcher is not here or cannot start it (a standalone game), so the user starts the game and the run waits.
 pub fn start(origin: &Origin, location: &Path, app: Option<&str>, arguments: Option<&str>) -> Result<bool> {
     start_with(origin, location, app, arguments, launcher)
 }
@@ -124,7 +127,8 @@ mod tests {
         assert_eq!(package("HaloMCCShippingNoEAC"), r"shell:AppsFolder\Halo_8w!HaloMCCShippingNoEAC", "the source's application");
         assert_eq!(package("a!b"), r"shell:AppsFolder\Halo_8w!App", "an odd one is not used");
         assert_eq!(command_of("rockstar:rdr2", "").unwrap(), None, "its launcher is not installed");
-        assert_eq!(command_of("ea:Origin.OFR.1", "").unwrap(), None);
+        assert_eq!(target("origin:DR:4"), "origin2://game/launch?offerIds=DR:4&autoDownload=1", "no installer data: its own id");
+        assert_eq!(target("amazon:amzn1.adg.product.0b1f-2c"), "amazon-games://play/amzn1.adg.product.0b1f-2c");
         assert_eq!(command_of("standalone:gta", "").unwrap(), None, "the catalog's own launcher file is not run");
     }
 
@@ -149,7 +153,19 @@ mod tests {
 
     #[test]
     fn odd_ids_and_folders_are_refused() {
-        for id in ["steam:", "steam:12 34", "steam:1&calc", "gog:1 2", "gog:abc", "uplay:6&x", "rockstar:a b", "uwp:a/b", "uwp:x!y"] {
+        for id in [
+            "steam:",
+            "steam:12 34",
+            "steam:1&calc",
+            "gog:1 2",
+            "gog:abc",
+            "uplay:6&x",
+            "rockstar:a b",
+            "uwp:a/b",
+            "uwp:x!y",
+            "amazon:a/b",
+            "origin:1&x",
+        ] {
             assert!(command_of(id, r"D:\Games").is_err(), "{id}");
         }
         assert!(command_of("gog:1", r#"D:\a" /x"#).is_err(), "a quote would end the path argument");
@@ -157,8 +173,8 @@ mod tests {
 
     #[test]
     fn the_first_plain_application_of_a_manifest_is_started() {
-        let dir = env::temp_dir().join(format!("impulse-manifest-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let started = |first: &str| {
             let manifest =
                 format!(r#"<Package><Applications><Application Id="{first}"/><Application Id="Other"/></Applications></Package>"#);
@@ -167,18 +183,17 @@ mod tests {
         };
         assert_eq!(started("HaloMCC"), r"shell:AppsFolder\Halo_8w!HaloMCC");
         assert_eq!(started("a&amp;b"), r"shell:AppsFolder\Halo_8w!App");
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn a_picked_executable_of_an_unregistered_package_starts_itself() {
-        let dir = env::temp_dir().join(format!("impulse-unregistered-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let bin = dir.join(r"Game\Binaries");
         fs::create_dir_all(&bin).unwrap();
         fs::write(dir.join("AppxManifest.xml"), r#"<Identity Name="No.Such.Game" Publisher="CN=Impulse Test"/>"#).unwrap();
         let exe = bin.join("game.exe");
-        let picked = command(&Origin::Picked(exe.clone()), &dir, None, None, |_| None).unwrap().unwrap();
-        fs::remove_dir_all(&dir).unwrap();
+        let picked = command(&Origin::Picked(exe.clone()), dir, None, None, |_| None).unwrap().unwrap();
         assert_eq!(picked.target, exe.into_os_string());
     }
 

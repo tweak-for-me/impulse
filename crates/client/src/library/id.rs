@@ -3,6 +3,8 @@ use std::{fmt, path::Path, sync::Arc};
 use model::{Install, Origin, Ref, StoreId, normalize_folder};
 use serde::{Deserialize, Serialize};
 
+use super::game::Title;
+
 /// A library game: `store:<store id>@<folder>` for a launcher's install, `exe:<path>` for an executable the user picked
 /// apart from one, else a catalog record's `Ref` as text (a browsed game, or a key an older build wrote: `moved` takes
 /// it to its install's). No source is named `store` or `exe`.
@@ -15,19 +17,19 @@ const EXE: &str = "exe:";
 
 impl GameId {
     /// The game an install is on its own.
-    pub fn of(install: &Install) -> Self {
+    pub(crate) fn of(install: &Install) -> Self {
         match &install.origin {
             Origin::Launcher(id) => Self::store(id, &install.location),
             Origin::Picked(exe) => Self::exe(exe),
         }
     }
 
-    pub fn store(id: &StoreId, location: &Path) -> Self {
+    pub(crate) fn store(id: &StoreId, location: &Path) -> Self {
         Self(format!("{STORE}{}@{}", id.as_str().to_lowercase(), normalize_folder(location)).into())
     }
 
     /// A collection member. `|` cannot occur in a Windows folder; the title id is opaque catalog data.
-    pub(super) fn member(&self, (source, title): super::Title<'_>) -> Self {
+    pub(super) fn member(&self, (source, title): Title<'_>) -> Self {
         Self(format!("{self}|{}:{}", source.as_str(), crate::storage::name(title)).into())
     }
 
@@ -54,13 +56,18 @@ impl GameId {
         Self(record.to_string().into())
     }
 
+    /// Each of `keys` that `moved_to` gives a new one, with it.
+    pub(crate) fn moves<'a>(keys: impl Iterator<Item = &'a Self>, moved_to: impl Fn(&Self) -> Option<Self>) -> Vec<(Self, Self)> {
+        keys.filter_map(|key| Some((key.clone(), moved_to(key)?))).collect()
+    }
+
     /// An id as printed (`--launch`); `None` when empty.
     pub fn parse(text: &str) -> Option<Self> {
         (!text.is_empty()).then(|| Self(text.into()))
     }
 
     /// The record of a game no install keys.
-    pub fn as_record(&self) -> Option<Ref> {
+    pub(crate) fn as_record(&self) -> Option<Ref> {
         (!self.0.starts_with(STORE) && !self.0.starts_with(EXE)).then(|| Ref::parse(&self.0)).flatten()
     }
 

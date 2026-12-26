@@ -21,12 +21,8 @@ impl<T> Default for Matcher<T> {
 }
 
 impl<T> Matcher<T> {
-    /// A chord may be bound more than once: all of them fire.
-    pub fn bind(&mut self, trigger: impl Into<Trigger>, binding: Binding<T>) {
-        self.bindings.push((trigger.into(), binding));
-    }
-
-    /// Swaps the bindings; the held keys stay, so a rebind in the middle of a chord does not lose it.
+    /// Swaps the bindings; the held keys stay, so a rebind in the middle of a chord does not lose it. A chord may be
+    /// bound more than once: all of them fire.
     pub fn replace(&mut self, bindings: impl IntoIterator<Item = (Trigger, Binding<T>)>) {
         self.bindings = bindings.into_iter().collect();
     }
@@ -92,19 +88,21 @@ mod tests {
 
     use super::*;
 
-    const CTRL_SHIFT_O: Key = Key::new(Modifiers { control: true, shift: true, alt: false, win: false }, b'O');
+    const CTRL_SHIFT_O: Trigger = Trigger::Key(Key::new(Modifiers { control: true, shift: true, alt: false, win: false }, b'O'));
     const LCTRL: u8 = 0xA2;
     const RCTRL: u8 = 0xA3;
     const LSHIFT: u8 = 0xA0;
     const F1: u8 = 0x70;
     const O: u8 = b'O';
 
-    fn matcher(bindings: &[(&[u16], char, bool)]) -> Matcher<char> {
+    fn matcher(bindings: &[(Trigger, char, bool)]) -> Matcher<char> {
         let mut matcher = Matcher::default();
-        for &(vks, action, block) in bindings {
-            matcher.bind(Chord::from_vks(vks).unwrap(), Binding { action, block });
-        }
+        matcher.replace(bindings.iter().map(|&(trigger, action, block)| (trigger, Binding { action, block })));
         matcher
+    }
+
+    fn chord(vks: &[u16]) -> Trigger {
+        Trigger::Chord(Chord::from_vks(vks).unwrap())
     }
 
     fn feed(matcher: &mut Matcher<char>, keys: &[(u8, bool)]) -> (Vec<char>, Vec<bool>) {
@@ -115,7 +113,7 @@ mod tests {
 
     #[test]
     fn the_longest_held_chord_wins_and_extra_keys_do_not_stop_it() {
-        let mut matcher = matcher(&[(&[0x70], 'a', false), (&[0x11, 0x70], 'b', false)]);
+        let mut matcher = matcher(&[(chord(&[0x70]), 'a', false), (chord(&[0x11, 0x70]), 'b', false)]);
         assert_eq!(feed(&mut matcher, &[(LCTRL, true), (F1, true)]).0, ['b']);
         let (fired, _) = feed(&mut matcher, &[(F1, false), (LCTRL, false), (LSHIFT, true), (F1, true)]);
         assert_eq!(fired, ['a']);
@@ -123,13 +121,13 @@ mod tests {
 
     #[test]
     fn a_right_modifier_is_not_the_left_one() {
-        let mut matcher = matcher(&[(&[0x11, 0x70], 'b', false)]);
+        let mut matcher = matcher(&[(chord(&[0x11, 0x70]), 'b', false)]);
         assert_eq!(feed(&mut matcher, &[(RCTRL, true), (F1, true)]).0, []);
     }
 
     #[test]
     fn blocking_hides_only_the_down_that_completes_the_chord() {
-        let mut matcher = matcher(&[(&[0x11, 0x70], 'b', true)]);
+        let mut matcher = matcher(&[(chord(&[0x11, 0x70]), 'b', true)]);
         let (fired, blocks) = feed(&mut matcher, &[(LCTRL, true), (F1, true), (LCTRL, false), (F1, false)]);
         assert_eq!(fired, ['b']);
         assert_eq!(blocks, [false, true, false, false]);
@@ -137,14 +135,13 @@ mod tests {
 
     #[test]
     fn a_chord_bound_twice_fires_both() {
-        let mut matcher = matcher(&[(&[0x70], 'a', false), (&[0x70], 'b', false)]);
+        let mut matcher = matcher(&[(chord(&[0x70]), 'a', false), (chord(&[0x70]), 'b', false)]);
         assert_eq!(feed(&mut matcher, &[(F1, true)]).0, ['a', 'b']);
     }
 
     #[test]
     fn a_key_fires_with_either_sides_modifiers_and_no_extra_one() {
-        let mut matcher = Matcher::default();
-        matcher.bind(CTRL_SHIFT_O, Binding { action: 'k', block: true });
+        let mut matcher = matcher(&[(CTRL_SHIFT_O, 'k', true)]);
         let (fired, blocks) = feed(&mut matcher, &[(RCTRL, true), (LSHIFT, true), (O, true), (O, false)]);
         assert_eq!(fired, ['k']);
         assert_eq!(blocks, [false, false, true, false]);
@@ -154,14 +151,13 @@ mod tests {
 
     #[test]
     fn a_key_does_not_fire_when_its_modifiers_come_after_it() {
-        let mut matcher = Matcher::default();
-        matcher.bind(CTRL_SHIFT_O, Binding { action: 'k', block: false });
+        let mut matcher = matcher(&[(CTRL_SHIFT_O, 'k', false)]);
         assert_eq!(feed(&mut matcher, &[(O, true), (LCTRL, true), (LSHIFT, true)]).0, []);
     }
 
     #[test]
     fn an_inactive_longer_chord_does_not_shadow_a_shorter_active_one() {
-        let mut matcher = matcher(&[(&[0x70], 'a', false), (&[0x11, 0x70], 'b', false)]);
+        let mut matcher = matcher(&[(chord(&[0x70]), 'a', false), (chord(&[0x11, 0x70]), 'b', false)]);
         let mut fired = Vec::new();
         matcher.key(LCTRL, true, |_| true, |&action| fired.push(action));
         matcher.key(F1, true, |&action| action == 'a', |&action| fired.push(action));
@@ -170,9 +166,7 @@ mod tests {
 
     /// What fires as `vks` go down in order, then up, with `a` and `b` bound alone.
     fn fired(a: Trigger, b: Trigger, vks: &[u8]) -> Vec<char> {
-        let mut matcher = Matcher::default();
-        matcher.bind(a, Binding { action: 'a', block: false });
-        matcher.bind(b, Binding { action: 'b', block: false });
+        let mut matcher = matcher(&[(a, 'a', false), (b, 'b', false)]);
         let mut fired = Vec::new();
         for &vk in vks {
             matcher.key(vk, true, |_| true, |&action| fired.push(action));
@@ -201,7 +195,6 @@ mod tests {
 
     #[test]
     fn co_firing_is_what_the_matcher_does_with_the_two_alone() {
-        let chord = |vks: &[u16]| Trigger::Chord(Chord::from_vks(vks).unwrap());
         let key = |vks: [u8; 2]| Trigger::Key(Key::from_vks(vks).unwrap());
         let triggers = [
             chord(&[0x70]),
@@ -226,8 +219,7 @@ mod tests {
     fn a_replace_keeps_the_held_keys() {
         let mut matcher = matcher(&[]);
         feed(&mut matcher, &[(LCTRL, true)]);
-        let chord = Chord::from_vks(&[0x11, 0x70]).unwrap();
-        matcher.replace([(chord.into(), Binding { action: 'z', block: false })]);
+        matcher.replace([(chord(&[0x11, 0x70]), Binding { action: 'z', block: false })]);
         assert!(matcher.modifiers().control);
         assert_eq!(feed(&mut matcher, &[(F1, true)]).0, ['z']);
     }

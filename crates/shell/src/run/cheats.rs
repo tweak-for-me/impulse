@@ -22,6 +22,8 @@ pub(super) struct Write {
     index: usize,
     value: Value,
     number: Option<u32>,
+    /// Asked for by itself, not in a batch.
+    alone: bool,
 }
 
 enum Value {
@@ -38,6 +40,8 @@ pub(super) enum Job {
         key: String,
         press: Relative,
     },
+    /// The writes of a collection's switch are answered: what it came to.
+    Switched(u32),
 }
 
 /// A press that goes by the value the game has.
@@ -62,6 +66,12 @@ pub(super) fn writer(id: RunId, session: Arc<dyn Session>, cx: &mut Context<Runs
                 Job::Relative { index, key, press } => {
                     let read = session.read(std::slice::from_ref(&key)).await;
                     if runs.update(cx, |runs, cx| runs.read_first(id, index, press, read, cx)).is_err() {
+                        return;
+                    }
+                    continue;
+                }
+                Job::Switched(collection) => {
+                    if runs.update(cx, |runs, cx| runs.switched(id, collection, cx)).is_err() {
                         return;
                     }
                     continue;
@@ -97,22 +107,28 @@ impl Runs {
     }
 
     pub fn set(&mut self, id: RunId, index: usize, value: f64, cx: &mut Context<Self>) {
-        let Some(sheet) = self.live_sheet(id, cx) else { return };
-        let Some(cheat) = sheet.cheats().get(index) else { return };
-        let (sheet, keyed) = (sheet.id, cheat.key.is_some());
-        let Some(number) = self.trainers.update(cx, |trainers, cx| trainers.set(sheet, index, value, cx)) else { return };
-        let write = Write { index, value: Value::Number(value), number: Some(number) };
+        if self.write(id, index, value, true, cx).is_some() {
+            cx.emit(RunEvent::Set(id, index, value));
+        }
+    }
+
+    fn write(&mut self, id: RunId, index: usize, value: f64, alone: bool, cx: &mut Context<Self>) -> Option<()> {
+        let sheet = self.live_sheet(id, cx)?;
+        let (sheet, keyed) = (sheet.id, sheet.cheats().get(index)?.key.is_some());
+        let number = self.trainers.update(cx, |trainers, cx| trainers.set(sheet, index, value, cx))?;
+        let write = Write { index, value: Value::Number(value), number: Some(number), alone };
         if keyed {
             self.send(id, Job::Write(write));
         } else {
             self.answered(id, write, Answer::Taken, None, cx);
         }
+        Some(())
     }
 
     pub fn write_text(&mut self, id: RunId, index: usize, text: Arc<str>, cx: &mut Context<Self>) {
         let Some(sheet) = self.live_sheet(id, cx) else { return };
         if sheet.cheats().get(index).is_some_and(|c| c.kind == model::Kind::Text && c.key.is_some()) && sheet.ready(index) {
-            self.send(id, Job::Write(Write { index, value: Value::Text(text), number: None }));
+            self.send(id, Job::Write(Write { index, value: Value::Text(text), number: None, alone: true }));
         }
     }
 
@@ -152,7 +168,8 @@ impl Runs {
         match next {
             Some(Step::Press) => self.press(id, index, cx),
             Some(Step::Set(next)) => self.set(id, index, next, cx),
-            None => {}
+            Some(Step::Stay(value)) if sheet.ready(index) => cx.emit(RunEvent::Set(id, index, value)),
+            Some(Step::Stay(_)) | None => {}
         }
     }
 
@@ -161,7 +178,8 @@ impl Runs {
         let Some(cheat) = sheet.cheats().get(index).filter(|c| c.kind == model::Kind::Button) else { return };
         if sheet.ready(index) {
             if cheat.key.is_some() {
-                self.send(id, Job::Write(Write { index, value: Value::Number(cheat.args.pressed), number: None }));
+                let value = Value::Number(cheat.args.pressed);
+                self.send(id, Job::Write(Write { index, value, number: None, alone: true }));
             }
             cx.emit(RunEvent::Pressed(id, index));
         }
@@ -181,13 +199,28 @@ impl Runs {
 
     /// Turns the collection on in the game's run, in place of the one that is on; that one is turned off.
     pub fn toggle_collection(&mut self, game: &GameId, collection: u32, cx: &mut Context<Self>) {
-        let Some(id) = self.live_id(game, cx) else { return };
+        if let Some(id) = self.live_id(game, cx) {
+            self.flip_collection(id, collection, cx);
+        }
+    }
+
+    /// `toggle_collection`, in the run a hotkey was bound for. One that would set nothing is not turned on.
+    pub fn flip_collection(&mut self, id: RunId, collection: u32, cx: &mut Context<Self>) {
         let Some(sheet) = self.live_sheet(id, cx) else { return };
         let on = sheet.activated().is_some_and(|active| active.collection == collection);
-        let to = self.trainers.read(cx).profiles().trainer(&sheet.trainer).collection(collection);
+        let to = self.trainers.read(cx).profiles().trainer(&sheet.trainer).collection(collection).filter(|to| sheet.applies(to));
         if on || to.is_some() {
             self.switch(id, sheet.id, sheet.switched(to.filter(|_| !on)), cx);
+            self.send(id, Job::Switched(collection));
         }
+    }
+
+    fn switched(&mut self, id: RunId, collection: u32, cx: &mut Context<Self>) {
+        let Some(sheet) = self.live_sheet(id, cx) else { return };
+        let Some(of) = self.trainers.read(cx).profiles().trainer(&sheet.trainer).collection(collection) else { return };
+        let on = sheet.activated().is_some_and(|active| active.collection == collection);
+        let mods = || (0..).zip(sheet.cheats()).filter(|&(at, cheat)| of.has(&cheat.id) && sheet.is_live(at)).count();
+        cx.emit(RunEvent::Collection { name: of.name.as_str().into(), on: on.then(mods) });
     }
 
     pub(super) fn switch(
@@ -198,7 +231,7 @@ impl Runs {
         cx: &mut Context<Self>,
     ) {
         for (index, value) in writes {
-            self.set(id, index, value, cx);
+            self.write(id, index, value, false, cx);
         }
         self.trainers.update(cx, |trainers, cx| trainers.own(sheet, active, cx));
     }
@@ -224,13 +257,18 @@ impl Runs {
         let Some(slot) = self.slots.iter_mut().find(|slot| slot.id == id) else { return };
         let Play::Live(trainer) = &mut slot.play else { return };
         let taken = matches!(answer, Answer::Taken);
-        let Write { index, value, number } = write;
+        let Write { index, value, number, alone } = write;
         match (number, value) {
             (Some(number), Value::Number(sent)) => {
                 self.trainers.update(cx, |trainers, cx| trainers.answered(slot.sheet, index, number, sent, taken, cx));
             }
             (_, Value::Text(text)) if taken => cx.emit(RunEvent::Written(id, index, text)),
             _ => {}
+        }
+        // An older write's answer says nothing of the one asked for since.
+        let newest = number.is_none() || self.trainers.read(cx).exact(slot.sheet).is_some_and(|sheet| !sheet.answering(index));
+        if alone && newest && !taken {
+            cx.emit(RunEvent::Refused(id, index));
         }
         if let (Some(readout), Some((key, revision))) = (&trainer.readout, target) {
             readout.update(cx, |readout, cx| readout.verdict(key, revision, taken, cx));

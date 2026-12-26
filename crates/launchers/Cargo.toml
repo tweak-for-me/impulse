@@ -26,3 +26,6 @@ sha2.workspace = true
 windows = { workspace = true, features = ["Win32_Storage_FileSystem", "Win32_System_Com", "Win32_UI_Shell"] }
 windows-registry.workspace = true
 windows-sys = { workspace = true, features = ["Win32_Security_Cryptography", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile.workspace = true

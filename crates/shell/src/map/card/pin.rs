@@ -23,7 +23,7 @@ use crate::{
         board::{Board, Place},
         group, kind,
         markers::{MarkerPalette, ink, legible},
-        picture::{fill, picture, stand_in},
+        pictures::{fill, picture, stand_in},
         position_text, whole,
     },
     ui::{
@@ -257,7 +257,7 @@ mod tests {
             teleport: false,
             unfinished: false,
         };
-        let mut board = Board::new(Paths::new(PathBuf::new()), PathBuf::new());
+        let mut board = Board::new(Paths::new(""), PathBuf::new());
         board.layers = Rc::new(Layers::new(&map, &board.saved));
         board.map = Load::Ready(Rc::new(map));
         assert!(nearest(&board).is_empty());

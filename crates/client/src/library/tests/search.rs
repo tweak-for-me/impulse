@@ -11,7 +11,7 @@ fn the_launchers_edition_name_finds_the_installed_row_without_changing_its_sort_
     let mut install = found(Origin::Launcher(game.store_ids[0].clone()), "c:/games/mafia", &[(&game.id, None)]);
     install.install.label = Some("Mafia III: Definitive Edition".into());
     let all = Arc::new(vec![game]);
-    let library = list(&all, vec![install], vec![], vec![], &paths());
+    let library = list(&all, vec![install], vec![], vec![], &temp_paths());
     let row = &library.games[0];
     assert!(row.search.contains("definitive edition"));
     assert_eq!(by_name(&row.search, "mafia iii"), std::cmp::Ordering::Equal);
@@ -35,7 +35,7 @@ fn a_pick_keeps_the_launchers_aliases_once_each_in_catalog_order() {
     install.install.aliases = vec![StoreId::parse("uwp:FAMILY").unwrap(), StoreId::parse("gog:1").unwrap()];
     let exe = found(Origin::Picked("c:/custom/game.exe".into()), "c:/custom", &[(&all[0].id, None)]);
     let pick = Pick { key: GameId::of(&install.install), record: None, found: Some(exe), used: true };
-    let games = list(&all, vec![install], vec![pick], vec![], &paths());
+    let games = list(&all, vec![install], vec![pick], vec![], &temp_paths());
     let finds = games.finds();
     assert_eq!(finds.len(), 1);
     assert_eq!(finds[0].search, "base\nvia\nboth\nalias");
@@ -47,7 +47,7 @@ fn equal_title_ids_from_different_sources_do_not_share_an_edition() {
     let other = model::Game { id: Ref::parse("other:1").unwrap(), ..base.clone() };
     let all = Arc::new(vec![base, other, edition("Deluxe", "gog:1")]);
     let install = gog(&[(&all[0].id, None), (&all[1].id, None)]);
-    let finds = list(&all, vec![install], vec![], vec![], &paths()).finds();
+    let finds = list(&all, vec![install], vec![], vec![], &temp_paths()).finds();
     assert_eq!(finds.len(), 3);
     assert_eq!(searched(&finds, "deluxe"), [2]);
     assert_eq!(finds[2].row, None);
@@ -60,7 +60,7 @@ fn a_lone_pick_hides_its_title_and_takes_precedence_over_a_store_match() {
     let all = Arc::new(vec![edition("Base", "gog:1"), picked, sibling, edition("Held", "gog:1")]);
     let exe = found(Origin::Picked("c:/custom/game.exe".into()), "c:/custom", &[(&all[1].id, None), (&all[3].id, None)]);
     let pick = Pick { key: GameId::of(&exe.install), record: None, found: Some(exe), used: true };
-    let games = list(&all, vec![gog(&[(&all[0].id, None)])], vec![pick], vec![], &paths());
+    let games = list(&all, vec![gog(&[(&all[0].id, None)])], vec![pick], vec![], &temp_paths());
     let finds = games.finds();
     assert_eq!(finds.len(), 2);
     assert_eq!(finds[0].search, "base");
@@ -103,4 +103,22 @@ fn another_stores_trainer_stands_out_only_over_a_live_own_one() {
     let mut retired = catalog();
     retired[1].trainer.as_mut().unwrap().retired = true;
     assert!(!misses(retired, &[1], false, "wand:3"), "its own is given up");
+}
+
+#[test]
+fn the_search_holds_the_listed_games_and_a_record_per_other_title_with_a_trainer_steams_first() {
+    let mut all = catalog();
+    all[0].exe = Some("echoes.exe".into());
+    all.extend([record("wand:6", "x", "epic:6", Some(&[1])), record("wand:7", "x", "steam:7", Some(&[1]))]);
+    // Another title's record of the listed install, with its files: the listed game stands for that title.
+    let edition =
+        model::Game { name: "Chained Echoes: Deluxe".into(), ..with_exe(record("wand:8", "dx", "gog:1", Some(&[1])), "Echoes.exe") };
+    all.extend([edition, record("wand:9", "dx", "steam:9", Some(&[1]))]);
+    // A collection's other game shares the store id, not the files.
+    all.push(with_exe(record("wand:10", "pack", "gog:1", Some(&[1])), "other.exe"));
+    let list = listed(all, None);
+    let finds: Vec<_> = list.finds().iter().map(|find| (list.catalog[find.at.unwrap()].id.to_string(), find.row.is_some())).collect();
+    let row = |id: &str, listed| (id.to_owned(), listed);
+    assert_eq!(finds, [row("wand:1", true), row("wand:3", false), row("wand:7", false), row("wand:10", false)]);
+    assert_eq!(searched(&list.finds(), "deluxe"), [0], "the edition's name finds the install standing for it");
 }

@@ -29,6 +29,7 @@ pub const UPDATE_LATER: Key = Key("update-later");
 pub const UPDATE_RESTART: Key = Key("update-restart");
 pub const UPDATE_CLOSE: Key = Key("update-close");
 pub const UPDATE_BUSY: Key = Key("update-busy");
+pub const UPDATE_AT_QUIT: Key = Key("update-at-quit");
 pub const UPDATE_NO_NOTES: Key = Key("update-no-notes");
 pub const UPDATE_CHIP_AVAILABLE: Key = Key("update-chip-available");
 pub const UPDATE_CHIP_DOWNLOADING: Key = Key("update-chip-downloading");

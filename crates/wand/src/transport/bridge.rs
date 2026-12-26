@@ -3,13 +3,14 @@
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex, mpsc::SyncSender},
+    sync::{Arc, mpsc::SyncSender},
     time::{Duration, Instant},
 };
 
 use anyhow::{Result, anyhow};
 use futures::channel::oneshot;
 use model::{Failure, FailureKind};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tao::{
     event::{Event, StartCause, WindowEvent},
@@ -18,10 +19,7 @@ use tao::{
 };
 
 use super::{Answer, Challenge, Cmd, Job, Request, Response, offline, webview::Browser};
-use crate::{
-    lock,
-    texts::{PROBE_FAILED, PROBE_OK, text},
-};
+use crate::texts::{PROBE_FAILED, PROBE_OK, text};
 
 /// The requests the page has, by their call's id: who waits, and until when.
 type Pending = Arc<Mutex<HashMap<u64, (oneshot::Sender<Result<Response>>, Instant)>>>;
@@ -135,10 +133,10 @@ impl Bridge {
                 Job::Fetch(request, tx) => {
                     self.next_id += 1;
                     let id = self.next_id;
-                    lock(&self.pending).insert(id, (tx, Instant::now() + REQUEST_TIMEOUT));
+                    self.pending.lock().insert(id, (tx, Instant::now() + REQUEST_TIMEOUT));
                     let sent = serde_json::to_string(&Call { id, request: &request })
                         .is_ok_and(|json| browser.evaluate(&format!("impulse({json})")));
-                    if !sent && let Some((tx, _)) = lock(&self.pending).remove(&id) {
+                    if !sent && let Some((tx, _)) = self.pending.lock().remove(&id) {
                         let _ = tx.send(Err(offline("webview dispatch failed")));
                     }
                 }
@@ -192,7 +190,7 @@ impl Bridge {
         for job in self.queue.drain(..) {
             job.fail(offline(why));
         }
-        for (_, (tx, _)) in lock(&self.pending).drain() {
+        for (_, (tx, _)) in self.pending.lock().drain() {
             let _ = tx.send(Err(offline(why)));
         }
         if let Some((challenge, _)) = self.challenge.take() {
@@ -229,7 +227,7 @@ impl Bridge {
 
     /// When the first of what the page has is late.
     fn deadline(&self) -> Option<Instant> {
-        lock(&self.pending).values().map(|(_, at)| *at).chain(self.challenge.as_ref().map(|(_, at)| *at)).min()
+        self.pending.lock().values().map(|(_, at)| *at).chain(self.challenge.as_ref().map(|(_, at)| *at)).min()
     }
 
     fn wake_at(&self) -> Option<Instant> {
@@ -259,7 +257,7 @@ fn reply(pending: &Pending, raw: &[u8]) {
     let Ok(reply) = serde_json::from_slice::<Reply>(raw) else {
         return;
     };
-    if let Some((tx, _)) = lock(pending).remove(&reply.id) {
+    if let Some((tx, _)) = pending.lock().remove(&reply.id) {
         let _ = tx.send(reply.result());
     }
 }
@@ -370,11 +368,11 @@ mod tests {
         let (tx, mut answered) = oneshot::channel();
         let (job, mut queued) = fetch("a");
         bridge.challenge = Some((shown, later()));
-        lock(&bridge.pending).insert(1, (tx, later()));
+        bridge.pending.lock().insert(1, (tx, later()));
         bridge.queue.push(job);
         bridge.wake();
         assert!(answered.try_recv().unwrap().is_none(), "nobody is late yet");
-        lock(&bridge.pending).values_mut().for_each(|(_, at)| *at = Instant::now());
+        bridge.pending.lock().values_mut().for_each(|(_, at)| *at = Instant::now());
         bridge.wake();
         assert!(answered.try_recv().unwrap().unwrap().is_err());
         assert!(queued.try_recv().unwrap().unwrap().is_err());

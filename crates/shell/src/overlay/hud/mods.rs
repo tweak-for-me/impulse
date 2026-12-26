@@ -82,11 +82,7 @@ pub(super) fn tweaks(settings: &Entity<Settings>) -> Tweaks {
     let settings = settings.clone();
     Tweaks::new(move |cx| {
         let now = settings.read(cx).prefs().mods;
-        let numbers = pref(&settings, |prefs, on| prefs.mods.numbers = on);
         let hotkeys = pref(&settings, |prefs, on| prefs.mods.hotkeys = on);
-        vec![
-            switch_row("mods-numbers", key::OVERLAY_MODS_NUMBERS, now.numbers, numbers, cx),
-            switch_row("mods-hotkeys", key::OVERLAY_MODS_HOTKEYS, now.hotkeys, hotkeys, cx),
-        ]
+        vec![switch_row("mods-hotkeys", key::OVERLAY_MODS_HOTKEYS, now.hotkeys, hotkeys, cx)]
     })
 }

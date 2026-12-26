@@ -5,6 +5,7 @@ use std::{fs, path::PathBuf};
 use futures::{StreamExt, executor::block_on};
 use model::{Caches, FailureKind, Locale, MapOffer, Maps, Ref, Snapshot, Source, SourceId, Text, Value};
 use serde_json::json;
+use tempfile::TempDir;
 
 use super::*;
 use crate::tests::plugin;
@@ -12,14 +13,15 @@ use crate::tests::plugin;
 struct Fixture {
     root: PathBuf,
     store: Store,
+    _temp: TempDir,
 }
 
 impl Fixture {
-    fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("impulse-store-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+    fn new() -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_owned();
         let store = Store::new(root.join("plugins"), root.join("plugins.lock"), root.join("cache"));
-        Self { root, store }
+        Self { root, store, _temp: temp }
     }
 
     /// A copy of the test guest in `pick/<name>`, its manifest changed by `change`.
@@ -48,12 +50,6 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-    }
-}
-
 fn id() -> SourceId {
     SourceId::new("plugin-test-guest").unwrap()
 }
@@ -67,14 +63,14 @@ fn answer(plugin: &Plugin) {
 
 #[test]
 fn an_installed_plugin_opens_and_a_file_changed_after_install_makes_open_refuse() {
-    let fixture = Fixture::new("open");
+    let fixture = Fixture::new();
     fixture.install(&fixture.pick("a", |_| {}));
     let plugin = fixture.store.open(&id()).unwrap();
     assert_eq!(plugin.id(), id());
     let installed = &fixture.store.list()[0];
     assert_eq!((installed.name.as_str(), installed.version.as_str(), installed.enabled), ("Test guest", "1.0.0", true));
     assert_eq!(installed.hosts, ["*.tiles.example.com", "tiles.example.com"]);
-    let folder = fixture.root.join("plugins").join(&fixture.store.state().lock.plugins["plugin-test-guest"].dir);
+    let folder = fixture.root.join("plugins").join(&fixture.store.state.lock().lock.plugins["plugin-test-guest"].dir);
     for (what, change) in [("a changed file", 0), ("a file added", 1), ("a file gone", 2)] {
         let file = folder.join("locales/en.ftl");
         let extra = folder.join("locales/fr.ftl");
@@ -99,7 +95,7 @@ fn an_installed_plugin_opens_and_a_file_changed_after_install_makes_open_refuse(
 
 #[test]
 fn a_pick_changed_between_inspect_and_install_is_refused() {
-    let fixture = Fixture::new("changed");
+    let fixture = Fixture::new();
     let pick = fixture.pick("a", |_| {});
     let approval = fixture.store.inspect(&pick).unwrap();
     fs::write(pick.join("locales/en.ftl"), "level-label = Changed").unwrap();
@@ -109,7 +105,7 @@ fn a_pick_changed_between_inspect_and_install_is_refused() {
 
 #[test]
 fn an_update_keeps_the_values_removes_the_old_folder_and_reports_what_it_widens() {
-    let fixture = Fixture::new("update");
+    let fixture = Fixture::new();
     fixture.install(&fixture.pick("v1", |_| {}));
     fixture.store.set_value(&id(), "level", Value::Number(7.)).unwrap();
     let before = fixture.folders();
@@ -129,14 +125,14 @@ fn an_update_keeps_the_values_removes_the_old_folder_and_reports_what_it_widens(
     assert_eq!((installed.version.as_str(), installed.values[0].clone()), ("2.0.0", Value::Number(7.)));
     assert_eq!(installed.hosts, ["tiles.example.com", "new.example.com"]);
     assert!(fixture.store.open(&id()).is_ok());
-    let fresh = Fixture::new("fresh");
+    let fresh = Fixture::new();
     let approval = fresh.store.inspect(&v2).unwrap();
     assert_eq!((approval.replaces, approval.widened), (None, Vec::<String>::new()));
 }
 
 #[test]
 fn installing_the_same_bytes_again_works() {
-    let fixture = Fixture::new("again");
+    let fixture = Fixture::new();
     let pick = fixture.pick("a", |_| {});
     fixture.install(&pick);
     let folders = fixture.folders();
@@ -148,10 +144,10 @@ fn installing_the_same_bytes_again_works() {
 
 #[test]
 fn installing_the_same_pick_again_repairs_a_damaged_folder() {
-    let fixture = Fixture::new("repair");
+    let fixture = Fixture::new();
     let pick = fixture.pick("a", |_| {});
     fixture.install(&pick);
-    let folder = fixture.root.join("plugins").join(&fixture.store.state().lock.plugins["plugin-test-guest"].dir);
+    let folder = fixture.root.join("plugins").join(&fixture.store.state.lock().lock.plugins["plugin-test-guest"].dir);
     fs::write(folder.join("locales/en.ftl"), "level-label = Damaged").unwrap();
     assert!(fixture.store.open(&id()).is_err());
     fixture.install(&pick);
@@ -161,7 +157,7 @@ fn installing_the_same_pick_again_repairs_a_damaged_folder() {
 
 #[test]
 fn a_module_that_does_not_compile_is_refused_before_anything_is_installed() {
-    let fixture = Fixture::new("garbage");
+    let fixture = Fixture::new();
     let pick = fixture.pick("a", |_| {});
     fs::write(pick.join("impulse_test_guest.wasm"), b"not a module").unwrap();
     assert_eq!(fixture.store.inspect(&pick).err().map(|e| e.kind), Some(FailureKind::Refused));
@@ -170,7 +166,7 @@ fn a_module_that_does_not_compile_is_refused_before_anything_is_installed() {
 
 #[test]
 fn a_module_without_the_abi_is_refused_before_anything_is_installed() {
-    let fixture = Fixture::new("empty");
+    let fixture = Fixture::new();
     let pick = fixture.pick("a", |_| {});
     fs::write(pick.join("impulse_test_guest.wasm"), wat::parse_str("(module)").unwrap()).unwrap();
     let failure = fixture.store.inspect(&pick).err().unwrap();
@@ -181,7 +177,7 @@ fn a_module_without_the_abi_is_refused_before_anything_is_installed() {
 
 #[test]
 fn a_remove_whose_lock_cannot_be_saved_fails_and_deletes_nothing() {
-    let fixture = Fixture::new("remove-unsaved");
+    let fixture = Fixture::new();
     fixture.install(&fixture.pick("a", |_| {}));
     let plugin = fixture.store.open(&id()).unwrap();
     answer(&plugin);
@@ -198,10 +194,10 @@ fn a_remove_whose_lock_cannot_be_saved_fails_and_deletes_nothing() {
 
 #[test]
 fn a_file_where_the_folder_goes_is_replaced_and_a_matching_folder_is_kept_untouched() {
-    let fixture = Fixture::new("target");
+    let fixture = Fixture::new();
     let pick = fixture.pick("a", |_| {});
     fixture.install(&pick);
-    let name = fixture.store.state().lock.plugins["plugin-test-guest"].dir.clone();
+    let name = fixture.store.state.lock().lock.plugins["plugin-test-guest"].dir.clone();
     let target = fixture.root.join("plugins").join(&name);
     fixture.store.set_enabled(&id(), false);
     let bundle = Bundle::read(&pick).unwrap();
@@ -215,8 +211,7 @@ fn a_file_where_the_folder_goes_is_replaced_and_a_matching_folder_is_kept_untouc
 
 #[test]
 fn a_lock_that_cannot_be_saved_fails_the_install_and_leaves_no_new_folder() {
-    let fixture = Fixture::new("unsaved");
-    fs::create_dir_all(&fixture.root).unwrap();
+    let fixture = Fixture::new();
     fs::write(fixture.root.join("plugins.lock"), r#"{"version":3}"#).unwrap();
     let store = Store::new(fixture.root.join("plugins"), fixture.root.join("plugins.lock"), fixture.root.join("cache"));
     let pick = fixture.pick("a", |_| {});
@@ -227,9 +222,9 @@ fn a_lock_that_cannot_be_saved_fails_the_install_and_leaves_no_new_folder() {
 
 #[test]
 fn a_manifest_that_differs_from_the_lock_is_refused_by_list_and_set_value() {
-    let fixture = Fixture::new("manifest");
+    let fixture = Fixture::new();
     fixture.install(&fixture.pick("a", |_| {}));
-    let folder = fixture.root.join("plugins").join(&fixture.store.state().lock.plugins["plugin-test-guest"].dir);
+    let folder = fixture.root.join("plugins").join(&fixture.store.state.lock().lock.plugins["plugin-test-guest"].dir);
     let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(folder.join("manifest.json")).unwrap()).unwrap();
     manifest["name"] = json!("Other");
     fs::write(folder.join("manifest.json"), serde_json::to_vec(&manifest).unwrap()).unwrap();
@@ -241,7 +236,7 @@ fn a_manifest_that_differs_from_the_lock_is_refused_by_list_and_set_value() {
 
 #[test]
 fn remove_leaves_no_folder_lock_entry_values_or_answers_and_a_call_in_flight_does_not_bring_them_back() {
-    let fixture = Fixture::new("remove");
+    let fixture = Fixture::new();
     fixture.install(&fixture.pick("a", |_| {}));
     fixture.store.set_value(&id(), "night", Value::Switch(true)).unwrap();
     let plugin = fixture.store.open(&id()).unwrap();
@@ -267,7 +262,7 @@ fn remove_leaves_no_folder_lock_entry_values_or_answers_and_a_call_in_flight_doe
 
 #[test]
 fn a_value_is_saved_only_for_a_known_setting_it_fits_and_reaches_the_list() {
-    let fixture = Fixture::new("values");
+    let fixture = Fixture::new();
     fixture.install(&fixture.pick("a", |_| {}));
     let refused = |setting: &str, value: Value| fixture.store.set_value(&id(), setting, value).err().map(|e| e.kind);
     assert_eq!(refused("nope", Value::Number(1.)), Some(FailureKind::Refused));
@@ -290,7 +285,7 @@ fn a_value_is_saved_only_for_a_known_setting_it_fits_and_reaches_the_list() {
 
 #[test]
 fn a_plugin_that_kept_answers_lists_their_size_and_clears_them() {
-    let fixture = Fixture::new("stores");
+    let fixture = Fixture::new();
     fixture.install(&fixture.pick("a", |_| {}));
     let plugin = fixture.store.open(&id()).unwrap();
     answer(&plugin);

@@ -1,9 +1,9 @@
 use std::{
-    fs, io,
+    fs,
     net::TcpListener,
     path::PathBuf,
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -13,6 +13,7 @@ use std::{
 use blocking::unblock;
 use futures::FutureExt;
 use model::{Consent, Failure, FailureKind};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use ureq::Agent;
 
@@ -53,10 +54,6 @@ struct State {
     epoch: u64,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// Ends the wait for the browser when the sign-in's future is dropped.
 struct Stop(Arc<AtomicBool>);
 
@@ -77,12 +74,12 @@ impl Inner {
     }
 
     pub fn account(&self) -> Option<String> {
-        lock(&self.state).saved.as_ref().map(|saved| saved.email.clone())
+        self.state.lock().saved.as_ref().map(|saved| saved.email.clone())
     }
 
     /// What a call that starts now is bound to.
     pub fn epoch(&self) -> u64 {
-        lock(&self.state).epoch
+        self.state.lock().epoch
     }
 
     fn signed_out() -> Failure {
@@ -93,7 +90,7 @@ impl Inner {
     fn token(&self, epoch: u64) -> Result<String, Failure> {
         // The token while it lasts, else the sign-in to renew it with.
         let held = || {
-            let state = lock(&self.state);
+            let state = self.state.lock();
             if state.epoch != epoch {
                 return Err(Self::signed_out());
             }
@@ -104,14 +101,14 @@ impl Inner {
         if let (Some(token), _) = held()? {
             return Ok(token);
         }
-        let _one = lock(&self.renewal);
+        let _one = self.renewal.lock();
         let saved = match held()? {
             (Some(token), _) => return Ok(token),
             (None, saved) => saved.ok_or_else(Self::signed_out)?,
         };
         match oauth::refresh(&self.service, &saved.refresh_token) {
             Ok(tokens) => {
-                let mut state = lock(&self.state);
+                let mut state = self.state.lock();
                 if state.epoch != epoch {
                     return Err(Self::signed_out());
                 }
@@ -134,9 +131,9 @@ impl Inner {
 
     /// Ends the sign-in, only the one `only` names when given. What was kept.
     fn forget(&self, only: Option<u64>) -> Option<Saved> {
-        let _alone = lock(&self.transition);
+        let _alone = self.transition.lock();
         let saved = {
-            let mut state = lock(&self.state);
+            let mut state = self.state.lock();
             if only.is_some_and(|epoch| epoch != state.epoch) {
                 return None;
             }
@@ -144,9 +141,7 @@ impl Inner {
             state.access = None;
             state.saved.take()
         };
-        if let Err(e) = fs::remove_file(&self.file)
-            && e.kind() != io::ErrorKind::NotFound
-        {
+        if let Err(e) = disk::found(fs::remove_file(&self.file)) {
             log::warn!("the sign-in file not removed: {e}");
         }
         saved
@@ -170,7 +165,7 @@ impl Inner {
             let reply = http::read(answer)?;
             if reply.status == 401 && !renewed {
                 renewed = true;
-                let mut state = lock(&self.state);
+                let mut state = self.state.lock();
                 if state.epoch == epoch {
                     state.access = None;
                 }
@@ -211,14 +206,14 @@ impl Inner {
         // The address names the account whose store the app's records are about: without it nothing is kept.
         let email = tokens.id_token.as_deref().and_then(oauth::email_of).ok_or_else(|| failed(FailureKind::Refused, "no address came"))?;
         let saved = Saved { refresh_token, email: email.clone() };
-        let _alone = lock(&self.transition);
+        let _alone = self.transition.lock();
         // The user gave up while Google was answering: no sign-in comes of it. Checked under the lock, so a
         // sign-out that follows the give-up cannot come before the sign-in it meant to end.
         if cancel.load(Ordering::Relaxed) {
             return Err(failed(FailureKind::Refused, "the sign-in was given up"));
         }
         disk::write_sealed(&self.file, &saved).map_err(|e| failed(FailureKind::Internal, format!("keep the sign-in: {e:#}")))?;
-        let mut state = lock(&self.state);
+        let mut state = self.state.lock();
         state.epoch += 1;
         state.access = Some((tokens.access_token.clone(), Instant::now() + Self::lasts(&tokens)));
         state.saved = Some(saved);

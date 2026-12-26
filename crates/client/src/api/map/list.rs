@@ -68,9 +68,7 @@ impl MapIndex {
             changed: matches!(face, CurrentView::Own { changed: true, .. } | CurrentView::Pack { changed: true, .. }),
         }
     }
-}
 
-impl MapIndex {
     /// Moves a screen's search onto this scene: the index of its copy, its scope and the user's pins it finds.
     pub fn adopt(&self, search: &mut Search, content: &Content) {
         search.install(content.haystacks().clone());

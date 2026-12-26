@@ -47,6 +47,16 @@ pub trait Accounts: Source {
     fn log_in(&self, _login: String, _password: String) -> BoxStream<'static, SignIn> {
         stream::iter([SignIn::Failed(Failure::new(FailureKind::Unsupported))]).boxed()
     }
+
+    /// Takes the session of the source's own app on this PC (`Form::app`), after a sign-out too; it ends as `sign_in` does.
+    fn adopt(&self) -> BoxStream<'static, SignIn> {
+        stream::iter([SignIn::Failed(Failure::new(FailureKind::Unsupported))]).boxed()
+    }
+
+    /// Forgets the session here, at the next start too, until the user signs in; the service is not told.
+    fn sign_out(&self) -> BoxFuture<'static, Result<(), Failure>> {
+        future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
+    }
 }
 
 /// A source's sign-in form.
@@ -57,6 +67,8 @@ pub struct Form {
     pub reset: String,
     /// The source's words under the form: other ways in, what an account needs.
     pub notes: Vec<Text>,
+    /// The source's own app was here: its session may be taken (`Accounts::adopt`).
+    pub app: bool,
 }
 
 pub trait Games: Source {
@@ -218,13 +230,19 @@ pub trait Caches: Source {
 
 /// What a source needs on this PC beyond the app, and its download.
 pub trait Setup: Source {
-    /// What is on this PC now, without the network.
+    /// What is on this PC now, without the network; what the network has is as the last `check` found it.
     fn parts(&self) -> BoxFuture<'static, Vec<Part>>;
-    /// `parts` with `newer` set where the network has a newer one the source keeps itself.
-    fn check(&self) -> BoxFuture<'static, Result<Vec<Part>, Failure>>;
-    /// Downloads and installs the newest of `part`. Dropped before `Installing`, it stops and keeps nothing; from
-    /// there it finishes on its own. A stream that ends without `Done` installed nothing.
-    fn get(&self, part: &Ref) -> BoxStream<'static, Step>;
+    /// Asks the network which versions there are: `parts` tells of them from then on.
+    fn check(&self) -> BoxFuture<'static, Result<(), Failure>>;
+    /// Puts `version` of `part` to use (a `Version::label`; `None`: the newest), downloaded and installed first when it
+    /// is not here. Dropped before `Installing`, it stops and keeps nothing; from there it finishes on its own. A
+    /// stream that ends without `Done` changed nothing.
+    fn get(&self, part: &Ref, version: Option<&str>) -> BoxStream<'static, Step>;
+
+    /// Deletes a `removable` version of `part`.
+    fn remove(&self, _part: &Ref, _version: &str) -> BoxFuture<'static, Result<(), Failure>> {
+        future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
+    }
 }
 
 pub struct Part {
@@ -234,14 +252,26 @@ pub struct Part {
     pub about: Text,
     /// The version on this PC; `None`: missing, and what needs it does not work.
     pub found: Option<Text>,
-    /// The version `get` would install over `found` (`check`'s).
+    /// The newest one, when it is not here: `get` would put it to use over `found`.
     pub newer: Option<Text>,
+    /// Those the user may use, newest first; none where there is no choice.
+    pub versions: Vec<Version>,
     /// The maker's own way to it, offered beside `get` while it is missing.
     pub elsewhere: Option<Elsewhere>,
     /// Whether `get` installs it; else only `elsewhere` does.
     pub get: bool,
     /// Only some of the source's work needs it: missing, it is listed, never asked for.
     pub optional: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Version {
+    /// As `Part::found` says it.
+    pub label: String,
+    /// On this PC; else `get` downloads it.
+    pub here: bool,
+    pub used: bool,
+    pub removable: bool,
 }
 
 /// A page where the user gets a part by hand.
@@ -305,6 +335,8 @@ pub enum SignIn {
     Cleared,
     /// Whether the source's own window asks the user to confirm a human check; the sign-in goes on after.
     Confirming(bool),
+    /// The user signed out here: only they sign in again.
+    Out,
     /// No session: signed out, offline or the source cannot start; the failure says which.
     Failed(Failure),
 }
@@ -316,14 +348,18 @@ pub struct Account {
 /// A folder a source reads from, set in Settings.
 pub struct Folder {
     pub id: Ref,
+    /// The part of `Setup` read from it.
+    pub part: Ref,
     pub label: Text,
     pub hint: Text,
     /// The saved choice, else the source's default.
     pub path: Option<PathBuf>,
+    /// What its field says in place of `path`: a folder of the app's own.
+    pub name: Option<Text>,
     /// What `path` holds, or why it cannot be used.
     pub status: Result<Text, Failure>,
     /// Ready picks: a label and a path.
-    pub choices: Vec<(String, PathBuf)>,
+    pub choices: Vec<(Text, PathBuf)>,
     /// The pick `path` lies in.
     pub selected: Option<PathBuf>,
 }

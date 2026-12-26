@@ -58,13 +58,14 @@ impl Cursor {
         cursor
     }
 
-    pub fn device(&self) -> &str {
-        &self.device
-    }
-
     /// Whether `object` was merged here with these bytes.
     pub(super) fn merged(&self, object: &Object) -> bool {
         self.seen.get(&object.handle) == Some(&object.checksum)
+    }
+
+    /// `object` is merged here with these bytes.
+    pub(super) fn took(&mut self, object: Object) {
+        self.seen.insert(object.handle, object.checksum);
     }
 
     /// `object` as this build left it unread with these bytes: `Some(true)` of a newer format, `Some(false)` damaged.

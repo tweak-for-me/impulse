@@ -7,7 +7,6 @@ mod catalog;
 mod install;
 mod locale;
 mod map;
-mod overlay;
 mod provider;
 mod proxy;
 mod run;
@@ -18,7 +17,7 @@ mod tophat;
 mod trainer;
 mod transport;
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub use provider::Wand;
 
@@ -35,14 +34,14 @@ fn engine() -> model::EngineId {
     model::EngineId::new(ENGINE).expect("a valid engine id")
 }
 
+/// How long after 1970 it is now.
+fn now() -> Duration {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()
+}
+
 /// An id from a remote answer that reaches a request's path or a file's name.
 fn safe_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-}
-
-/// The value behind `mutex`, also once a thread panicked while holding it: a run or the bridge goes on.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// A `null` field reads as its default.

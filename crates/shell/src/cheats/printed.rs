@@ -1,6 +1,6 @@
 //! The open game's trainer as the cheat list prints it: its rows, its number fields and the controls it has.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::Rc};
 
 use client::{
     bindings::{self, ValueKey},
@@ -15,7 +15,7 @@ use crate::{
     run::RunId,
     ui::{
         key,
-        text::{number, text, tf},
+        text::{number, t, text, tf},
     },
 };
 
@@ -51,8 +51,10 @@ pub struct Row {
     pub keys: Vec<SharedString>,
     /// Each value key's line ("Set to 2") and cap, in `Sheet::value_keys`' order.
     pub values: Vec<(SharedString, SharedString)>,
+    /// How many keys it has (`Sheet::keys_bound`); none while no key is bound.
+    pub bound: Option<SharedString>,
     pub tip: Option<SharedString>,
-    pub options: std::rc::Rc<[SharedString]>,
+    pub options: Rc<[SharedString]>,
     /// An action's label on its value's row.
     label: Option<SharedString>,
     /// What a cheat that cannot be set is.
@@ -118,6 +120,7 @@ impl Printed {
                     row.freeze = sheet.actions(index).find(|&i| sheet.cheats()[i].kind == Kind::Toggle);
                     let hosted = sheet.actions(index).any(|at| !sheet.hotkeys[at].is_empty());
                     row.bindings = Bindings::for_row(row.keys.len(), hosted);
+                    row.bound = bound(sheet, index);
                 }
                 row
             })
@@ -172,9 +175,10 @@ impl Printed {
     pub fn recap(&mut self, sheet: &Sheet, cx: &App) {
         self.results = None;
         let cheats = sheet.cheats().iter().zip(&sheet.hotkeys).zip(&sheet.value_keys);
-        for (row, ((cheat, slots), keys)) in self.rows.iter_mut().zip(cheats) {
+        for (index, (row, ((cheat, slots), keys))) in self.rows.iter_mut().zip(cheats).enumerate() {
             row.keys = caps(cheat.kind, slots);
             row.values = values(cheat, keys, cx);
+            row.bound = bound(sheet, index);
         }
         index_rows(&mut self.rows, sheet);
     }
@@ -220,8 +224,8 @@ fn index_rows(rows: &mut [Row], sheet: &Sheet) {
     for index in (0..rows.len()).filter(|&i| sheet.primary(i)) {
         let row = &rows[index];
         let mut search = row.name.to_string();
-        let slots = std::iter::once(index)
-            .chain(sheet.actions(index))
+        let slots = sheet
+            .on_row(index)
             .flat_map(|i| sheet.hotkeys[i].iter().zip(&rows[i].keys).filter_map(|(key, cap)| key.is_some().then_some(cap)));
         let values = sheet.value_keys[index].iter().zip(&row.values).filter_map(|(key, (_, cap))| key.chord.is_some().then_some(cap));
         let actions = sheet.actions(index).flat_map(|i| std::iter::once(&rows[i].name).chain(&rows[i].label));
@@ -242,9 +246,9 @@ impl Field {
     }
 }
 
-/// A field that takes a text, or hex bytes: as many as `args.size` allows, which the source checks exactly.
-pub(super) fn text_input(args: &model::Args, window: &mut Window, cx: &mut Context<InputState>) -> InputState {
-    let (bytes, size) = (args.bytes, args.size.map(|size| size as usize));
+/// A field that takes a text, or hex `bytes`: as many as `size` allows, which the source checks exactly.
+pub(super) fn text_input(bytes: bool, size: Option<u32>, window: &mut Window, cx: &mut Context<InputState>) -> InputState {
+    let size = size.map(|size| size as usize);
     InputState::new(window, cx).validate(move |text, _| match bytes {
         // Two digits and a space a byte.
         true => text.bytes().all(|b| b.is_ascii_hexdigit() || b == b' ' || b == b'?') && size.is_none_or(|size| text.len() <= size * 3),
@@ -261,8 +265,12 @@ pub(super) fn number_input(window: &mut Window, cx: &mut Context<InputState>) ->
 // A long dash: a hyphen is too short to sit centered in a cap.
 const UNBOUND: &str = "—";
 
-fn body(chord: &Option<Chord>) -> String {
+pub(super) fn body(chord: &Option<Chord>) -> String {
     chord.map_or_else(|| UNBOUND.to_owned(), |chord| chord.to_string())
+}
+
+fn bound(sheet: &Sheet, index: usize) -> Option<SharedString> {
+    Some(sheet.keys_bound(index)).filter(|&count| count > 0).map(|count| count.to_string().into())
 }
 
 fn caps(kind: Kind, slots: &[Option<Chord>]) -> Vec<SharedString> {
@@ -312,6 +320,15 @@ pub fn section(cheat: &Cheat, cx: &App) -> SharedString {
     }
 }
 
+/// What a mod at `value` is at, as shown; a selection's as `option` names it.
+pub fn worded(cheat: &Cheat, value: f64, option: impl FnOnce(usize) -> SharedString, cx: &App) -> SharedString {
+    match cheat.kind {
+        Kind::Toggle => t(cx, if value == 0. { key::OFF } else { key::ON }),
+        Kind::Selection => cheat.args.option_index(value).map(option).unwrap_or_default(),
+        _ => number(value).into(),
+    }
+}
+
 fn row(cheat: &Cheat, slots: &[Option<Chord>], keys: &[ValueKey], cx: &App) -> Row {
     Row {
         name: cheat.name.clone().into(),
@@ -321,6 +338,7 @@ fn row(cheat: &Cheat, slots: &[Option<Chord>], keys: &[ValueKey], cx: &App) -> R
         section: section(cheat, cx),
         keys: caps(cheat.kind, slots),
         values: values(cheat, keys, cx),
+        bound: None,
         tip: cheat.instructions.clone().or_else(|| cheat.description.clone()).filter(|text| !text.is_empty()).map(SharedString::from),
         options: cheat.args.options.iter().cloned().map(SharedString::from).collect(),
         label: cheat.shown.action.as_ref().map(|(_, label)| text(cx, label)),

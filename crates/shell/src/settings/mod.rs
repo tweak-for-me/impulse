@@ -1,5 +1,6 @@
 //! The user's preferences in `settings.json` and the look in `theme.json`, kept here alone, and the Settings dialog.
 
+mod app;
 mod appearance;
 mod choices;
 mod folders;
@@ -7,8 +8,11 @@ mod index;
 mod language;
 mod look;
 mod proxy;
+mod rows;
 mod search;
 mod sources;
+#[cfg(test)]
+mod tests;
 mod view;
 
 use std::{
@@ -37,7 +41,9 @@ use client::{
 use folders::Shown;
 pub(super) use folders::{FolderSet, Folders};
 pub(super) use index::{Listed, Setting, TabView, setting, setting_about};
-pub(super) use view::{Destination as SettingsLink, Looked, SettingsView, Tab as SettingsTab, Tabs, entry, entry_with, label, row};
+pub(super) use rows::{entry, entry_with, label, row};
+pub(super) use sources::{Owned as SourcesOwned, SourcesView};
+pub(super) use view::{Destination as SettingsLink, Looked, SettingsView, Tab as SettingsTab, Tabs};
 
 use super::{
     sources::{Sources, SourcesChanged},
@@ -168,13 +174,23 @@ pub struct Prefs {
     /// The wheel's glide, 0 to 100 at 2 ms a step; `None` the default.
     #[serde(skip_serializing_if = "Option::is_none")]
     smooth_scroll: Option<u32>,
+    /// How far the wheel goes, in percent of what Windows asks for; `None` is as Windows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scroll_speed: Option<u32>,
 }
 
 const MAX_GLIDE: u32 = 100;
+/// The least and the most, by `SPEED_STEP`.
+const SPEED: (u32, u32) = (50, 400);
+const SPEED_STEP: u32 = 25;
 
 impl Prefs {
     fn smooth_scroll(&self) -> u32 {
         self.smooth_scroll.unwrap_or(35).min(MAX_GLIDE)
+    }
+
+    fn scroll_speed(&self) -> u32 {
+        self.scroll_speed.unwrap_or(100).clamp(SPEED.0, SPEED.1)
     }
 
     /// The overlay of a game with no mode of its own: IN-GAME until chosen.
@@ -225,7 +241,7 @@ pub struct Settings {
     overrides: Option<String>,
     request_id: u64,
     _load: Task<()>,
-    _smooth: Task<()>,
+    _scrolling: Task<()>,
 }
 
 impl Settings {
@@ -247,11 +263,11 @@ impl Settings {
             overrides: None,
             request_id: 0,
             _load: Task::ready(()),
-            _smooth: Task::ready(()),
+            _scrolling: Task::ready(()),
         };
         settings.take_older_acceptance();
         settings.commit(cx);
-        settings.apply_smooth(cx);
+        settings.apply_scrolling(cx);
         // Closing the last window can release Settings before the app quits. Tray quit skips drops.
         cx.on_release(|settings, _| settings.prefs.flush()).detach();
         cx.on_app_quit(|settings, _| {
@@ -344,21 +360,18 @@ impl Settings {
     }
 
     /// Apply each drag sample without publishing a new theme or writing on every tick.
-    fn set_smooth_scroll(&mut self, value: u32, cx: &mut Context<Self>) {
-        let value = value.min(MAX_GLIDE);
-        if value == self.prefs.smooth_scroll() {
-            return;
-        }
-        self.prefs.get_mut().smooth_scroll = Some(value);
-        self.apply_smooth(cx);
-        self._smooth = cx.spawn(async move |settings, cx| {
+    fn set_scrolling(&mut self, set: impl FnOnce(&mut Prefs), cx: &mut Context<Self>) {
+        set(self.prefs.get_mut());
+        self.apply_scrolling(cx);
+        self._scrolling = cx.spawn(async move |settings, cx| {
             cx.background_executor().timer(look::SETTLE).await;
             settings.update(cx, |settings, _| settings.prefs.flush()).ok();
         });
     }
 
-    fn apply_smooth(&self, cx: &mut App) {
+    fn apply_scrolling(&self, cx: &mut App) {
         set_glide(Duration::from_millis(u64::from(self.prefs.smooth_scroll()) * 2), cx);
+        cx.set_wheel_speed(self.prefs.scroll_speed() as f32 / 100.);
     }
 
     /// The one UI-thread commit for language, overrides and source catalogs.
@@ -406,6 +419,3 @@ fn fonts(language: Language) -> Patch {
     }
     patch
 }
-
-#[cfg(test)]
-mod tests;

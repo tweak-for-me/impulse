@@ -14,6 +14,8 @@ use windows_sys::Win32::Security::Cryptography::{
     CryptMsgUpdate, PKCS_7_ASN_ENCODING, X509_ASN_ENCODING,
 };
 
+use crate::stores::xbox::MANIFEST;
+
 const RFC3161_COUNTERSIGNATURE: &[u8] = b"1.3.6.1.4.1.311.3.3.1";
 
 /// `file` is relative to `location`. `packaged`: an Xbox install, whose files may refuse to be read (blocking).
@@ -37,7 +39,7 @@ pub fn build(location: &Path, file: &str, packaged: bool) -> Option<u32> {
         return read;
     }
     // A package's unreadable file gives its last write time; a missing `.p7x` gives the manifest's.
-    if kind == "p7x" && missing_p7x { modified(&location.join(crate::xbox::MANIFEST)) } else { modified(&path) }
+    if kind == "p7x" && missing_p7x { modified(&location.join(MANIFEST)) } else { modified(&path) }
 }
 
 fn head(path: &Path) -> Option<[u8; 14]> {
@@ -182,16 +184,15 @@ mod tests {
 
     #[test]
     fn an_unreadable_package_file_gives_its_write_time() {
-        let dir = std::env::temp_dir().join(format!("impulse-version-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         fs::write(dir.join("game.exe"), b"not a PE").unwrap();
-        assert_eq!(build(&dir, "game.exe", false), None);
-        assert!(build(&dir, "game.exe", true).is_some_and(|time| time > 1_700_000_000));
+        assert_eq!(build(dir, "game.exe", false), None);
+        assert!(build(dir, "game.exe", true).is_some_and(|time| time > 1_700_000_000));
         fs::write(dir.join("AppxManifest.xml"), b"<Package/>").unwrap();
-        assert!(build(&dir, "AppxSignature.p7x", true).is_some(), "no signature: the manifest's time");
+        assert!(build(dir, "AppxSignature.p7x", true).is_some(), "no signature: the manifest's time");
         fs::write(dir.join("AppxSignature.p7x"), b"unreadable signature").unwrap();
-        assert_eq!(build(&dir, "AppxSignature.p7x", true), modified(&dir.join("AppxSignature.p7x")));
-        assert_eq!(build(&dir, "AppxSignature.p7x", false), None);
-        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(build(dir, "AppxSignature.p7x", true), modified(&dir.join("AppxSignature.p7x")));
+        assert_eq!(build(dir, "AppxSignature.p7x", false), None);
     }
 }

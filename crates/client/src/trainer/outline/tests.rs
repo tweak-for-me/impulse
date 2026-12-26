@@ -47,17 +47,16 @@ fn short(line: Line) -> String {
 #[test]
 fn auto_counts_primary_rows_and_old_profiles_default_to_auto() {
     let old: TrainerProfile = serde_json::from_str(r#"{"save_mods":true}"#).unwrap();
-    assert_eq!(old.numbers, None);
     assert_eq!(old.layout, ModLayout::Auto);
     for (count, layout) in [(79, ModLayout::List), (80, ModLayout::Table), (2000, ModLayout::Table)] {
         assert_eq!(old.layout.resolve(count), layout);
         assert_eq!(ModLayout::List.resolve(count), ModLayout::List);
         assert_eq!(ModLayout::Table.resolve(count), ModLayout::Table);
     }
-    let dense: TrainerProfile = serde_json::from_str(r#"{"layout":"dense","numbers":false,"save_mods":true}"#).unwrap();
+    let dense: TrainerProfile = serde_json::from_str(r#"{"layout":"dense","save_mods":true}"#).unwrap();
     let read = serde_json::to_value(&dense).unwrap();
     assert_eq!(read["layout"], "table");
-    assert_eq!((dense.layout, dense.numbers, dense.save_mods), (ModLayout::Table, Some(false), true));
+    assert_eq!((dense.layout, dense.save_mods), (ModLayout::Table, true));
 }
 
 #[test]

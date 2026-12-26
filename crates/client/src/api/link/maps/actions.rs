@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{Ask, Seen, View, Views, Watch, Watcher, Watches, lock};
+use super::{Ask, Seen, View, Views, Watch, Watcher, Watches};
 use crate::api::map::{MapAction, MapPlayer};
 
 impl Watcher {
@@ -30,7 +30,7 @@ impl Watches {
 
 impl Seen {
     pub fn map_active(&self, scene: u32, on: bool) {
-        let mut board = lock(&self.board);
+        let mut board = self.board.lock();
         if board.maps.ready != Some(scene) {
             return;
         }
@@ -46,7 +46,7 @@ impl Seen {
     }
 
     pub fn map_action(&self, scene: u32, request: u32, pin: u32, action: MapAction) -> Option<Ask> {
-        let mut board = lock(&self.board);
+        let mut board = self.board.lock();
         if board.maps.ready? != scene {
             return None;
         }
@@ -63,15 +63,15 @@ impl Seen {
 
 impl Views {
     pub fn map_active(&self) -> bool {
-        lock(&self.0).maps.sockets.values().any(|w| w.active)
+        self.0.lock().maps.sockets.values().any(|w| w.active)
     }
 
     pub fn map_request(&self, watch: Watch, scene: u32, request: u32) -> Option<u32> {
-        Some(lock(&self.0).maps.requester(watch, scene, request)?.device)
+        Some(self.0.lock().maps.requester(watch, scene, request)?.device)
     }
 
     pub fn map_result(&self, watch: Watch, scene: u32, request: u32, ok: bool, progress: Option<u32>) {
-        let mut board = lock(&self.0);
+        let mut board = self.0.lock();
         let Some(watcher) = board.maps.requester(watch, scene, request) else { return };
         watcher.pending = false;
         watcher.result.set(serde_json::to_string(&View::MapResult { scene, request, ok, progress }).ok().map(Into::into));
@@ -82,7 +82,7 @@ impl Views {
         let scene = player.scene;
         let Ok(json) = serde_json::to_string(&View::MapPlayer { player }) else { return };
         let json: Arc<str> = json.into();
-        let mut board = lock(&self.0);
+        let mut board = self.0.lock();
         if board.maps.ready != Some(scene) {
             return;
         }

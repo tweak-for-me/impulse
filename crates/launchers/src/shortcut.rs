@@ -51,8 +51,8 @@ mod tests {
 
     #[test]
     fn a_shortcut_gives_its_target() {
-        let (dir, exe) = (env::temp_dir().join(format!("launchers-shortcut-{}", std::process::id())), env::current_exe().unwrap());
-        std::fs::create_dir_all(&dir).unwrap();
+        let (temp, exe) = (tempfile::tempdir().unwrap(), env::current_exe().unwrap());
+        let dir = temp.path();
         let link = dir.join("game.lnk");
         // SAFETY: plain calls on this test's thread; the objects are released on drop.
         unsafe {
@@ -63,6 +63,5 @@ mod tests {
         }
         assert_eq!(shortcut(&link), Some(exe));
         assert_eq!(shortcut(&dir.join("none.lnk")), None);
-        std::fs::remove_dir_all(dir).ok();
     }
 }

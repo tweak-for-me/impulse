@@ -12,7 +12,8 @@ use gpui_kit::{
 use tweak_ui::{tokens, widgets::scroll_area};
 
 use super::{
-    CELL, HIDDEN, Shape, Sidebar,
+    CELL, Shape, Sidebar,
+    entries::HIDDEN,
     row::{TITLE, section_title},
 };
 use crate::ui::{key, text::t};

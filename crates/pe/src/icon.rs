@@ -64,7 +64,7 @@ fn assemble(resources: &[u8], root: u32) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, process};
+    use std::fs;
 
     use super::*;
 
@@ -143,8 +143,8 @@ mod tests {
 
     #[test]
     fn a_group_is_assembled_from_its_own_languages_icons_without_those_it_lacks() {
-        let dir = env::temp_dir().join(format!("impulse-pe-icon-{}", process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let exe = dir.join("game.exe");
         fs::write(&exe, image(Some(&resources()))).unwrap();
         let mut expected = vec![0, 0, 1, 0, 1, 0, 32, 32, 0, 0, 0, 0, 0, 0];
@@ -156,7 +156,6 @@ mod tests {
         fs::write(&exe, b"not an image at all, just text padding to 64 bytes......").unwrap();
         assert_eq!(icon(&exe).unwrap(), None, "not a PE");
         assert!(icon(&dir.join("missing.exe")).is_err());
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -1,12 +1,12 @@
 //! A typed JSON file the app keeps: `client`'s and `plugins`' files alike.
 
 use std::{
-    fs, io,
+    fs,
     ops::Deref,
     path::{Path, PathBuf},
 };
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
@@ -27,27 +27,10 @@ pub struct Stored<T> {
 
 impl<T: Serialize + DeserializeOwned + Default> Stored<T> {
     pub fn load(file: PathBuf) -> Self {
-        let (value, saves) = match fs::read(&file) {
-            Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
-                Ok(json) => match current(json).and_then(|json| serde_json::from_value(json).ok()) {
-                    Some(value) => (value, true),
-                    None => {
-                        log::warn!("{} is not this version's: kept as it is, changes are not saved", file.display());
-                        (T::default(), false)
-                    }
-                },
-                // Saved only once moved: a failed move must not lose the damaged copy.
-                Err(_) => match fs::rename(&file, file.with_extension("damaged.json")) {
-                    Ok(()) => (T::default(), true),
-                    Err(e) => {
-                        log::warn!("{} not moved aside: {e}", file.display());
-                        (T::default(), false)
-                    }
-                },
-            },
-            Err(e) if e.kind() == io::ErrorKind::NotFound => (T::default(), true),
+        let (value, saves) = match open(&file) {
+            Ok(value) => (value.unwrap_or_default(), true),
             Err(e) => {
-                log::warn!("{} not read: {e}", file.display());
+                log::warn!("{} {e:#}", file.display());
                 (T::default(), false)
             }
         };
@@ -132,6 +115,17 @@ impl<T: Serialize + DeserializeOwned + Default> Stored<T> {
     }
 }
 
+/// The value in `file`, `None` if it has none for the defaults to replace; an error says why the file stays as it is.
+fn open<T: DeserializeOwned>(file: &Path) -> Result<Option<T>> {
+    let Some(bytes) = crate::found(fs::read(file)).context("not read")? else { return Ok(None) };
+    let Ok(json) = serde_json::from_slice(&bytes) else {
+        fs::rename(file, file.with_extension("damaged.json")).context("not moved aside")?;
+        return Ok(None);
+    };
+    let value = current(json).and_then(|json| serde_json::from_value(json).ok());
+    value.map(Some).context("is not this version's: kept as it is, changes are not saved")
+}
+
 /// Stamps `object` with `VERSION` and saves it via `replace`.
 pub fn write_versioned(file: &Path, mut object: Map<String, Value>) -> Result<()> {
     object.insert("version".into(), VERSION.into());
@@ -180,12 +174,6 @@ mod tests {
         text: String,
     }
 
-    fn dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("impulse-stored-{name}-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     fn edited(file: &Path) -> String {
         Stored::<Note>::load(file.to_owned()).edit(|note| note.text = "new".into());
         fs::read_to_string(file).unwrap()
@@ -193,19 +181,20 @@ mod tests {
 
     #[test]
     fn an_object_carries_the_version_and_a_list_none() {
-        let dir = dir("version");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let file = dir.join("note.json");
         assert!(edited(&file).contains("\"version\": 2"));
         assert_eq!(Stored::<Note>::load(file).text, "new");
         let list = dir.join("list.json");
         Stored::<Vec<u32>>::load(list.clone()).edit(|list| list.push(1));
         assert_eq!(Stored::<Vec<u32>>::load(list).as_slice(), [1]);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn try_edit_publishes_what_it_saved_and_a_refused_store_keeps_its_value() {
-        let dir = dir("try");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let file = dir.join("note.json");
         let mut note = Stored::<Note>::load(file.clone());
         assert_eq!(note.try_edit(|note| std::mem::replace(&mut note.text, "new".into())).unwrap(), "");
@@ -217,12 +206,12 @@ mod tests {
         assert!(refused.try_edit(|note| note.text = "new".into()).is_err());
         assert_eq!(refused.text, "");
         assert_eq!(fs::read_to_string(later).unwrap(), r#"{"version":3,"text":"later"}"#);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn a_change_waits_for_flush_and_a_store_without_a_file_writes_nothing() {
-        let dir = dir("flush");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let file = dir.join("note.json");
         let mut note = Stored::<Note>::load(file.clone());
         note.get_mut().text = "new".into();
@@ -245,12 +234,12 @@ mod tests {
         let mut memory = Stored::<Note>::default();
         memory.edit(|note| note.text = "new".into());
         assert_eq!(memory.text, "new");
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn an_older_or_newer_file_is_never_written_and_a_damaged_one_moves_aside() {
-        let dir = dir("policy");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         for (name, text) in [("v1", r#"{"text":"old"}"#), ("v3", r#"{"version":3,"text":"later"}"#), ("odd", r#"{"version":2,"text":7}"#)] {
             let file = dir.join(format!("{name}.json"));
             fs::write(&file, text).unwrap();
@@ -260,6 +249,5 @@ mod tests {
         fs::write(&damaged, "{").unwrap();
         assert!(edited(&damaged).contains("new"));
         assert_eq!(fs::read_to_string(dir.join("damaged.damaged.json")).unwrap(), "{");
-        fs::remove_dir_all(dir).unwrap();
     }
 }

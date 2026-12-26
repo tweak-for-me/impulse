@@ -1,7 +1,6 @@
 //! Getting the new executable in place of the running one: download beside it, swap by renames, start it.
 
 use std::{
-    env,
     ffi::{OsStr, OsString},
     fs,
     io::{self, Cursor},
@@ -13,17 +12,19 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
-use windows_sys::Win32::{
-    Foundation::ERROR_CANCELLED,
-    UI::{
-        Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
-        WindowsAndMessaging::SW_SHOWNORMAL,
+use windows_sys::{
+    Win32::{
+        Foundation::ERROR_CANCELLED,
+        UI::{
+            Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
+            WindowsAndMessaging::SW_SHOWNORMAL,
+        },
     },
+    core::w,
 };
-
 use zip::ZipArchive;
 
-use crate::feed::{Release, secure};
+use crate::feed::{File, Release, secure};
 
 /// The flag a restarted Impulse starts with, followed by the pid of the one it replaces.
 const RESTARTED: &str = "--restarted";
@@ -40,14 +41,26 @@ fn beside(exe: &Path, suffix: &str) -> PathBuf {
     exe.with_file_name(name)
 }
 
+impl File {
+    /// Its contents, `most` bytes at most: an error unless they are the digest's.
+    pub fn get(&self, most: u64) -> Result<Vec<u8>> {
+        get(&self.url, &self.sha256, most)
+    }
+}
+
+fn get(url: &str, sha256: &str, most: u64) -> Result<Vec<u8>> {
+    ensure!(secure(url), "the download is not https");
+    let stream = fetch::open(url)?;
+    ensure!(stream.status == 200, "the download answered {}", stream.status);
+    let body = disk::bounded(stream.body, most).context("read the download")?;
+    verify(&body, sha256)?;
+    Ok(body)
+}
+
 /// Downloads the release to `<exe>.new`, unzipped when the release is a zip. A body that is not the digest's is never
 /// written, nor opened as a zip.
 pub fn download(release: &Release, exe: &Path) -> Result<()> {
-    ensure!(secure(&release.url), "the download is not https");
-    let stream = fetch::open(&release.url)?;
-    ensure!(stream.status == 200, "the download answered {}", stream.status);
-    let body = disk::bounded(stream.body, MAX_SIZE).context("read the download")?;
-    verify(&body, &release.sha256)?;
+    let body = get(&release.url, &release.sha256, MAX_SIZE)?;
     let bytes = if release.zip { unzip(&body)? } else { body };
     disk::replace(&beside(exe, ".new"), &bytes)
 }
@@ -104,11 +117,11 @@ pub fn restart(exe: &Path) -> Result<()> {
 /// Starts `exe` with `args` as administrator through UAC's prompt, as `restart` does: `false` when the user declined it.
 pub fn restart_elevated(exe: &Path, args: &[&str]) -> Result<bool> {
     let wide = |text: &OsStr| text.encode_wide().chain([0]).collect::<Vec<u16>>();
-    let (verb, file, parameters) = (wide(OsStr::new("runas")), wide(exe.as_os_str()), wide(OsStr::new(&parameters(process::id(), args))));
+    let (file, parameters) = (wide(exe.as_os_str()), wide(OsStr::new(&parameters(process::id(), args))));
     let mut info = SHELLEXECUTEINFOW {
         cbSize: mem::size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
-        lpVerb: verb.as_ptr(),
+        lpVerb: w!("runas"),
         lpFile: file.as_ptr(),
         lpParameters: parameters.as_ptr(),
         nShow: SW_SHOWNORMAL,
@@ -139,14 +152,10 @@ fn parameters(pid: u32, args: &[&str]) -> String {
     line
 }
 
-/// The pid of the Impulse this one replaces, when it was started by `restart`.
-pub fn restarted() -> Option<u32> {
-    after_flag(env::args().skip(1))
-}
-
-fn after_flag(mut args: impl Iterator<Item = String>) -> Option<u32> {
+/// The pid of the Impulse this one replaces, when `args` are the ones `restart` passes.
+pub fn restarted(mut args: impl Iterator<Item = OsString>) -> Option<u32> {
     args.find(|arg| arg == RESTARTED)?;
-    args.next()?.parse().ok()
+    args.next()?.to_str()?.parse().ok()
 }
 
 #[cfg(test)]
@@ -162,13 +171,6 @@ mod tests {
         zip.start_file(name, SimpleFileOptions::default().compression_method(CompressionMethod::Deflated)).unwrap();
         zip.write_all(bytes).unwrap();
         zip.finish().unwrap().into_inner()
-    }
-
-    fn dir(name: &str) -> PathBuf {
-        let dir = env::temp_dir().join(format!("impulse-updater-{name}-{}", process::id()));
-        fs::remove_dir_all(&dir).ok();
-        fs::create_dir_all(&dir).unwrap();
-        dir
     }
 
     #[test]
@@ -190,7 +192,8 @@ mod tests {
 
     #[test]
     fn the_new_executable_takes_the_old_ones_place_and_the_old_one_stays_beside_it() {
-        let dir = dir("swap");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let (exe, new) = (dir.join("Impulse.exe"), dir.join("Impulse.exe.new"));
         fs::write(&exe, "old").unwrap();
         fs::write(&new, "new").unwrap();
@@ -200,18 +203,17 @@ mod tests {
         assert!(!new.exists());
         cleanup(&exe);
         assert!(!dir.join("Impulse.exe.old").exists());
-        fs::remove_dir_all(dir).ok();
     }
 
     #[test]
     fn a_swap_without_the_download_leaves_the_executable_where_it_was() {
-        let dir = dir("missing");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let exe = dir.join("Impulse.exe");
         fs::write(&exe, "old").unwrap();
         assert!(swap(&exe).is_err());
         assert_eq!(fs::read_to_string(&exe).unwrap(), "old");
         assert!(!dir.join("Impulse.exe.old").exists());
-        fs::remove_dir_all(dir).ok();
     }
 
     #[test]
@@ -219,12 +221,12 @@ mod tests {
         assert_eq!(parameters(42, &[]), "--restarted 42");
         assert_eq!(parameters(42, &["--tab", r"C:\My Games\g.exe"]), r#"--restarted 42 --tab "C:\My Games\g.exe""#);
         let line = parameters(7, &["a b"]);
-        assert_eq!(after_flag(line.split(' ').map(str::to_owned)), Some(7));
+        assert_eq!(restarted(line.split(' ').map(OsString::from)), Some(7));
     }
 
     #[test]
     fn a_restart_names_the_pid_it_waits_for() {
-        let args = |list: &[&str]| after_flag(list.iter().map(|arg| (*arg).to_owned()));
+        let args = |list: &[&str]| restarted(list.iter().map(OsString::from));
         assert_eq!(args(&["--restarted", "4242"]), Some(4242));
         assert_eq!(args(&["x", "--restarted", "7"]), Some(7));
         assert_eq!((args(&[]), args(&["--restarted"]), args(&["--restarted", "soon"])), (None, None, None));

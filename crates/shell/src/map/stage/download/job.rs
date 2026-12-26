@@ -236,24 +236,29 @@ impl DownloadView {
         let parallel = job.parallel.clone();
         let work = cx.spawn(async move |view, cx| {
             let mut painted = Instant::now();
-            plan.run(include, registry, parallel, |step| {
-                view.update(cx, |view, cx| {
-                    let Some(Job { phase: Phase::Transfer { step: old, .. }, .. }) = &mut view.job else { return };
-                    let detail = view.menu == Menu::Media && painted.elapsed() >= DETAIL;
-                    let changed = step.finished() || detail || percent(*old) != percent(step);
-                    *old = step;
-                    if changed {
-                        painted = Instant::now();
-                        cx.notify();
-                    }
-                })
-                .ok();
-            })
-            .await;
+            let told = |step| {
+                if view.update(cx, |view, cx| view.stepped(step, painted, cx)).unwrap_or_default() {
+                    painted = Instant::now();
+                }
+            };
+            plan.run(include, registry, parallel, told).await;
         });
         job.phase = Phase::Transfer { step, _work: work };
         self.set_menu(Menu::Closed, cx);
         cx.notify();
+    }
+
+    /// The transfer's next `step`. Whether it shows: the end, a new percent, or the open popover's detail when it was last
+    /// `painted` long enough ago.
+    fn stepped(&mut self, step: Progress, painted: Instant, cx: &mut Context<Self>) -> bool {
+        let Some(Job { phase: Phase::Transfer { step: old, .. }, .. }) = &mut self.job else { return false };
+        let detail = self.menu == Menu::Media && painted.elapsed() >= DETAIL;
+        let shows = step.finished() || detail || percent(*old) != percent(step);
+        *old = step;
+        if shows {
+            cx.notify();
+        }
+        shows
     }
 }
 

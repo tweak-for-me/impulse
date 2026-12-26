@@ -28,6 +28,8 @@ jobs:
         with:
           token: ${{ secrets.TWEAK_UI_TOKEN || github.token }}
 
+      - uses: ./impulse/.github/actions/impulse-overlay
+
       - uses: pnpm/action-setup@v5
         with:
           package_json_file: impulse/web/panel/package.json

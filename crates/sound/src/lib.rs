@@ -95,14 +95,14 @@ fn has_samples(bytes: &[u8]) -> bool {
 mod tests {
     use super::*;
 
-    fn written(name: &str, bytes: &[u8]) -> std::path::PathBuf {
-        let file = std::env::temp_dir().join(format!("impulse-sound-test-{name}.wav"));
-        std::fs::write(&file, bytes).unwrap();
-        file
-    }
-
     #[test]
     fn a_wav_is_a_clip_and_anything_else_is_not() {
+        let temp = tempfile::tempdir().unwrap();
+        let written = |name: &str, bytes: &[u8]| {
+            let file = temp.path().join(name);
+            std::fs::write(&file, bytes).unwrap();
+            file
+        };
         let good = written("good", &synth::wav(Cue::Button));
         let text = written("text", b"RIFF is only the start of this text file");
         let big = written("big", &[synth::wav(Cue::Button), vec![0; 2 << 20]].concat());
@@ -116,7 +116,7 @@ mod tests {
         let no_samples = written("no-samples", &no_samples);
         assert!(is_clip(&good));
         assert!(!is_clip(&text) && !is_clip(&big) && !is_clip(&short) && !is_clip(&empty) && !is_clip(&no_samples));
-        assert!(!is_clip(&good.with_file_name("impulse-sound-test-missing.wav")));
+        assert!(!is_clip(&temp.path().join("missing")));
         // Chunks that lie past the declared RIFF size, or a size past the file, are no clip.
         let mut past = synth::wav(Cue::Button);
         past[4..8].copy_from_slice(&20u32.to_le_bytes());
@@ -125,9 +125,6 @@ mod tests {
         long[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
         let long = written("long", &long);
         assert!(!is_clip(&past) && !is_clip(&long));
-        for file in [good, text, big, short, empty, no_samples, past, long] {
-            std::fs::remove_file(file).ok();
-        }
     }
 
     #[test]

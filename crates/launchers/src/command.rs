@@ -10,7 +10,10 @@ use std::{
 
 use anyhow::{Result, bail, ensure};
 use model::StoreId;
-use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+use windows_sys::{
+    Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+    core::w,
+};
 
 // ShellExecuteW's answer when no program handles a URI's scheme: that launcher is not installed.
 const SE_ERR_NOASSOC: usize = 31;
@@ -36,12 +39,12 @@ impl Command {
     /// `Ok(false)` when no program handles a URI's scheme.
     pub fn open(&self) -> Result<bool> {
         let wide = |text: &OsStr| text.encode_wide().chain([0]).collect::<Vec<u16>>();
-        let (target, verb) = (wide(&self.target), wide(OsStr::new("open")));
+        let target = wide(&self.target);
         let params = self.params.as_deref().map(|params| wide(OsStr::new(params)));
         let dir = self.dir.as_ref().map(|dir| wide(dir.as_os_str()));
         let (params_w, dir_w) = (params.as_ref().map_or(ptr::null(), |p| p.as_ptr()), dir.as_ref().map_or(ptr::null(), |d| d.as_ptr()));
         // SAFETY: the strings are NUL-terminated and outlive the call.
-        let result = unsafe { ShellExecuteW(ptr::null_mut(), verb.as_ptr(), target.as_ptr(), params_w, dir_w, SW_SHOWNORMAL) } as usize;
+        let result = unsafe { ShellExecuteW(ptr::null_mut(), w!("open"), target.as_ptr(), params_w, dir_w, SW_SHOWNORMAL) } as usize;
         match result {
             SE_ERR_NOASSOC => Ok(false),
             // Values up to 32 are error codes.

@@ -40,18 +40,17 @@ mod tests {
 
     #[test]
     fn only_the_newest_dumps_stay() {
-        let base = std::env::temp_dir().join(format!("impulse-dumps-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&base);
-        prepare(&base);
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path();
+        prepare(base);
         let crash = base.join("dumps").join("crash");
         for age in 0..5 {
             let file = File::create(crash.join(format!("{age}.dmp"))).unwrap();
             file.set_modified(SystemTime::now() - Duration::from_secs(60 * age)).unwrap();
         }
-        prepare(&base);
+        prepare(base);
         let mut left: Vec<_> = fs::read_dir(&crash).unwrap().map(|entry| entry.unwrap().file_name()).collect();
         left.sort();
         assert_eq!(left, ["0.dmp", "1.dmp", "2.dmp"]);
-        fs::remove_dir_all(base).unwrap();
     }
 }

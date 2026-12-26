@@ -24,12 +24,15 @@ impl Trainers {
         }
     }
 
-    pub fn set_layout(&mut self, game: &GameId, layout: ModLayout, cx: &mut Context<Self>) {
-        self.edit_view(game, |profile| profile.layout = layout, cx);
+    /// Save passes over the mods, or keeps them again once it does over all.
+    pub fn toggle_never_saved(&mut self, game: &GameId, rows: &[usize], cx: &mut Context<Self>) {
+        if self.edit_sheet(game, |sheet, profile| sheet.toggle_never_saved(rows, profile)) {
+            self.changed(game, cx);
+        }
     }
 
-    pub fn set_numbers(&mut self, game: &GameId, show: bool, cx: &mut Context<Self>) {
-        self.edit_view(game, |profile| profile.numbers = Some(show), cx);
+    pub fn set_layout(&mut self, game: &GameId, layout: ModLayout, cx: &mut Context<Self>) {
+        self.edit_view(game, |profile| profile.layout = layout, cx);
     }
 
     pub fn set_pinned_only(&mut self, game: &GameId, on: bool, cx: &mut Context<Self>) {

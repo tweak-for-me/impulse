@@ -68,3 +68,13 @@ export function useLanguage(): ComputedRef<string> {
     const words = inject(WORDS, english);
     return computed(() => words.value.tag);
 }
+
+/** A cheat's value is shown with all its digits, never rounded. */
+export const EXACT: Intl.NumberFormatOptions = { maximumFractionDigits: 20 };
+
+/** Writes a cheat's value as the app's language does. */
+export function useExact(): (value: number) => string {
+    const tag = useLanguage();
+    const format = computed(() => new Intl.NumberFormat(tag.value, EXACT));
+    return (value) => format.value.format(value);
+}

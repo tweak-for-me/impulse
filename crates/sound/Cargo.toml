@@ -13,3 +13,4 @@ windows-sys = { workspace = true, features = ["Win32_Media_Audio"] }
 
 [dev-dependencies]
 serde_json.workspace = true
+tempfile.workspace = true

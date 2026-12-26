@@ -1,13 +1,18 @@
-//! Drawing inside a game's own frame: a source's overlay loaded into the game, which shows the textures it is given.
+//! Drawing inside a game's own frame: the overlay loaded into the game, which shows the textures it is given.
 
 use futures::stream::BoxStream;
 
-use crate::{Failure, Process, Ref, Source};
+use crate::{Failure, Process};
 
-pub trait Overlays: Source {
-    /// Blocking. Loads the source's overlay into `process`, the running `game`, once per process, and links to it.
-    /// `Unsupported`: not a game it draws in; `Refused`: another host holds the overlay (the source's own app runs).
-    fn enter(&self, game: &Ref, process: &Process) -> Result<Canvas, Failure>;
+/// What goes into a game to draw there. Every call blocks.
+pub trait OverlayDll: Send + Sync {
+    /// Loads it into `game` unless it is there, and links to it. `Refused`: another host has the game; `Architecture`:
+    /// a 32-bit game and no DLL for it, nothing went in; `SetupNeeded`: none is here.
+    fn enter(&self, game: &Process) -> Result<Canvas, Failure>;
+    /// The release that enters the next game; `None`: none is here.
+    fn release(&self) -> Option<String>;
+    /// Fetches the newest release this build works with unless it is here; whether another came.
+    fn renew(&self) -> Result<bool, Failure>;
 }
 
 /// The overlay inside one game. Dropping it closes what it shows and the link; the overlay stays in the game.
@@ -57,7 +62,7 @@ pub enum CanvasEvent {
     Input { layer: u32, message: u32, wparam: usize, lparam: isize },
 }
 
-/// In the game's client area, physical pixels.
+/// In the game's frame, its pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,
@@ -75,4 +80,14 @@ pub struct Texture {
     pub height: u32,
     /// The PCI device id of the adapter it lives on: only a game on the same one can open it.
     pub adapter: u32,
+    /// `None`: complete already, or the system has no fences.
+    pub ready: Option<Fence>,
+}
+
+/// When a frame is complete: who copies it in this process waits for it on the GPU, else it may copy the one before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fence {
+    /// An `ID3D11Fence`'s shared handle.
+    pub handle: usize,
+    pub value: u64,
 }

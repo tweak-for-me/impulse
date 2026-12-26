@@ -20,6 +20,12 @@ pub(super) enum Kept {
     Base,
 }
 
+impl Kept {
+    pub fn bound(vks: impl Iterator<Item = u8>) -> Self {
+        Self::Bound(vks.map(u16::from).collect())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Record {
     pub keys: Kept,

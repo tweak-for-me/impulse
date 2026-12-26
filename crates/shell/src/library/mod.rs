@@ -4,6 +4,7 @@
 mod code;
 mod importing;
 mod imports;
+mod notices;
 mod picker;
 mod scan;
 mod search;
@@ -39,9 +40,10 @@ use crate::{
 };
 pub use code::{ask_trust, save_trust};
 pub use importing::{Changes, Doing, Done, Importing, import};
+pub use notices::{catalog_failed, vacant};
 pub use picker::GamePicker;
 pub use search::{Commands, Games};
-pub use sidebar::{Actions, Favorite, Marks, Played, Sidebar, catalog_failed, edge as sidebar_edge, vacant};
+pub use sidebar::{Actions, Favorite, Marks, Played, Sidebar, edge as sidebar_edge};
 pub use source_menu::{SourcePick, hide_face, pick_entry, pick_source, source_items, source_options, version_rows};
 pub use tables::{remove_from_game, replace_file};
 pub use tables_list::TablesList;
@@ -116,6 +118,8 @@ pub struct Library {
     scanned: bool,
     catalog_ready: bool,
     catalog_asked: Instant,
+    /// When the launchers were last read; `None` while they are.
+    looked: Option<Instant>,
     /// Games added since the last scan landed: told by the next one whether it lists them.
     adding: Vec<(GameId, oneshot::Sender<Option<GameId>>)>,
     /// The executables being read for `pick`; a later choice of the game's source drops its own.
@@ -142,8 +146,14 @@ fn rows_changed(cx: &mut Context<Library>) {
 pub struct OwnersChanged;
 impl EventEmitter<OwnersChanged> for Library {}
 
+/// The user opened a game: `LibraryEvent::Opened` tells of one opened by a new list too.
+pub struct GameChosen;
+impl EventEmitter<GameChosen> for Library {}
+
 // A session kept open for days asks again at most this often; a trainer's update comes with the catalog.
 const ASK_AGAIN: Duration = Duration::from_secs(3600);
+// Reads every launcher's records and each game's build: not at every switch of windows.
+const LOOK_AGAIN: Duration = Duration::from_secs(15);
 
 impl Library {
     pub fn new(
@@ -159,6 +169,7 @@ impl Library {
         // Back from the tray or another app: no timer runs while nobody looks.
         cx.observe_window_activation(window, |library, window, cx| {
             if window.is_window_active() {
+                library.look_again(cx);
                 library.ask_again(cx);
             }
         })
@@ -196,9 +207,36 @@ impl Library {
             scanned: false,
             catalog_ready: false,
             catalog_asked: Instant::now(),
+            looked: None,
             adding: Vec::new(),
             picking: HashMap::new(),
         }
+    }
+
+    /// Lists again when a launcher installed, removed or updated a game since the last scan.
+    fn look_again(&mut self, cx: &mut Context<Self>) {
+        let Some(list) = self.scanned().filter(|list| !list.catalog.is_empty()) else { return };
+        if self.looked.is_none_or(|at| at.elapsed() < LOOK_AGAIN) {
+            return;
+        }
+        let (games, paths, seq) = (list.catalog.clone(), self.paths.clone(), self.scan_seq);
+        self.looked = None;
+        cx.spawn(async move |library, cx| {
+            let all = games.clone();
+            let changed = unblock(move || listing::changed(&all, &paths)).await;
+            // A scan begun meanwhile read them itself, maybe with a newer catalog.
+            let latest = library.update(cx, |library, _| {
+                let latest = library.scan_seq == seq;
+                if latest && !changed {
+                    library.looked = Some(Instant::now());
+                }
+                latest
+            });
+            if changed && latest.unwrap_or_default() {
+                rescan(&library, games, cx).await;
+            }
+        })
+        .detach();
     }
 
     fn ask_again(&mut self, cx: &mut Context<Self>) {
@@ -296,6 +334,7 @@ impl Library {
         self.stop_browsing();
         self.keep_open(id, cx);
         cx.emit(LibraryEvent::Opened);
+        cx.emit(GameChosen);
         cx.notify();
     }
 
@@ -333,6 +372,9 @@ impl Library {
                     let event = if opens || game.is_none() { LibraryEvent::Opened } else { LibraryEvent::Switched };
                     (library.browsed, library.wanted) = (game.map(Arc::new), None);
                     cx.emit(event);
+                    if opens {
+                        cx.emit(GameChosen);
+                    }
                     cx.notify();
                 })
                 .ok();

@@ -7,10 +7,10 @@ use std::{
     os::windows::ffi::OsStringExt,
     path::PathBuf,
     ptr,
-    sync::{Mutex, PoisonError},
 };
 
 use anyhow::{Result, anyhow, ensure};
+use parking_lot::Mutex;
 use windows_sys::Win32::{
     Foundation::{ERROR_MR_MID_NOT_FOUND, HANDLE, HMODULE, NTSTATUS, RtlNtStatusToDosError},
     System::{
@@ -85,7 +85,7 @@ impl Drop for Restore {
 
 /// Writes `data` into `process` at `dst`, stripping an inline hook on `ntdll!NtWriteVirtualMemory` around the call.
 pub(crate) fn write_memory(process: HANDLE, dst: *mut c_void, data: &[u8]) -> Result<()> {
-    let _lock = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _lock = LOCK.lock();
     let guard = match ntdll_export(c"NtWriteVirtualMemory") {
         Some((module, addr)) => match prepare(module, addr, "NtWriteVirtualMemory") {
             Prep::Unhooked(restore) => Some(restore),
@@ -106,7 +106,7 @@ pub(crate) fn write_memory(process: HANDLE, dst: *mut c_void, data: &[u8]) -> Re
 /// Starts `start(arg)` in `process` directly via `ntdll!NtCreateThreadEx` (unhooking it if hooked), falling back to
 /// `CreateRemoteThread` only if `NtCreateThreadEx` cannot be resolved or the unhook machinery fails.
 pub(crate) fn create_thread(process: HANDLE, start: ThreadStart, arg: *mut c_void) -> Result<Handle> {
-    let lock = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let lock = LOCK.lock();
     if let Some((module, addr)) = ntdll_export(c"NtCreateThreadEx") {
         let guard = match prepare(module, addr, "NtCreateThreadEx") {
             Prep::Clean => None,

@@ -51,6 +51,12 @@ pub enum TrainerEvent {
     },
     /// A collection was edited: apart, as a dragged value does it on every move.
     Collected(GameId),
+    /// A collection was deleted, one with a hotkey (`keyed`) or not: a new one may take its id.
+    Uncollected {
+        trainer: Ref,
+        id: u32,
+        keyed: bool,
+    },
     /// Anything else of the game's trainer that shows: its load, pins, collections, star, values at rest.
     Changed(GameId),
 }
@@ -85,6 +91,10 @@ impl EventEmitter<GameMarksChanged> for Trainers {}
 pub struct ReleaseReset;
 impl EventEmitter<ReleaseReset> for Trainers {}
 
+/// A source had no session to ask for a trainer with.
+pub struct SessionLost;
+impl EventEmitter<SessionLost> for Trainers {}
+
 impl Trainers {
     pub fn new(
         registry: Arc<Registry>,
@@ -94,54 +104,11 @@ impl Trainers {
         sources: &Entity<Sources>,
         cx: &mut Context<Self>,
     ) -> Self {
-        // A gone source's copies and releases go; the open game's loads again with the library's next list.
-        cx.subscribe(sources, |trainers, _, changed: &SourcesChanged, cx| {
-            if changed.plays {
-                trainers.releases.clear();
-                trainers.dropped(cx);
-                cx.notify();
-            }
-        })
-        .detach();
-        cx.subscribe(&library, |trainers, _, event: &LibraryEvent, cx| match event {
-            // A map link is not the trainer's; an import's trainer comes as `Retrained`.
-            LibraryEvent::Linked | LibraryEvent::Importing | LibraryEvent::ImportChanged => {}
-            LibraryEvent::Deleted(trainer) => trainers.profiles.forget_trainer(trainer),
-            LibraryEvent::Retrained(game) => {
-                trainers.reconcile(game, cx);
-                trainers.open(cx);
-                cx.notify();
-            }
-            LibraryEvent::Listed => {
-                // What a record's id or a moved install's kept is its row's now.
-                let library = trainers.library.read(cx);
-                let moved = library.scanned().is_some_and(|list| trainers.profiles.moved(|id| list.moved_to(id).cloned()));
-                if moved {
-                    if let Some(open) = library.open_id().cloned() {
-                        trainers.changed(&open, cx);
-                    }
-                    cx.emit(GameMarksChanged);
-                }
-                for game in trainers.shelf.games() {
-                    trainers.reconcile(&game, cx);
-                }
-                trainers.open(cx);
-            }
-            _ => trainers.open(cx),
-        })
-        .detach();
+        cx.subscribe(sources, Self::sources_changed).detach();
+        cx.subscribe(&library, Self::library_event).detach();
         // The session is back: the open game's trainer that failed for want of it asks again.
         cx.subscribe(account, |trainers, _, _: &SignedIn, cx| trainers.open(cx)).detach();
-        // Copies in the old language show until their next open asks again; the open game's asks now.
-        cx.observe_global::<Texts>(|trainers, cx| {
-            let locale = content_locale(cx);
-            if locale != trainers.locale {
-                trainers.locale = locale;
-                trainers.shelf.outdate(None);
-                trainers.open(cx);
-            }
-        })
-        .detach();
+        cx.observe_global::<Texts>(Self::relocalize).detach();
         cx.on_app_quit(|trainers, _| {
             trainers.profiles.flush();
             async {}
@@ -156,6 +123,56 @@ impl Trainers {
             releases: HashMap::new(),
             locale: content_locale(cx),
             saving: Task::ready(()),
+        }
+    }
+
+    /// A gone source's copies and releases go; the open game's loads again with the library's next list.
+    fn sources_changed(&mut self, _: Entity<Sources>, changed: &SourcesChanged, cx: &mut Context<Self>) {
+        if changed.plays {
+            self.releases.clear();
+            self.dropped(cx);
+            cx.notify();
+        }
+    }
+
+    fn library_event(&mut self, _: Entity<Library>, event: &LibraryEvent, cx: &mut Context<Self>) {
+        match event {
+            // A map link is not the trainer's; an import's trainer comes as `Retrained`.
+            LibraryEvent::Linked | LibraryEvent::Importing | LibraryEvent::ImportChanged => {}
+            LibraryEvent::Deleted(trainer) => self.profiles.forget_trainer(trainer),
+            LibraryEvent::Retrained(game) => {
+                self.reconcile(game, cx);
+                self.open(cx);
+                cx.notify();
+            }
+            LibraryEvent::Listed => self.relisted(cx),
+            _ => self.open(cx),
+        }
+    }
+
+    /// What a record's id or a moved install's kept is its row's now.
+    fn relisted(&mut self, cx: &mut Context<Self>) {
+        let library = self.library.read(cx);
+        let moved = library.scanned().is_some_and(|list| self.profiles.moved(|id| list.moved_to(id).cloned()));
+        if moved {
+            if let Some(open) = library.open_id().cloned() {
+                self.changed(&open, cx);
+            }
+            cx.emit(GameMarksChanged);
+        }
+        for game in self.shelf.games() {
+            self.reconcile(&game, cx);
+        }
+        self.open(cx);
+    }
+
+    /// Copies in the old language show until their next open asks again; the open game's asks now.
+    fn relocalize(&mut self, cx: &mut Context<Self>) {
+        let locale = content_locale(cx);
+        if locale != self.locale {
+            self.locale = locale;
+            self.shelf.outdate(None);
+            self.open(cx);
         }
     }
 

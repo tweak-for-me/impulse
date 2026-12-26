@@ -279,8 +279,8 @@ mod tests {
         image[0x88..0x8C].copy_from_slice(&1_793_791_052u32.to_le_bytes());
         image[0x94..0x96].copy_from_slice(&96u16.to_le_bytes());
         image[0x98 + 56..0x98 + 60].copy_from_slice(&0x2000u32.to_le_bytes());
-        let dir = std::env::temp_dir().join(format!("impulse-pe-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let exe = dir.join("game.exe");
         fs::write(&exe, &image).unwrap();
         assert_eq!(header(&exe), Some(Header { machine: X64, timestamp: 1_793_791_052, size_of_image: 0x2000 }));
@@ -294,7 +294,6 @@ mod tests {
         assert!(super::header(&exe).is_none());
         assert!(export(&exe, "Run").is_none());
         assert!(super::header(&dir.join("missing.exe")).is_none());
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     // Any system DLL exports this; the RVA must point inside the image.
@@ -345,9 +344,8 @@ mod tests {
         let stub = [0x4c, 0x8b, 0xd1, 0xb8, 0xc2, 0x00, 0x00, 0x00];
         image[raw + 0x80..raw + 0x88].copy_from_slice(&stub);
 
-        let dir_path = std::env::temp_dir().join(format!("impulse-pe-code-{}", std::process::id()));
-        fs::create_dir_all(&dir_path).unwrap();
-        let dll = dir_path.join("stub.dll");
+        let temp = tempfile::tempdir().unwrap();
+        let dll = temp.path().join("stub.dll");
         fs::write(&dll, &image).unwrap();
         assert_eq!(code(&dll, "Run", 8).as_deref(), Some(stub.as_slice()));
         assert_eq!(export_slot(&dll, "Run"), Some((0x1044, 0x1080)), "the second slot of the table at 0x1040");
@@ -396,8 +394,6 @@ mod tests {
         huge_names[raw + 24..raw + 28].copy_from_slice(&u32::MAX.to_le_bytes());
         fs::write(&dll, &huge_names).unwrap();
         assert_eq!(code(&dll, "Missing", 8), None);
-
-        fs::remove_dir_all(&dir_path).unwrap();
 
         let ntdll = Path::new(r"C:\Windows\System32\ntdll.dll");
         assert_eq!(code(ntdll, "NtCreateThreadEx", 8).map(|b| b.len()), Some(8));

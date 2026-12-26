@@ -51,19 +51,18 @@ fn names(list: &[&str]) -> Vec<String> {
 
 #[test]
 fn overlapping_regions_select_a_shared_pin_once_and_ids_not_names_pick_pieces() {
-    let (root, _, _) = served("preload-overlap");
-    let catalog = inspected(&world(), &Paths::new(root.clone()));
+    let (paths, _, _) = served();
+    let catalog = inspected(&world(), &paths);
     assert_eq!(listed(&scoped(&catalog, &["a"]), 0), ["p1", "p2"]);
     assert_eq!(listed(&scoped(&catalog, &["b"]), 0), ["p2", "p3"]);
     assert_eq!(listed(&scoped(&catalog, &["b", "a", "a"]), 0), ["p1", "p2", "p3"]);
     assert_eq!(listed(&scoped(&catalog, &[]), 0), ["p1", "p2", "p3", "p4"]);
     assert_eq!(scoped(&catalog, &["Camp"]).pictures(), 0, "a name is not an id");
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn regional_counts_cover_every_batch_of_ten_thousand_pins() {
-    let (root, _, server) = served("preload-many-pins");
+    let (paths, _, server) = served();
     let mut map = world();
     map.regions.push(square("south", "South", (0., 0.5), (1., 1.)));
     map.pins = (0..10_000)
@@ -74,42 +73,38 @@ fn regional_counts_cover_every_batch_of_ten_thousand_pins() {
             place
         })
         .collect();
-    let catalog = inspected(&map, &Paths::new(root.clone()));
+    let catalog = inspected(&map, &paths);
     assert_eq!(scoped(&catalog, &["a"]).pictures(), 110);
     assert_eq!(scoped(&catalog, &["b"]).pictures(), 110);
     assert_eq!(scoped(&catalog, &["a", "b"]).pictures(), 150);
     assert_eq!(scoped(&catalog, &["a", "b", "south"]).pictures(), 200);
     assert_eq!(asked(&server), 0);
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn records_sharing_a_piece_id_keep_all_their_outlines() {
-    let (root, _, _) = served("preload-shared-piece");
+    let (paths, _, _) = served();
     let mut map = world();
     map.regions[1].id = "a".into();
-    let catalog = inspected(&map, &Paths::new(root.clone()));
+    let catalog = inspected(&map, &paths);
     assert_eq!(listed(&scoped(&catalog, &["a", "a"]), 0), ["p1", "p2", "p3"]);
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn a_region_of_several_outlines_selects_every_part_and_nothing_between() {
-    let (root, _, _) = served("preload-multipart");
+    let (paths, _, _) = served();
     let mut map = map();
     let mut isles = square("m", "Isles", (0., 0.), (0.2, 0.2));
     isles.outlines.push(square("", "", (0.8, 0.8), (1., 1.)).outlines.remove(0));
     map.regions = vec![isles];
     map.pins = vec![shown("west", 0.1, 0.1), shown("east", 0.9, 0.9), shown("between", 0.5, 0.5)];
-    let catalog = inspected(&map, &Paths::new(root.clone()));
+    let catalog = inspected(&map, &paths);
     assert_eq!(listed(&scoped(&catalog, &["m"]), 0), ["east", "west"]);
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn an_unknown_or_empty_scope_selects_nothing_instead_of_the_whole_map() {
-    let (root, registry, server) = served("preload-no-fallback");
-    let paths = Paths::new(root.clone());
+    let (paths, registry, server) = served();
     let mut map = world();
     map.regions.push(square("empty", "Void", (0.7, 0.7), (0.8, 0.8)));
     map.pins[0].video = Some(url("clip"));
@@ -122,13 +117,11 @@ fn an_unknown_or_empty_scope_selects_nothing_instead_of_the_whole_map() {
     let result = block_on(scoped(&catalog, &["gone"]).run(BOTH, Arc::new(registry), Arc::default(), |_| {}));
     assert_eq!((result.total, result.done, asked(&server)), (0, 0, 0));
     assert!(!paths.pictures().exists() && !paths.videos().exists());
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn a_url_shared_with_an_excluded_pin_keeps_the_role_it_has_in_the_scope() {
-    let (root, registry, server) = served("preload-roles");
-    let paths = Paths::new(root.clone());
+    let (paths, registry, server) = served();
     let mut map = map();
     map.regions = vec![square("a", "Camp", (0., 0.), (0.5, 0.5))];
     let (mut inside, mut outside, mut far) = (pin("in"), pin("out"), shown("far", 0.9, 0.9));
@@ -150,13 +143,11 @@ fn a_url_shared_with_an_excluded_pin_keeps_the_role_it_has_in_the_scope() {
     let result = block_on(part.run(BOTH, Arc::new(registry), Arc::default(), |_| {}));
     assert_eq!((result.total, result.done, asked(&server)), (3, 3, 3));
     assert!(!file(&paths.pictures(), &url("far")).exists() && !file(&paths.videos(), &url("far-clip")).exists());
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn rescoping_reuses_the_inspection_so_later_cache_changes_wait_for_a_new_one() {
-    let (root, _, _) = served("preload-snapshot");
-    let paths = Paths::new(root.clone());
+    let (paths, _, _) = served();
     let map = world();
     disk::replace(&file(&paths.pictures(), &url("p1")), &[1; 5]).unwrap();
     let first = inspected(&map, &paths);
@@ -172,13 +163,11 @@ fn rescoping_reuses_the_inspection_so_later_cache_changes_wait_for_a_new_one() {
     let second = inspected(&map, &paths);
     assert_eq!(counts(&second, &["a"]), (2, 0));
     assert_eq!(counts(&second, &["b"]), (1, 1));
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn only_videos_downloads_clips_and_no_pictures() {
-    let (root, registry, server) = served("preload-videos");
-    let paths = Paths::new(root.clone());
+    let (paths, registry, server) = served();
     let registry = Arc::new(registry);
     let mut map = world();
     map.pins[0].video = Some(url("v1"));
@@ -193,13 +182,11 @@ fn only_videos_downloads_clips_and_no_pictures() {
     let after = scoped(&inspected(&map, &paths), &[]);
     assert_eq!((after.total(VIDEOS), after.progress(VIDEOS).cached), (0, 2));
     assert_eq!((after.total(PICTURES), after.progress(PICTURES).cached), (4, 0));
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn each_choice_counts_only_its_kind_and_choosing_neither_does_nothing() {
-    let (root, registry, server) = served("preload-flags");
-    let paths = Paths::new(root.clone());
+    let (paths, registry, server) = served();
     let mut map = map();
     // `p1` is cached, `p2` is known missing, `p3` is still to fetch; each with a clip.
     for (id, state) in [("p1", Some(5)), ("p2", Some(0)), ("p3", None)] {
@@ -228,7 +215,6 @@ fn each_choice_counts_only_its_kind_and_choosing_neither_does_nothing() {
     let clips = block_on(all.run(VIDEOS, registry, Arc::default(), |_| {}));
     assert_eq!((clips.total, clips.done, asked(&server)), (1, 1, 1));
     assert!(!file(&paths.pictures(), &url("p3")).exists() && file(&paths.videos(), &url("p3-clip")).exists());
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

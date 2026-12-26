@@ -1,13 +1,17 @@
 //! What takes the user: an elevated PowerShell that lets a program in, and the page where the network's profile is
 //! chosen.
 
-use std::{mem, path::Path, time::Duration};
+use std::{
+    mem,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use anyhow::{Context, Result, bail};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, ERROR_CANCELLED, HANDLE, WAIT_OBJECT_0},
+        Foundation::{ERROR_CANCELLED, WAIT_OBJECT_0},
         System::{
             SystemInformation::GetSystemDirectoryW,
             Threading::{GetExitCodeProcess, WaitForSingleObject},
@@ -17,7 +21,7 @@ use windows::{
             WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL},
         },
     },
-    core::{HRESULT, HSTRING, PCWSTR, w},
+    core::{HRESULT, HSTRING, Owned, PCWSTR, w},
 };
 
 /// The rule's name, as Windows Security lists it.
@@ -46,14 +50,15 @@ pub fn allow(program: &Path) -> Result<bool> {
         }
         return Err(e).context("start PowerShell as administrator");
     }
-    let process = Owned(info.hProcess);
+    // SAFETY: the call's own handle, and nobody else's.
+    let process = unsafe { Owned::new(info.hProcess) };
     // SAFETY: a live process handle, owned by `process`.
-    if unsafe { WaitForSingleObject(process.0, PATIENCE.as_millis() as u32) } != WAIT_OBJECT_0 {
+    if unsafe { WaitForSingleObject(*process, PATIENCE.as_millis() as u32) } != WAIT_OBJECT_0 {
         bail!("the firewall rule took too long");
     }
     let mut code = 0;
     // SAFETY: as above; the process has ended.
-    unsafe { GetExitCodeProcess(process.0, &mut code) }.context("read PowerShell's exit")?;
+    unsafe { GetExitCodeProcess(*process, &mut code) }.context("read PowerShell's exit")?;
     match code {
         0 => Ok(true),
         code => bail!("the firewall rule was not added (exit {code})"),
@@ -88,22 +93,13 @@ fn encoded(text: &str) -> String {
     STANDARD.encode(text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>())
 }
 
-fn system_dir() -> Result<std::path::PathBuf> {
+fn system_dir() -> Result<PathBuf> {
     let mut buffer = [0u16; 260];
     // SAFETY: the call writes within `buffer`.
     let written = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
     match written {
         1.. if written < buffer.len() => Ok(String::from_utf16_lossy(&buffer[..written]).into()),
         _ => bail!("no system directory"),
-    }
-}
-
-struct Owned(HANDLE);
-
-impl Drop for Owned {
-    fn drop(&mut self) {
-        // SAFETY: the handle came from `ShellExecuteExW` and is closed once.
-        unsafe { CloseHandle(self.0) }.ok();
     }
 }
 

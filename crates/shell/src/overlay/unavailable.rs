@@ -10,7 +10,7 @@ use super::InGame;
 use crate::ui::{
     dialog::{Kept, message, show, titled},
     key,
-    text::t,
+    text::{failed, t},
 };
 
 pub(super) struct Unavailable {
@@ -46,6 +46,10 @@ impl Render for Unavailable {
             button("overlay-unavailable-ok", t(cx, key::OVERLAY_UNAVAILABLE_OK), Variant::Solid, Role::Accent, Size::Md, cx)
                 .on_press(cx.listener(|view, _, window, cx| view.hide(window, cx))),
         ];
-        message(t(cx, key::OVERLAY_UNAVAILABLE_BODY), buttons, cx)
+        let body = match self.in_game.read(cx).dll().read(cx).failure() {
+            Some(failure) => failed(cx, key::OVERLAY_DLL_FAILED, failure),
+            None => t(cx, key::OVERLAY_UNAVAILABLE_BODY),
+        };
+        message(body, buttons, cx)
     }
 }

@@ -1,8 +1,10 @@
-//! A DLL that may enter a game: signed by an expected publisher, x64 or x86, and held open against replacement.
+//! A DLL that may enter a game: signed by an expected publisher or the app's own to the byte, x64 or x86, and held open
+//! against replacement.
 
 use std::{
     fs::{File, OpenOptions},
-    io, mem,
+    io::{self, Read},
+    mem,
     os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
     path::{Path, PathBuf},
 };
@@ -44,10 +46,24 @@ impl Program {
 impl Image {
     /// `publishers`: the signers' display names the file may carry.
     pub fn open(path: &Path, publishers: &[&str]) -> Result<Self> {
+        Self::checked(path, |_, path| trust::check(path, publishers))
+    }
+
+    /// The app's own DLL, which has no signature to check: the file must hold `contents`, nothing less or more.
+    pub fn exact(path: &Path, contents: &[u8]) -> Result<Self> {
+        Self::checked(path, |file, path| {
+            let mut found = Vec::with_capacity(contents.len() + 1);
+            file.take(contents.len() as u64 + 1).read_to_end(&mut found).with_context(|| format!("read {}", path.display()))?;
+            ensure!(found == contents, "{} is not the file expected", path.display());
+            Ok(())
+        })
+    }
+
+    fn checked(path: &Path, check: impl FnOnce(&File, &Path) -> Result<()>) -> Result<Self> {
         let (lock, path) = locked(path)?;
         // `LoadLibraryW` appends ".dll" to a name without an extension and would load a sibling.
         ensure!(has_extension(&path, "dll"), "{} is not a .dll", path.display());
-        trust::check(&path, publishers)?;
+        check(&lock, &path)?;
         let x64 = match pe::header(&path).map(|header| header.machine) {
             Some(pe::X64) => true,
             Some(pe::X86) => false,
@@ -133,6 +149,16 @@ mod tests {
         assert!(Image::open(Path::new(r"C:\no\such.dll"), &["Microsoft Windows"]).is_err());
     }
 
+    #[test]
+    fn the_apps_own_dll_opens_only_to_the_byte() {
+        let kernel32 = Path::new(r"C:\Windows\System32\kernel32.dll");
+        let mut contents = fs::read(kernel32).unwrap();
+        assert!(Image::exact(kernel32, &contents).is_ok_and(|image| image.x64()));
+        assert!(Image::exact(kernel32, &contents[..contents.len() - 1]).is_err());
+        contents[0x200] ^= 1;
+        assert!(Image::exact(kernel32, &contents).is_err());
+    }
+
     /// System executables are catalog-signed, not embedded: a signed one opens in the trainer host test (`wand`).
     #[test]
     fn a_program_is_a_signed_exe() {
@@ -151,7 +177,8 @@ mod tests {
 
     #[test]
     fn links_resolve_to_the_file_that_was_opened() {
-        let root = std::env::temp_dir().join(format!("impulse-image-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         let (real, link) = (root.join("real"), root.join("link"));
         fs::create_dir_all(&real).unwrap();
         fs::write(real.join("a.dll"), b"x").unwrap();
@@ -162,6 +189,5 @@ mod tests {
         let resolved = final_path(&through_link).unwrap();
         let expected = fs::canonicalize(real.join("a.dll")).unwrap();
         assert_eq!(resolved.to_string_lossy(), expected.to_string_lossy().trim_start_matches(r"\\?\"));
-        fs::remove_dir_all(&root).unwrap();
     }
 }

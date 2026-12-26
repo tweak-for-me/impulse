@@ -1,8 +1,8 @@
-use model::{Apply, Args};
+use model::{Apply, Args, Shown, Text};
 
 use super::*;
 use crate::trainer::{
-    settle_key,
+    Step, settle_key,
     tests::{cheat, sheet_with},
 };
 
@@ -30,9 +30,9 @@ fn presets_keep_order_precision_and_actual_values_across_every_input() {
     assert_eq!(settle_key(row, 0.1, Some(1.)), Some((0.1, Some(1.))));
     assert_eq!(settle(row, 2.), None);
     assert_eq!(sheet.values, [1.]);
-    assert_eq!(sheet.step(0, 0, None), None);
+    assert_eq!(sheet.step(0, 0, None), Some(Step::Stay(1.)));
     assert_eq!(sheet.step(0, 1, Some(0.75)), Some(Step::Set(0.1)));
-    assert_eq!(sheet.step(0, 1, Some(0.1)), None);
+    assert_eq!(sheet.step(0, 1, Some(0.1)), Some(Step::Stay(0.1)));
     assert_eq!(sheet.set(0, 0.2), None);
     accept(&mut sheet, 0, 0.1);
     assert_eq!(sheet.left(), Values::from([("speed".into(), 0.1)]));
@@ -67,6 +67,38 @@ fn a_kept_mod_comes_back_and_goes_with_what_waits_for_it() {
     assert_eq!(without(0), ["freeze", "speed"]);
     assert_eq!(without(1), ["freeze", "god", "speed"]);
     assert_eq!(without(3), ["armor", "god", "shield"]);
+}
+
+#[test]
+fn save_passes_over_a_row_until_told_again() {
+    let on_ammo = Shown { action: Some(("ammo".into(), Text::Plain("Freeze".into()))), ..Shown::default() };
+    let mut sheet = sheet(vec![
+        cheat("god", Kind::Toggle, Args::default()),
+        Cheat { parent: Some("god".into()), ..cheat("armor", Kind::Toggle, Args::default()) },
+        cheat("ammo", Kind::Number, Args { once: true, ..Args::default() }),
+        Cheat { shown: on_ammo, ..cheat("freeze", Kind::Toggle, Args::default()) },
+        cheat("refill", Kind::Button, Args::default()),
+    ]);
+    let savable: Vec<_> = (0..sheet.cheats().len()).filter(|&row| sheet.savable(row)).collect();
+    assert_eq!(savable, [0, 1, 2, 3], "a value written once by the freeze on it");
+    for index in [0, 1, 3] {
+        accept(&mut sheet, index, 1.);
+    }
+    let mut profile = TrainerProfile { save_mods: true, ..TrainerProfile::default() };
+    let kept = |profile: &mut TrainerProfile| {
+        profile.keep(|never| (sheet.kept(never), None));
+        profile.values.keys().cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(kept(&mut profile), ["armor", "freeze", "god"]);
+    sheet.toggle_never_saved(&[0], &mut profile);
+    assert_eq!(profile.values.keys().collect::<Vec<_>>(), ["freeze"], "what waits for it cannot come back either");
+    sheet.toggle_never_saved(&[0, 2], &mut profile);
+    assert!(sheet.never_saved(0, &profile) && sheet.never_saved(2, &profile) && !sheet.never_saved(1, &profile));
+    assert_eq!(kept(&mut profile), ["armor"]);
+    assert!(sheet.restorable(&profile.values).is_empty());
+    sheet.toggle_never_saved(&[0, 2], &mut profile);
+    assert!(profile.never_saved.is_empty());
+    assert_eq!(kept(&mut profile), ["armor", "freeze", "god"]);
 }
 
 #[test]

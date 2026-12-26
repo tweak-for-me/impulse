@@ -1,7 +1,6 @@
-use std::sync::Mutex;
-
 use futures::{FutureExt, executor::block_on};
 use model::{Clear, Source, Text};
+use parking_lot::Mutex;
 
 use super::*;
 
@@ -19,11 +18,21 @@ impl Fake {
 
     fn folder(&self, path: Option<PathBuf>) -> Folder {
         let (label, hint, status) = (Text::Plain(String::new()), Text::Plain(String::new()), Ok(Text::Plain(self.id.as_str().to_owned())));
-        Folder { id: Ref::new(&self.id, "f"), label, hint, path, status, choices: Vec::new(), selected: None }
+        Folder {
+            id: Ref::new(&self.id, "f"),
+            part: Ref::new(&self.id, "p"),
+            name: None,
+            label,
+            hint,
+            path,
+            status,
+            choices: Vec::new(),
+            selected: None,
+        }
     }
 
     fn logged(&self) -> Vec<String> {
-        self.log.lock().unwrap().clone()
+        self.log.lock().clone()
     }
 }
 
@@ -44,14 +53,14 @@ impl Maps for Fake {
     fn map(&self, offer: &MapOffer, _: &Locale) -> BoxStream<'static, Snapshot<Map>> {
         if offer.id.id() == "open" {
             let (tx, rx) = mpsc::unbounded();
-            self.open.lock().unwrap().push(tx);
+            self.open.lock().push(tx);
             return rx.boxed();
         }
         stream::iter([Snapshot::Fresh(Err(anyhow::anyhow!("{} has {}", self.id.as_str(), offer.id).into()))]).boxed()
     }
 
     fn refresh(&self, map: &Ref) {
-        self.log.lock().unwrap().push(format!("refresh {map}"));
+        self.log.lock().push(format!("refresh {map}"));
     }
 }
 
@@ -79,7 +88,7 @@ impl Caches for Fake {
     }
 
     fn clear(&self, id: &Ref) -> BoxFuture<'static, ()> {
-        self.log.lock().unwrap().push(format!("clear {id}"));
+        self.log.lock().push(format!("clear {id}"));
         future::ready(()).boxed()
     }
 }
@@ -113,7 +122,7 @@ impl model::Accounts for Fake {
 
 impl AccountMaps for Fake {
     fn account_map(&self, map: &Ref) -> BoxFuture<'static, Result<AccountMap, Failure>> {
-        self.log.lock().unwrap().push(format!("account_map {map}"));
+        self.log.lock().push(format!("account_map {map}"));
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
 }
@@ -191,16 +200,6 @@ fn a_download_goes_to_the_source_its_url_names() {
 }
 
 #[test]
-fn a_game_whose_source_has_no_overlay_is_unsupported() {
-    let (registry, ..) = registry();
-    let process = Process { pid: 1, path: "game.exe".into(), created: 1 };
-    for game in ["a:g", "c:g"] {
-        let refused = registry.enter(&Ref::parse(game).unwrap(), &process).err().map(|failure| failure.kind);
-        assert_eq!(refused, Some(FailureKind::Unsupported), "{game}");
-    }
-}
-
-#[test]
 fn imports_list_every_source_and_go_to_the_one_named() {
     let (registry, ..) = registry();
     let first: Vec<Imported> = block_on(registry.imported().next()).unwrap();
@@ -272,14 +271,14 @@ fn a_removed_source_ends_its_streams_lets_nothing_late_through_and_answers_again
     let changes = registry.changes();
     let mut open = ask(&registry, "a:open");
     registry.remove(&a.id);
-    a.open.lock().unwrap()[0].unbounded_send(Snapshot::Cached(None)).unwrap();
+    a.open.lock()[0].unbounded_send(Snapshot::Cached(None)).unwrap();
     assert!(open.next().now_or_never().is_some_and(|item| item.is_none()), "the late copy is dropped and the stream ends");
     assert_eq!(answer(&registry, "a:x"), "no source for a:x");
     assert_eq!(registry.texts().len(), 1);
     registry.add(every(&a));
     assert_eq!(answer(&registry, "a:x"), "a has a:x");
     let mut again = ask(&registry, "a:open");
-    a.open.lock().unwrap()[1].unbounded_send(Snapshot::Cached(None)).unwrap();
+    a.open.lock()[1].unbounded_send(Snapshot::Cached(None)).unwrap();
     assert!(matches!(block_on(again.next()), Some(Snapshot::Cached(None))), "the new registration answers");
     registry.add(every(&a));
     assert!(again.next().now_or_never().is_some_and(|item| item.is_none()), "added again: the older registration's streams end");

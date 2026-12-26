@@ -47,7 +47,7 @@ mod tests {
             assert!(PRESETS.iter().any(|&(id, _)| id == season.preset));
             assert_eq!(SEASONS.iter().filter(|s| s.preset == season.preset).count(), 1);
         }
-        assert!(regular().any(|id| id == super::super::BASE));
+        assert!(regular().any(|id| id == tweak_theme::BASE));
         assert!(!regular().any(|id| id == "winter"));
     }
 

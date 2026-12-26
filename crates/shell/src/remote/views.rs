@@ -1,12 +1,6 @@
-//! The panel's views, made from the owners' state once per burst of changes; each goes out only when it changed.
+//! The panel's views, each made from the owners' state as it is now.
 
-use std::{
-    collections::HashMap,
-    mem,
-    ops::BitOr,
-    sync::Arc,
-    time::{Instant, SystemTime, UNIX_EPOCH},
-};
+use std::collections::HashMap;
 
 use client::{
     Load,
@@ -14,217 +8,34 @@ use client::{
     bindings,
     trainer::{PINNED, PanelLine as Line, Sheet},
 };
-use gpui_kit::{App, Context, Entity, Subscription};
+use gpui_kit::{App, Entity};
 use i18n::{Arg, Language};
 
-use super::{Handles, Remote, State};
+use super::{Handles, listed_open, publish::Shown};
 use crate::{
     cheats::{kinds_of, section},
     library::Library,
-    run::{ReadLease, ReadingsChanged, Runs, State as Play},
+    run::{Runs, State as Play},
     trainer::Trainers,
     ui::{
+        fonts::Fonts,
         key,
         text::{Texts, failed, t, text, tf, why},
     },
 };
 
-/// Which views may have changed.
-#[derive(Clone, Copy, Default, PartialEq)]
-pub struct Dirty(u16);
-
-impl Dirty {
-    pub const LIBRARY: Self = Self(1);
-    pub const TRAINER: Self = Self(2);
-    pub const RUN: Self = Self(4);
-    pub const VALUES: Self = Self(8);
-    pub const LOCALE: Self = Self(16);
-    pub const THEME: Self = Self(32);
-    pub const MAP: Self = Self(64);
-    /// The watches' own lists.
-    pub const LISTS: Self = Self(128);
-    pub const PLAYER: Self = Self(256);
-    pub const COLLECTIONS: Self = Self(512);
-    pub const ALL: Self = Self(1023);
-
-    pub(super) fn has(self, other: Self) -> bool {
-        self.0 & other.0 != 0
-    }
-}
-
-impl BitOr for Dirty {
-    type Output = Self;
-
-    fn bitor(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-}
-
-/// The last of each view sent.
-#[derive(Default)]
-pub struct Shown {
-    theme: Option<View>,
-    locale: Option<View>,
-    library: Option<View>,
-    trainer: Option<View>,
-    collections: Option<View>,
-    values: Option<View>,
-    run: Option<View>,
-    engines: Option<View>,
-    owner: Option<Owner>,
-    attempt: u32,
-    sheet: u32,
-    /// When the live run started, in Unix seconds: made once, so the panel's clock never jitters.
-    since: Option<u64>,
-    /// The game's values, read while a phone is there to show them.
-    reading: Option<(ReadLease, Subscription)>,
-}
-
-#[derive(PartialEq)]
-struct Owner {
-    game: client::library::GameId,
-    engine: Option<model::EngineId>,
-    copy: Option<client::trainer::SheetId>,
-    run: Option<crate::run::RunId>,
-    since: Option<Instant>,
-}
-
-impl Owner {
-    fn current(library: &Library, trainers: &Trainers, runs: &Runs, cx: &App) -> Option<Self> {
-        let game = listed_open(library)?;
-        Some(Self {
-            game: game.id.clone(),
-            engine: game.engine.clone(),
-            copy: trainers.sheet(&game.id).map(|s| s.id),
-            run: runs.selected_id(&game.id, cx),
-            since: runs.since(),
-        })
-    }
-}
-
-impl Shown {
-    pub(super) fn matches(&self, sheet: u32, remote: &Remote, cx: &App) -> bool {
-        let current = Owner::current(remote.library.read(cx), remote.trainers.read(cx), remote.runs.read(cx), cx);
-        self.accepts(sheet, current)
-    }
-
-    fn accepts(&self, sheet: u32, current: Option<Owner>) -> bool {
-        self.trainer.is_some() && self.sheet == sheet && current.is_some() && self.owner == current
-    }
-
-    pub(super) fn stopping(&self, handle: u32, remote: &Remote, cx: &App) -> Option<crate::run::RunId> {
-        if handle != self.attempt || !self.matches(self.sheet, remote, cx) {
-            return None;
-        }
-        self.owner.as_ref()?.run
-    }
-
-    pub(super) fn offers_font(&self, id: u32) -> bool {
-        matches!(&self.theme, Some(View::Theme { fonts, .. }) if fonts.iter().any(|face| face.id == id))
-    }
-
-    /// Another sheet came: its view takes a new generation even if it looks the same, as an index may name another
-    /// cheat now.
-    pub(super) fn renew(&mut self) {
-        self.trainer = None;
-    }
-}
-
-impl Remote {
-    /// Marks views to make again; a burst of changes makes them once, after the current update.
-    pub(super) fn touch(&mut self, dirty: Dirty, cx: &mut Context<Self>) {
-        let State::On(on) = &mut self.state else { return };
-        let idle = on.dirty == Dirty::default();
-        on.dirty = on.dirty | dirty;
-        if idle {
-            let remote = cx.weak_entity();
-            cx.defer(move |cx| drop(remote.update(cx, |remote, cx| remote.publish(cx))));
-        }
-    }
-
-    fn publish(&mut self, cx: &mut Context<Self>) {
-        if let State::On(on) = &self.state
-            && on.dirty.has(Dirty::MAP | Dirty::LIBRARY)
-        {
-            self.publish_map(cx);
-        }
-        if let State::On(on) = &self.state
-            && on.dirty.has(Dirty::MAP | Dirty::LISTS)
-        {
-            self.publish_lists(cx);
-        }
-        if let State::On(on) = &self.state
-            && on.dirty.has(Dirty::PLAYER | Dirty::LISTS | Dirty::MAP | Dirty::RUN)
-        {
-            self.publish_player(cx);
-        }
-        let Self { state: State::On(on), handles, library, trainers, runs, .. } = self else { return };
-        let (dirty, views, shown) = (mem::take(&mut on.dirty), &on.views, &mut on.shown);
-        let send = |kept: &mut Option<View>, view: View| {
-            if kept.as_ref() != Some(&view) {
-                views.publish(&view);
-                *kept = Some(view);
-            }
-        };
-        if dirty.has(Dirty::THEME) {
-            send(&mut shown.theme, theme(cx));
-        }
-        if dirty.has(Dirty::LOCALE) {
-            send(&mut shown.locale, locale(cx));
-        }
-        if dirty.has(Dirty::LIBRARY) {
-            send(&mut shown.library, games(handles, library, trainers, runs, cx));
-        }
-        if dirty.has(Dirty::TRAINER | Dirty::RUN) {
-            let owner = Owner::current(library.read(cx), trainers.read(cx), runs.read(cx), cx);
-            if shown.owner != owner {
-                shown.attempt += 1;
-                shown.owner = owner;
-                shown.renew();
-            }
-            let mut view = trainer(shown.sheet, handles, library, trainers, cx);
-            if shown.trainer.as_ref() != Some(&view) {
-                shown.sheet += 1;
-                if let View::Trainer { sheet, .. } = &mut view {
-                    *sheet = shown.sheet;
-                }
-                views.publish(&view);
-                shown.trainer = Some(view);
-            }
-            let game = library.read(cx).open_id().filter(|_| views.connected());
-            let readout = game.and_then(|game| runs.read(cx).readout(game, cx)).cloned();
-            shown.reading = readout.map(|readout| {
-                let lease = readout.update(cx, |readout, cx| readout.lease(cx));
-                (lease, cx.subscribe(&readout, |remote, _, _: &ReadingsChanged, cx| remote.touch(Dirty::VALUES, cx)))
-            });
-        }
-        if dirty.has(Dirty::TRAINER | Dirty::RUN | Dirty::COLLECTIONS) {
-            send(&mut shown.collections, collections(shown.sheet, library, trainers, cx));
-        }
-        if dirty.has(Dirty::TRAINER | Dirty::RUN | Dirty::VALUES) {
-            let view = values(shown.sheet, library, trainers, runs, cx);
-            send(&mut shown.values, view);
-        }
-        if dirty.has(Dirty::TRAINER | Dirty::RUN) {
-            let view = run(handles, library.read(cx), runs.read(cx), shown, cx);
-            send(&mut shown.run, view);
-            send(&mut shown.engines, engines(shown.sheet, handles, library.read(cx), runs.read(cx), cx));
-        }
-    }
-}
-
 /// The window's theme with no backdrop: the panel's page has no stage behind a face, so a blur only costs a phone.
-fn theme(cx: &App) -> View {
+pub(super) fn theme(cx: &App) -> View {
     let mut theme = tweak_ui::look::theme(cx);
     let material = &mut theme.material;
     for face in [&mut material.panel, &mut material.pop, &mut material.bar] {
         face.backdrop = None;
     }
-    let fonts = cx.global::<crate::ui::fonts::Fonts>().for_theme(&theme);
+    let fonts = cx.global::<Fonts>().for_theme(&theme);
     View::Theme { vars: tweak_theme::css(&theme), fonts }
 }
 
-fn locale(cx: &App) -> View {
+pub(super) fn locale(cx: &App) -> View {
     let texts = cx.global::<Texts>();
     let language = texts.language();
     View::Locale { tag: language.tag.to_owned(), layers: texts.panel_layers().to_vec(), script: script(language) }
@@ -240,7 +51,7 @@ fn script(language: Language) -> PanelScript {
     }
 }
 
-fn games(handles: &mut Handles, library: &Entity<Library>, trainers: &Entity<Trainers>, runs: &Entity<Runs>, cx: &App) -> View {
+pub(super) fn games(handles: &mut Handles, library: &Entity<Library>, trainers: &Entity<Trainers>, runs: &Entity<Runs>, cx: &App) -> View {
     let (library, trainers, runs) = (library.read(cx), trainers.read(cx), runs.read(cx));
     let games = library.games().iter().map(|game| {
         let profile = trainers.game_profile(&game.id);
@@ -259,7 +70,7 @@ fn games(handles: &mut Handles, library: &Entity<Library>, trainers: &Entity<Tra
 }
 
 /// The open game's trainer as the panel shows it.
-fn trainer(generation: u32, handles: &mut Handles, library: &Entity<Library>, trainers: &Entity<Trainers>, cx: &App) -> View {
+pub(super) fn trainer(generation: u32, handles: &mut Handles, library: &Entity<Library>, trainers: &Entity<Trainers>, cx: &App) -> View {
     let Some(game) = listed_open(library.read(cx)) else {
         return View::Trainer { sheet: generation, game: None, profile: None, trainer: api::Sheet::None };
     };
@@ -280,7 +91,7 @@ fn profile_of(sheet: &Sheet) -> u32 {
     gpui_kit::hash(&sheet.trainer) as u32
 }
 
-fn collections(generation: u32, library: &Entity<Library>, trainers: &Entity<Trainers>, cx: &App) -> View {
+pub(super) fn collections(generation: u32, library: &Entity<Library>, trainers: &Entity<Trainers>, cx: &App) -> View {
     let trainers = trainers.read(cx);
     let open = listed_open(library.read(cx)).and_then(|game| Some((trainers.trainer_profile(&game.id), trainers.sheet(&game.id)?)));
     let Some((profile, sheet)) = open else {
@@ -296,11 +107,6 @@ fn collections(generation: u32, library: &Entity<Library>, trainers: &Entity<Tra
     });
     let collections = collections.collect();
     View::Collections { sheet: generation, profile: Some(profile_of(sheet)), collections }
-}
-
-/// The open game while it is listed: a catalog game the desktop browses is not the panel's.
-pub(super) fn listed_open(library: &Library) -> Option<&Arc<client::library::Game>> {
-    library.open_id().and_then(|id| library.game(id))
 }
 
 fn ready(sheet: &Sheet, cx: &App) -> api::Sheet {
@@ -345,7 +151,7 @@ fn ready(sheet: &Sheet, cx: &App) -> api::Sheet {
 }
 
 /// The open game's values, the run's one-time writes taken and its refusals.
-fn values(sheet: u32, library: &Entity<Library>, trainers: &Entity<Trainers>, runs: &Entity<Runs>, cx: &App) -> View {
+pub(super) fn values(sheet: u32, library: &Entity<Library>, trainers: &Entity<Trainers>, runs: &Entity<Runs>, cx: &App) -> View {
     let open = listed_open(library.read(cx)).and_then(|g| Some((&g.id, trainers.read(cx).sheet(&g.id)?)));
     let Some((game, open)) = open else {
         return View::Values {
@@ -381,7 +187,7 @@ fn values(sheet: u32, library: &Entity<Library>, trainers: &Entity<Trainers>, ru
     View::Values { sheet, values, waits, sent, refused, reported, can_reset: active && open.can_reset(), collection }
 }
 
-fn engines(sheet: u32, handles: &mut Handles, library: &Library, runs: &Runs, cx: &App) -> View {
+pub(super) fn engines(sheet: u32, handles: &mut Handles, library: &Library, runs: &Runs, cx: &App) -> View {
     let Some(game) = listed_open(library) else {
         return View::Engines { sheet, game: None, tabs: vec![], chosen: 0 };
     };
@@ -407,7 +213,7 @@ fn engines(sheet: u32, handles: &mut Handles, library: &Library, runs: &Runs, cx
     View::Engines { sheet, game: Some(handles.of(&game.id)), tabs, chosen: chosen as u32 }
 }
 
-fn run(handles: &mut Handles, library: &Library, runs: &Runs, shown: &mut Shown, cx: &App) -> View {
+pub(super) fn run(shown: &Shown, handles: &mut Handles, library: &Library, runs: &Runs, cx: &App) -> View {
     let open = listed_open(library);
     let game = open.map(|game| &game.id);
     let (state, reason) = match game.map(|game| (runs.state(game, cx), runs.ended_by_itself(game, cx).is_some())) {
@@ -420,20 +226,20 @@ fn run(handles: &mut Handles, library: &Library, runs: &Runs, shown: &mut Shown,
         _ => (RunState::Idle, None),
     };
     let reason = reason.map(|reason| reason.to_string());
-    shown.since = runs.since().map(|live| shown.since.unwrap_or_else(|| unix(live)));
-    let since = shown.since.filter(|_| game == runs.live_game());
-    let run = shown.owner.as_ref().and_then(|o| o.run).map(|_| shown.attempt);
     let conflict = (runs.needs_warning() && open.is_some_and(|game| runs.can_start(game, cx))).then(|| api::Conflict {
         title: t(cx, key::RUN_CONFLICT_TITLE).to_string(),
         body: t(cx, key::RUN_CONFLICT_BODY).to_string(),
         confirm: t(cx, key::RUN_ATTACH).to_string(),
     });
-    View::Run { state, game: game.map(|game| handles.of(game)), sheet: shown.sheet, run, since, why: reason, conflict }
-}
-
-fn unix(instant: Instant) -> u64 {
-    let then = SystemTime::now().checked_sub(instant.elapsed()).unwrap_or(UNIX_EPOCH);
-    then.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
+    View::Run {
+        state,
+        game: game.map(|game| handles.of(game)),
+        sheet: shown.sheet,
+        run: shown.run_handle(),
+        since: shown.since.filter(|_| game == runs.live_game()),
+        why: reason,
+        conflict,
+    }
 }
 
 #[cfg(test)]
@@ -441,30 +247,7 @@ mod tests {
     use client::api::PanelScript;
     use i18n::Language;
 
-    use super::{Owner, Shown, View, script};
-
-    #[test]
-    fn a_rejoin_invalidates_the_phone_even_before_the_next_publication() {
-        let since = std::time::Instant::now();
-        let owner = |run| Owner {
-            game: client::library::GameId::parse(r"store:steam:1@c:\g").unwrap(),
-            engine: model::EngineId::new("a"),
-            copy: None,
-            run: Some(crate::run::RunId::test(run)),
-            since: Some(since),
-        };
-        let mut shown = Shown {
-            trainer: Some(View::Trainer { sheet: 4, game: Some(1), profile: None, trainer: client::api::Sheet::None }),
-            sheet: 4,
-            owner: Some(owner(1)),
-            ..Shown::default()
-        };
-        assert!(shown.accepts(4, Some(owner(1))));
-        assert!(!shown.accepts(4, Some(owner(2))));
-        assert!(!shown.accepts(3, Some(owner(1))));
-        shown.renew();
-        assert!(!shown.accepts(4, Some(owner(1))));
-    }
+    use super::script;
 
     #[test]
     fn the_panel_gets_a_script_by_the_language() {

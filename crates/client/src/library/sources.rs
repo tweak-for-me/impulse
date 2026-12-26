@@ -13,7 +13,8 @@ use model::{Origin, Ref, SourceId, Text, normalize_folder};
 use super::{
     Edition, Game, GameId, Library, Support,
     edition::{file, program},
-    store_ids, title,
+    game::{store_ids, title},
+    rows::facts,
 };
 
 /// An entry of a game's menu; the shell words it.
@@ -190,7 +191,7 @@ pub fn pick(record: Option<&model::Game>, all: &[model::Game], exe: &Path) -> Op
 
 /// The name `exe` takes as a game of its own, by the rows' rule (blocking: it reads the folder).
 pub fn own_name(exe: &Path) -> String {
-    super::facts::name(None, launchers::install(None, &[], exe).as_ref().map(|found| &found.install))
+    facts::name(None, launchers::install(None, &[], exe).as_ref().map(|found| &found.install))
 }
 
 /// The catalog games that keep their executable where `exe` is, by index; of a title's editions there, the one it runs

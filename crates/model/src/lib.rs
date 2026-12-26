@@ -29,14 +29,14 @@ pub use map::{
     AccountMap, AccountPin, Category, Frame, Glyph, Group, Icon, Label, Level, Map, MapOffer, PIN_LINK, Picture, Pin, Point, Region,
     TileSet, Tiles,
 };
-pub use overlay::{Canvas, CanvasEvent, Cursor, Layers, Overlays, Rect, Texture};
+pub use overlay::{Canvas, CanvasEvent, Cursor, Fence, Layers, OverlayDll, Rect, Texture};
 pub use plugin::{Approval, Installed, Setting, SettingKind, Value};
 pub use process::{Pick, Process, Rival, Rule, Target, file_in, normalize_folder};
 pub use run::{Attach, Event, Live, Runner, Session};
 pub use source::{
     Account, AccountMaps, Accounts, Caches, Clear, Code, Downloads, Draft, Elsewhere, Files, Folder, Folders, Form, Games, ImportKind,
     ImportStage, ImportStep, Imported, Imports, Maps, Part, Setup, SignIn, Snapshot, Source, Step, Store, Title, Titles, Trainers, Trust,
-    channel,
+    Version, channel,
 };
 pub use store::{Origin, StoreId};
 pub use text::{Arg, Locale, Text};

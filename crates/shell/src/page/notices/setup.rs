@@ -8,7 +8,7 @@ use tweak_ui::{
 
 use crate::{
     agreements::Agreements,
-    setup::{Setup, rows, updates},
+    setup::{Setup, rows},
     ui::{
         dialog::{Kept, headed, show},
         key,
@@ -90,11 +90,10 @@ impl SetupNotice {
 impl Render for SetupNotice {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
-        v_flex()
-            .gap(tk.u(2.))
-            .p(tk.u(5.))
-            .child(text(Text::Body, t(cx, key::SETUP_BODY), cx).text_color(tk.color.text_3))
-            .children(rows(&self.setup, |_| true, cx))
-            .children(updates(&self.setup, cx).map(|row| row.justify_end().pt(tk.u(2.))))
+        v_flex().gap(tk.u(2.)).p(tk.u(5.)).child(text(Text::Body, t(cx, key::SETUP_BODY), cx).text_color(tk.color.text_3)).children(rows(
+            &self.setup,
+            |_| true,
+            cx,
+        ))
     }
 }

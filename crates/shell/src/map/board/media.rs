@@ -1,7 +1,7 @@
 //! The user's pins' pictures and clips: kept off the UI thread, then added to the pin they were asked for while the
 //! board still holds its map.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{io::Cursor, path::PathBuf, rc::Rc};
 
 use anyhow::Result;
 use blocking::unblock;
@@ -11,6 +11,7 @@ use client::{
         state::{PinEdit, UserPin, pack_of},
     },
     media::Media,
+    storage::Paths,
 };
 use gpui_kit::Context;
 use image::ImageFormat;
@@ -51,7 +52,7 @@ impl Target {
 }
 
 impl Board {
-    pub(in crate::map) fn pin_media(&self) -> Option<(Rc<model::Map>, client::storage::Paths)> {
+    pub(in crate::map) fn pin_media(&self) -> Option<(Rc<model::Map>, Paths)> {
         if !self.is_open() {
             return None;
         }
@@ -133,7 +134,7 @@ fn png_if_bitmap(bytes: Vec<u8>) -> Result<Vec<u8>> {
     if !bytes.starts_with(b"BM") {
         return Ok(bytes);
     }
-    let mut png = std::io::Cursor::new(Vec::new());
+    let mut png = Cursor::new(Vec::new());
     image::load_from_memory_with_format(&bytes, ImageFormat::Bmp)?.write_to(&mut png, ImageFormat::Png)?;
     Ok(png.into_inner())
 }

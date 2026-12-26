@@ -1,14 +1,6 @@
 //! What every slice draws with: the texts, the inputs, the dialog, the icons and the art cache. Colors, type and the
 //! widgets are the kit's.
 
-use std::rc::Rc;
-
-use gpui_kit::{App, Context, Div, ElementId, Entity, Global, ParentElement, SharedString, Stateful, Styled, Window, px};
-use tweak_ui::{
-    Role, Text, tokens,
-    widgets::{Size, Toast, Toasts, Variant, badge, eyebrow, panel, pop, pressable, text},
-};
-
 pub mod anchor;
 pub mod art;
 pub mod assets;
@@ -21,6 +13,15 @@ pub mod key;
 pub mod menu;
 pub mod select;
 pub mod text;
+
+use std::rc::Rc;
+
+use gpui_kit::{App, Context, Div, ElementId, Entity, Global, ParentElement, Pixels, SharedString, Stateful, Styled, Window, px};
+use model::Failure;
+use tweak_ui::{
+    Role, Text, tokens,
+    widgets::{Size, Toast, Toasts, Variant, badge, eyebrow, note, panel, pop, pressable, text, toast},
+};
 
 /// Set by `Settings` on each change of the look or the language: what a cache of drawn text observes.
 pub struct Look;
@@ -65,6 +66,29 @@ pub fn say(note: Toast, window: &mut Window, cx: &mut App) {
     if let Some(toasts) = Toasts::of(window, cx) {
         toasts.push(note, cx);
     }
+}
+
+pub fn say_undo(title: SharedString, icon: assets::Icon, window: &mut Window, cx: &mut App, undo: impl Fn(&mut App) + 'static) {
+    let toast =
+        toast(title).icon(icon.path()).action_with_icon(text::t(cx, key::PAGE_UNDO), assets::Icon::Undo.path(), move |_, cx| undo(cx));
+    say(toast, window, cx);
+}
+
+/// Waits for `done`; a failure shows as a toast, `key` saying why.
+pub fn say_failure(done: impl Future<Output = Result<(), Failure>> + 'static, key: i18n::Key, window: &mut Window, cx: &mut App) {
+    window
+        .spawn(cx, async move |cx| {
+            let Err(failure) = done.await else { return };
+            cx.update(|window, cx| say(note(text::failed(cx, key, &failure)).role(Role::Danger), window, cx)).ok();
+        })
+        .detach();
+}
+
+/// How tall a line of `role` is.
+pub fn line_height(role: Text, cx: &App) -> Pixels {
+    let tk = tokens(cx);
+    let face = tk.character.of_text(role);
+    (tk.text(face.size) * face.leading).round()
 }
 
 /// A status bar button: a ghost one, as low as the bar's text.

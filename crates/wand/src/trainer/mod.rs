@@ -1,8 +1,14 @@
 //! Trainer metadata: the cheat list of a game. Kept on disk, so a game that was
 //! seen once works offline and costs no request until its trainer changes.
 
+mod controls;
+mod history;
+mod plan;
+#[cfg(test)]
+mod tests;
+
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -19,10 +25,6 @@ use serde_json::Value;
 
 use crate::{or_default, proxy::Proxy, safe_id, session::Session, transport::Transport};
 
-mod controls;
-mod history;
-mod plan;
-
 pub use history::history;
 pub use plan::{Activate, Binary, Load};
 
@@ -36,7 +38,7 @@ pub struct Trainer {
     #[serde(default, deserialize_with = "or_default")]
     pinned_mods: Vec<String>,
     #[serde(default, deserialize_with = "or_default")]
-    broken_cheat_uuids: std::collections::HashSet<String>,
+    broken_cheat_uuids: HashSet<String>,
     // What running it takes: read by `plan`.
     loader: Option<String>,
     #[serde(default, deserialize_with = "object_or_default")]
@@ -308,6 +310,3 @@ fn file(data_dir: &Path, game_id: &str, version: Option<&str>) -> Option<PathBuf
     let name = version.map_or_else(|| game_id.to_owned(), |version| format!("{game_id}-{version}"));
     (safe_id(game_id) && version.is_none_or(safe_id)).then(|| data_dir.join(DIR).join(format!("{name}.json")))
 }
-
-#[cfg(test)]
-mod tests;

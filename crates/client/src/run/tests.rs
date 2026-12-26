@@ -150,7 +150,7 @@ fn a_game_under_way_is_waited_for_and_never_started() {
     let of = |launch| {
         let (install, mut plan) = of_me(&probe, Origin::Launcher(model::StoreId::parse("itch:0").unwrap()), launch, Duration::ZERO);
         plan.target.image = Some("not-running-anywhere.exe".into());
-        start(Site { under_way: true, ..at(install) }, plan, |stage| assert_ne!(stage, Stage::Launching)).boxed()
+        start(Site { under_way: true, ..at(install) }, plan, |stage| assert_ne!(stage, Stage::Launching)).boxed_local()
     };
     let moment = unblock(|| std::thread::sleep(Duration::from_millis(300)));
     assert!(matches!(block_on(select(of(Launch::Start), moment)), Either::Right(_)), "still waiting");

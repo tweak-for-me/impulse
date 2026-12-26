@@ -3,7 +3,7 @@ members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.15.0"
+version = "0.16.0"
 edition = "2024"
 publish = false
 
@@ -16,6 +16,7 @@ disk = { path = "crates/disk" }
 drive = { path = "crates/drive" }
 fetch = { path = "crates/fetch" }
 firewall = { path = "crates/firewall" }
+foreground = { path = "crates/foreground" }
 hidden = { path = "crates/hidden" }
 i18n = { path = "crates/i18n" }
 journal = { path = "crates/journal" }
@@ -23,6 +24,10 @@ keyhook = { path = "crates/keyhook" }
 launchers = { path = "crates/launchers" }
 logo = { path = "crates/logo" }
 model = { path = "crates/model" }
+overlay = { path = "crates/overlay" }
+# Our own overlay, in the game and over it: impulse-overlay's repository, checked out beside this one.
+overlay-sdk = { path = "../impulse-overlay/crates/sdk", default-features = false, features = ["inside"] }
+overlay-window = { path = "../impulse-overlay/crates/window" }
 pe = { path = "crates/pe" }
 plugins = { path = "crates/plugins" }
 remote = { path = "crates/remote" }
@@ -30,7 +35,6 @@ sdk = { path = "crates/sdk" }
 shell = { path = "crates/shell" }
 sound = { path = "crates/sound" }
 tables = { path = "crates/tables" }
-topmost = { path = "crates/topmost" }
 tray = { path = "crates/tray" }
 # The UI kit: tweak-ui's repository, checked out beside this one.
 tweak-theme = { path = "../tweak-ui/theme" }
@@ -70,6 +74,8 @@ if-addrs = "0.15"
 image = { version = "0.25", default-features = false }
 log = "0.4"
 markdown = "1.0.0"
+# GPUI's locks: a panic while one is held does not poison it.
+parking_lot = "0.12"
 raw-window-handle = "0.6"
 # GPUI's version: My icons' SVGs are drawn at a size of our choosing.
 resvg = { version = "0.49", default-features = false }
@@ -86,6 +92,7 @@ proc-macro2 = "1"
 serde_json = "1"
 sha2 = "0.10"
 sys-locale = "0.3"
+tempfile = "3"
 ts-rs = "12"
 tao = "0.37.2"
 tokio = "1"
@@ -116,6 +123,8 @@ print_stderr = "warn"
 exit = "warn"
 undocumented_unsafe_blocks = "warn"
 allow_attributes_without_reason = "warn"
+# A module with files of its own is `name/mod.rs`, in one place with them.
+self_named_module_files = "warn"
 
 # The GPUI fork is tweak-ui's, the sibling repository checked out beside this one.
 [patch.crates-io]

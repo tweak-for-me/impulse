@@ -4,7 +4,7 @@ use std::{
     collections::HashMap,
     future::poll_fn,
     net::{Ipv4Addr, TcpListener as StdListener},
-    sync::{Arc, Mutex},
+    sync::Arc,
     thread,
     time::Duration,
 };
@@ -23,13 +23,13 @@ use h2::{
     server::{self, SendResponse},
 };
 use http::{HeaderMap, Request, Response};
+use parking_lot::Mutex;
 use tokio::{
     net::{TcpListener, TcpStream},
     runtime::Handle,
 };
 
 use super::wire::Table;
-use crate::lock;
 
 const SESSION: &str = "/tophat.TophatService/Session";
 const SIDE_STREAMS: [&str; 2] = ["/tophat.TophatService/TelemetrySession", "/tophat.TophatService/EventsSession"];
@@ -93,7 +93,7 @@ impl Server {
     /// random per launch, so it also keeps other local processes off the port.
     pub fn expect(&self, client_id: &str) -> oneshot::Receiver<Channel> {
         let (waiter, channel) = oneshot::channel();
-        let mut waiters = lock(&self.waiters);
+        let mut waiters = self.waiters.lock();
         waiters.retain(|_, waiter| !waiter.is_canceled());
         waiters.insert(client_id.to_owned(), waiter);
         channel
@@ -156,7 +156,7 @@ async fn session(body: RecvStream, mut respond: SendResponse<Bytes>, waiters: &W
     let Some(client_id) = client_id else {
         return reject(respond, INVALID_ARGUMENT);
     };
-    let Some(waiter) = lock(waiters).remove(&client_id) else {
+    let Some(waiter) = waiters.lock().remove(&client_id) else {
         return reject(respond, PERMISSION_DENIED);
     };
     let (to_consumer, incoming) = channel(INBOUND_BACKLOG);
@@ -424,7 +424,7 @@ mod tests {
         let server = Server::start().unwrap();
         drop(server.expect("abandoned"));
         let _kept = server.expect("kept");
-        assert_eq!(server.waiters.lock().unwrap().len(), 1);
+        assert_eq!(server.waiters.lock().len(), 1);
     }
 
     #[test]

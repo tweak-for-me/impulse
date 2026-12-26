@@ -43,19 +43,18 @@ pub fn customize(cheats: &mut [model::Cheat], custom: &HashMap<String, Slots>) {
 }
 
 pub(crate) fn has_profile() -> bool {
-    profiles().iter().any(|dir| dir.is_dir())
+    profiles().is_ok_and(|dirs| dirs.iter().any(|dir| dir.is_dir()))
 }
 
-fn profiles() -> Vec<PathBuf> {
-    let root = env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();
-    PROFILES.iter().map(|profile| root.join(profile).join(r"Local Storage\leveldb")).collect()
+fn profiles() -> Result<Vec<PathBuf>> {
+    let root = PathBuf::from(env::var_os("APPDATA").context("APPDATA is not set")?);
+    Ok(PROFILES.iter().map(|profile| root.join(profile).join(r"Local Storage\leveldb")).collect())
 }
 
 /// The store of the profile Wand wrote last, another only when that one has none; an error only when none could be read.
 /// `T` has the keys to keep: parsed whole, its 4 MB of JSON take ten times that.
 pub(crate) fn global_store<T: DeserializeOwned>() -> Result<Option<T>> {
-    env::var_os("APPDATA").context("APPDATA is not set")?;
-    let mut dirs = profiles();
+    let mut dirs = profiles()?;
     // A stale profile's logs replay into ~100 MB in memory: it is read only as a fallback.
     dirs.sort_by_cached_key(|dir| Reverse(written(dir)));
     let mut failed = None;
@@ -199,16 +198,14 @@ mod tests {
 
     #[test]
     fn reads_leveldb_through_memory_without_leaving_temp_files() {
-        let dir = env::temp_dir().join(format!("impulse-wand-memtest-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         {
-            let mut db = DB::open(&dir, Options::default()).unwrap();
+            let mut db = DB::open(dir, Options::default()).unwrap();
             db.put(KEY, &latin1(JSON)).unwrap();
             db.flush().unwrap();
         }
-        let value: Value = read_profile(&dir).unwrap().unwrap();
+        let value: Value = read_profile(dir).unwrap().unwrap();
         assert_eq!(value["token"]["accessToken"].as_str(), Some("tok-1"));
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

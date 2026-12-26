@@ -108,60 +108,54 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::env;
-
     use super::*;
-
-    fn dir(name: &str) -> PathBuf {
-        let dir = env::temp_dir().join(format!("impulse-binary-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        dir
-    }
 
     #[test]
     fn a_hash_that_is_no_hash_never_reaches_a_path() {
-        let dir = dir("hash");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = &temp.path().join("data");
         for hash in ["", "../../evil", &"g".repeat(64), &"a".repeat(63)] {
-            let err = ensure(&dir, &[], "https://x.invalid/t", hash).unwrap_err();
+            let err = ensure(dir, &[], "https://x.invalid/t", hash).unwrap_err();
             assert!(err.to_string().contains("malformed"), "{hash}: {err}");
         }
-        assert!(ensure(&dir, &[], "http://x.invalid/t", &"a".repeat(64)).unwrap_err().to_string().contains("https"));
+        assert!(ensure(dir, &[], "http://x.invalid/t", &"a".repeat(64)).unwrap_err().to_string().contains("https"));
         assert!(!dir.exists());
     }
 
     #[test]
     fn a_good_copy_is_used_and_a_damaged_one_is_not() {
-        let dir = dir("copy");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let content = b"pretend dll";
         let hash = sha256(content).to_uppercase();
         let path = dir.join(DIR).join(format!("{}.dll", &hash.to_lowercase()[..16]));
         disk::replace(&path, content).unwrap();
         // The URL cannot resolve: a download would fail.
-        assert_eq!(ensure(&dir, &[], "https://x.invalid/t", &hash).unwrap(), path);
+        assert_eq!(ensure(dir, &[], "https://x.invalid/t", &hash).unwrap(), path);
 
         assert_eq!(hash_of(&path).unwrap(), hash.to_lowercase());
         fs::write(&path, b"tampered").unwrap();
-        assert!(ensure(&dir, &[], "https://x.invalid/t", &hash).is_err());
+        assert!(ensure(dir, &[], "https://x.invalid/t", &hash).is_err());
         assert_ne!(hash_of(&path).unwrap(), hash.to_lowercase());
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn a_copy_under_the_whole_hash_moves_to_the_short_name() {
-        let dir = dir("rename");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let content = b"pretend dll";
         let hash = sha256(content);
         let old = dir.join(DIR).join(format!("{hash}.dll"));
         disk::replace(&old, content).unwrap();
-        let path = ensure(&dir, &[], "https://x.invalid/t", &hash).unwrap();
+        let path = ensure(dir, &[], "https://x.invalid/t", &hash).unwrap();
         assert_eq!(path.file_name().unwrap().len(), 20);
         assert!(path.exists() && !old.exists());
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn a_trainer_the_cdn_cannot_give_comes_from_wands_own_copy() {
-        let (dir, wand) = (dir("fallback"), dir("wand"));
+        let temp = tempfile::tempdir().unwrap();
+        let (dir, wand) = (temp.path().join("dir"), temp.path().join("wand"));
         let content = b"pretend dll";
         let hash = sha256(content);
         fs::create_dir_all(&wand).unwrap();
@@ -173,7 +167,5 @@ mod tests {
         let other = "b".repeat(64);
         fs::write(wand.join(format!("Trainer_2_{}.dll", &other[..10])), b"not what the hash names").unwrap();
         assert!(ensure(&dir, &caches, "https://x.invalid/t", &other).is_err());
-        fs::remove_dir_all(&dir).unwrap();
-        fs::remove_dir_all(&wand).unwrap();
     }
 }

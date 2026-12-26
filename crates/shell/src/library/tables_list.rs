@@ -1,13 +1,13 @@
 //! Settings, Sources: the tables the user imported.
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, IntoElement, Pixels, Render, SharedString, Window,
+    App, Context, Div, Entity, IntoElement, Pixels, Render, SharedString, Window,
     component::{h_flex, v_flex},
     div, hash,
     prelude::*,
-    px,
+    px, relative,
 };
-use i18n::Arg;
+use i18n::{Arg, Key};
 use model::{Imported, Ref, Trust};
 use tweak_ui::{
     Role, Text, tokens,
@@ -16,11 +16,11 @@ use tweak_ui::{
     },
 };
 
-use super::{Library, ask_trust, save_trust, tables::toast_failure};
+use super::{Library, ask_trust, save_trust};
 use crate::ui::{
     assets::Icon,
     dialog::{Kept, card, message, show},
-    key, section_head,
+    key, line_height, say_failure, section_head,
     text::{Texts, day, t, tf},
 };
 
@@ -46,10 +46,7 @@ impl TablesList {
 
     fn height(cx: &App) -> Pixels {
         let tk = tokens(cx);
-        let line = |role| {
-            let face = tk.character.of_text(role);
-            (tk.text(face.size) * face.leading).round()
-        };
+        let line = |role| line_height(role, cx);
         let info = line(Text::Name).max(line(Text::Meta)) + tk.u(1.) + line(Text::Hint);
         let actions = px(tk.character.controls[CODE_SIZE as usize].height.max(ICON_SIDE));
         info.max(actions) + tk.u(3.) * 2.
@@ -81,14 +78,14 @@ impl TablesList {
         parts.join(" · ").into()
     }
 
-    fn row(&self, imported: &Imported, name: SharedString, about: SharedString, cx: &Context<Self>) -> gpui_kit::Div {
+    fn row(&self, imported: &Imported, name: SharedString, about: SharedString, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let code = imported.code.as_ref().map(|code| {
             let (label, ink) = match code.trust {
                 Trust::Trusted => (key::SOURCES_TABLE_CODE_TRUSTED, tk.color.success.ink),
                 Trust::Unasked | Trust::KeptOff => (key::SOURCES_TABLE_CODE_OFF, tk.color.text_3),
             };
-            clipped("table-code", Text::Meta, t(cx, label)).text_color(ink).flex_none().max_w(gpui_kit::relative(0.5))
+            clipped("table-code", Text::Meta, t(cx, label)).text_color(ink).flex_none().max_w(relative(0.5))
         });
         let name = clipped("table-name", Text::Name, name).text_color(tk.color.text_1).min_w_0();
         let info = v_flex()
@@ -97,65 +94,43 @@ impl TablesList {
             .gap(tk.u(1.))
             .child(h_flex().gap(tk.u(2.)).child(name).children(code))
             .child(clipped("table-info", Text::Hint, about).text_color(tk.color.text_3));
-        h_flex()
-            .gap(tk.u(3.))
-            .child(icon(Icon::FileText.path(), 17., tk.color.text_3))
-            .child(info)
-            .child(h_flex().flex_none().gap(tk.u(1.)).children(self.actions(imported, cx)))
+        h_flex().gap(tk.u(3.)).child(icon(Icon::FileText.path(), 17., tk.color.text_3)).child(info).child(self.actions(imported, cx))
     }
 
-    fn actions(&self, imported: &Imported, cx: &Context<Self>) -> Vec<AnyElement> {
+    fn actions(&self, imported: &Imported, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
-        let square = |id: &'static str, label: &SharedString, glyph: Icon| {
-            icon_button(id, label.clone(), icon(glyph.path(), 14., tk.color.text_3), ICON_SIDE, cx).tipped()
+        let square = |id: &'static str, label: Key, glyph: Icon| {
+            icon_button(id, t(cx, label), icon(glyph.path(), 14., tk.color.text_3), ICON_SIDE, cx).tipped()
         };
+        let (library, trainer) = (self.library.clone(), imported.offer.id.clone());
+        let replace = square("sources-table-replace", key::SOURCES_TABLE_REPLACE, Icon::FileImport)
+            .on_press(move |_, _, cx| crate::library::replace_file(&library, trainer.clone(), cx));
+        let show = imported.file.clone().map(|path| {
+            square("sources-table-show", key::SOURCES_TABLE_SHOW, Icon::Folder).on_press(move |_, _, cx| cx.reveal_path(&path))
+        });
         let trainer = imported.offer.id.clone();
-        let mut actions = Vec::new();
+        let delete = square("sources-table-delete", key::SOURCES_TABLE_DELETE, Icon::Trash)
+            .on_press(cx.listener(move |view, _, window, cx| view.confirm(&trainer, window, cx)));
+        h_flex().flex_none().gap(tk.u(1.)).children(Self::trust_button(imported, cx)).child(replace).children(show).child(delete)
+    }
 
-        // Trusting asks with what the code can do; keeping it off needs no question.
-        if let (Some(code), Some(revision)) = (&imported.code, imported.offer.revision.clone()) {
-            let trusted = code.trust == Trust::Trusted;
-            let caption = t(cx, if trusted { key::SOURCES_TABLE_CODE_KEEP_OFF } else { key::SOURCES_TABLE_CODE_TRUST });
-            let trainer = trainer.clone();
-            actions.push(
-                button("sources-table-code", caption, Variant::Outline, Role::Neutral, CODE_SIZE, cx)
-                    .on_press(cx.listener(move |view, _, window, cx| {
-                        if trusted {
-                            save_trust(&view.library, &trainer, &revision, false, window, cx);
-                        } else if !view.dialog.is_open(cx)
-                            && let Some(table) = view.library.read(cx).imported(&trainer)
-                            && table.offer.revision.as_ref() == Some(&revision)
-                        {
-                            view.dialog = ask_trust(&view.library, &table.clone(), window, cx);
-                        }
-                    }))
-                    .into_any_element(),
-            );
-        }
-
-        let label = t(cx, key::SOURCES_TABLE_REPLACE);
-        let library = self.library.clone();
-        actions.push(
-            square("sources-table-replace", &label, Icon::FileImport)
-                .on_press(move |_, _, cx| crate::library::replace_file(&library, trainer.clone(), cx))
-                .into_any_element(),
-        );
-
-        if let Some(path) = imported.file.clone() {
-            let label = t(cx, key::SOURCES_TABLE_SHOW);
-            actions.push(
-                square("sources-table-show", &label, Icon::Folder).on_press(move |_, _, cx| cx.reveal_path(&path)).into_any_element(),
-            );
-        }
-
-        let label = t(cx, key::SOURCES_TABLE_DELETE);
-        let trainer = imported.offer.id.clone();
-        actions.push(
-            square("sources-table-delete", &label, Icon::Trash)
-                .on_press(cx.listener(move |view, _, window, cx| view.confirm(&trainer, window, cx)))
-                .into_any_element(),
-        );
-        actions
+    /// Trusts the table's code or keeps it off, when it has any: trusting asks with what the code can do, keeping it off
+    /// needs no question.
+    fn trust_button(imported: &Imported, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let trusted = imported.code.as_ref()?.trust == Trust::Trusted;
+        let (trainer, revision) = (imported.offer.id.clone(), imported.offer.revision.clone()?);
+        let caption = t(cx, if trusted { key::SOURCES_TABLE_CODE_KEEP_OFF } else { key::SOURCES_TABLE_CODE_TRUST });
+        let button = button("sources-table-code", caption, Variant::Outline, Role::Neutral, CODE_SIZE, cx);
+        Some(button.on_press(cx.listener(move |view, _, window, cx| {
+            if trusted {
+                save_trust(&view.library, &trainer, &revision, false, window, cx);
+            } else if !view.dialog.is_open(cx)
+                && let Some(table) = view.library.read(cx).imported(&trainer)
+                && table.offer.revision.as_ref() == Some(&revision)
+            {
+                view.dialog = ask_trust(&view.library, &table.clone(), window, cx);
+            }
+        })))
     }
 
     fn confirm(&mut self, trainer: &Ref, window: &mut Window, cx: &mut Context<Self>) {
@@ -186,7 +161,7 @@ impl TablesList {
                         }
                         sure.close(window, cx);
                         let deleted = library.update(cx, |library, cx| library.delete(&offer, cx));
-                        toast_failure(deleted, key::SOURCES_TABLE_NOT_DELETED, window, cx);
+                        say_failure(deleted, key::SOURCES_TABLE_NOT_DELETED, window, cx);
                     },
                 ),
             ];
@@ -202,7 +177,6 @@ impl Render for TablesList {
         let library = self.library.clone();
         let Some((source, _)) = library.read(cx).import_kinds().first() else { return div().into_any_element() };
         let source = source.clone();
-        let tk = tokens(cx);
         let imports = self.library.read(cx).imports();
 
         let import = button_with_icon(
@@ -217,19 +191,7 @@ impl Render for TablesList {
         .on_press(move |_, _, cx| crate::library::import(&library, None, source.clone(), None, cx));
         let header = section_head(key::PAGE_TABLES, imports.len(), cx).child(import);
         let body = if imports.is_empty() {
-            h_flex()
-                .gap(tk.u(3.))
-                .py(tk.u(3.))
-                .child(icon(Icon::FilePlus.path(), 18., tk.color.text_3))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(tk.u(1.))
-                        .child(text(Text::Name, t(cx, key::SOURCES_TABLES_EMPTY), cx).text_color(tk.color.text_2))
-                        .child(hint(t(cx, key::SOURCES_TABLES_EMPTY_HINT), cx)),
-                )
-                .into_any_element()
+            nothing(cx).into_any_element()
         } else {
             let count = imports.len();
             let names = window.use_keyed_state(("table-games", self.revision), cx, |_, cx| Self::games(self.library.read(cx)));
@@ -249,4 +211,16 @@ impl Render for TablesList {
         };
         v_flex().child(header).child(body).into_any_element()
     }
+}
+
+/// In the list's place while it is empty.
+fn nothing(cx: &App) -> Div {
+    let tk = tokens(cx);
+    let words = v_flex()
+        .flex_1()
+        .min_w_0()
+        .gap(tk.u(1.))
+        .child(text(Text::Name, t(cx, key::SOURCES_TABLES_EMPTY), cx).text_color(tk.color.text_2))
+        .child(hint(t(cx, key::SOURCES_TABLES_EMPTY_HINT), cx));
+    h_flex().gap(tk.u(3.)).py(tk.u(3.)).child(icon(Icon::FilePlus.path(), 18., tk.color.text_3)).child(words)
 }

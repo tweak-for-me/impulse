@@ -202,14 +202,16 @@ dependencies = [
 
 [[package]]
 name = "agent"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "blocking",
  "futures",
  "log",
  "model",
+ "parking_lot",
  "pe",
+ "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -933,7 +935,7 @@ dependencies = [
 
 [[package]]
 name = "capture"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "log",
@@ -1056,7 +1058,7 @@ dependencies = [
 
 [[package]]
 name = "checks"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "i18n",
  "logo",
@@ -1099,7 +1101,7 @@ dependencies = [
 
 [[package]]
 name = "client"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "agent",
  "anyhow",
@@ -1117,11 +1119,13 @@ dependencies = [
  "launchers",
  "log",
  "model",
+ "parking_lot",
  "pe",
  "rustc-hash 2.1.3",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "ts-rs",
  "zip",
 ]
@@ -1632,12 +1636,13 @@ dependencies = [
 
 [[package]]
 name = "disk"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "log",
  "serde",
  "serde_json",
+ "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -1734,7 +1739,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "drive"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "base64 0.22.1",
  "blocking",
@@ -1744,9 +1749,11 @@ dependencies = [
  "getrandom 0.4.3",
  "log",
  "model",
+ "parking_lot",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "ureq",
  "url",
 ]
@@ -2058,11 +2065,12 @@ dependencies = [
 
 [[package]]
 name = "fetch"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "log",
  "model",
+ "parking_lot",
  "ureq",
  "url",
  "windows-registry",
@@ -2103,7 +2111,7 @@ checksum = "09ded33109e99472f809cb7495544506eea45e366725dacf2a383e184f660456"
 
 [[package]]
 name = "firewall"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2259,6 +2267,13 @@ dependencies = [
  "memmap2",
  "slotmap",
  "tinyvec",
+]
+
+[[package]]
+name = "foreground"
+version = "0.16.0"
+dependencies = [
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -3874,7 +3889,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hidden"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "windows 0.62.2",
@@ -4037,7 +4052,7 @@ dependencies = [
 
 [[package]]
 name = "i18n"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "flate2",
  "fluent-bundle",
@@ -4298,9 +4313,10 @@ checksum = "6e44b0a4eaa4c82f441d50a963f2d5f05a787240aeee097597033e72accfd22f"
 
 [[package]]
 name = "impulse"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "agent",
+ "anyhow",
  "client",
  "drive",
  "embed-resource",
@@ -4308,6 +4324,7 @@ dependencies = [
  "journal",
  "log",
  "model",
+ "overlay",
  "plugins",
  "remote",
  "shell",
@@ -4648,11 +4665,13 @@ dependencies = [
 
 [[package]]
 name = "journal"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "chrono",
  "futures",
  "log",
+ "parking_lot",
+ "tempfile",
  "windows-registry",
 ]
 
@@ -4669,10 +4688,11 @@ dependencies = [
 
 [[package]]
 name = "keyhook"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "log",
  "model",
+ "parking_lot",
  "windows-sys 0.61.2",
 ]
 
@@ -4727,7 +4747,7 @@ dependencies = [
 
 [[package]]
 name = "launchers"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "aes 0.8.4",
  "anyhow",
@@ -4743,6 +4763,7 @@ dependencies = [
  "serde-saphyr",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "windows 0.62.2",
  "windows-registry",
  "windows-sys 0.61.2",
@@ -4872,7 +4893,7 @@ dependencies = [
 
 [[package]]
 name = "logo"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "tiny-skia",
 ]
@@ -5125,10 +5146,11 @@ dependencies = [
 
 [[package]]
 name = "model"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "futures",
+ "parking_lot",
 ]
 
 [[package]]
@@ -5986,6 +6008,74 @@ dependencies = [
 ]
 
 [[package]]
+name = "overlay"
+version = "0.16.0"
+dependencies = [
+ "agent",
+ "anyhow",
+ "disk",
+ "futures",
+ "log",
+ "model",
+ "overlay-sdk",
+ "parking_lot",
+ "pe",
+ "serde",
+ "sha2 0.10.9",
+ "tempfile",
+ "updater",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "overlay-gpu"
+version = "0.1.0"
+dependencies = [
+ "overlay-types",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "overlay-host"
+version = "0.1.0"
+dependencies = [
+ "overlay-gpu",
+ "overlay-protocol",
+ "overlay-types",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "overlay-protocol"
+version = "0.1.0"
+dependencies = [
+ "overlay-types",
+]
+
+[[package]]
+name = "overlay-sdk"
+version = "0.1.0"
+dependencies = [
+ "overlay-gpu",
+ "overlay-host",
+ "overlay-types",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "overlay-types"
+version = "0.1.0"
+
+[[package]]
+name = "overlay-window"
+version = "0.1.0"
+dependencies = [
+ "overlay-gpu",
+ "overlay-types",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "pango"
 version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6088,7 +6178,10 @@ dependencies = [
 
 [[package]]
 name = "pe"
-version = "0.15.0"
+version = "0.16.0"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "percent-encoding"
@@ -6281,7 +6374,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plugins"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "blocking",
@@ -6291,10 +6384,12 @@ dependencies = [
  "log",
  "markdown",
  "model",
+ "parking_lot",
  "sdk",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "url",
  "wasmi",
  "wat",
@@ -6883,7 +6978,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "remote"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "async-io",
  "async-net",
@@ -7273,7 +7368,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "sdk"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7515,7 +7610,7 @@ dependencies = [
 
 [[package]]
 name = "shell"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "blocking",
@@ -7525,6 +7620,7 @@ dependencies = [
  "disk",
  "fetch",
  "firewall",
+ "foreground",
  "futures",
  "gpui-kit",
  "gpui_platform_windows",
@@ -7535,6 +7631,8 @@ dependencies = [
  "log",
  "logo",
  "model",
+ "overlay-window",
+ "parking_lot",
  "qrcodegen",
  "raw-window-handle",
  "resvg",
@@ -7542,7 +7640,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sound",
- "topmost",
+ "tempfile",
  "tray",
  "ttf-parser",
  "tweak-theme",
@@ -7707,10 +7805,11 @@ dependencies = [
 
 [[package]]
 name = "sound"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -8018,7 +8117,7 @@ dependencies = [
 
 [[package]]
 name = "tables"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "agent",
  "anyhow",
@@ -8033,11 +8132,13 @@ dependencies = [
  "icu_normalizer",
  "log",
  "model",
+ "parking_lot",
  "pe",
  "roxmltree 0.21.2",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
 ]
 
 [[package]]
@@ -8495,13 +8596,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
-name = "topmost"
-version = "0.15.0"
-dependencies = [
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "tower"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8580,7 +8674,7 @@ dependencies = [
 
 [[package]]
 name = "tray"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -8810,7 +8904,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "updater"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "disk",
@@ -8820,6 +8914,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "windows-sys 0.61.2",
  "zip",
 ]
@@ -8967,7 +9062,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "video"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "anyhow",
  "log",
@@ -9012,7 +9107,7 @@ dependencies = [
 
 [[package]]
 name = "wand"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "agent",
  "anyhow",
@@ -9027,11 +9122,13 @@ dependencies = [
  "http",
  "log",
  "model",
+ "parking_lot",
  "rusty-leveldb",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "tao",
+ "tempfile",
  "tokio",
  "ttf-parser",
  "url",

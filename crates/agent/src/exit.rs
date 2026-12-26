@@ -5,13 +5,14 @@ use std::{
     io,
     pin::Pin,
     ptr,
-    sync::{Arc, Mutex, PoisonError},
+    sync::Arc,
     task::{Context, Poll, Waker},
 };
 
 use anyhow::{Result, ensure};
 use blocking::unblock;
 use model::{FailureKind, Process};
+use parking_lot::Mutex;
 use windows_sys::Win32::{
     Foundation::{HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0},
     System::Threading::{
@@ -59,7 +60,7 @@ pub fn exit(targets: &[Process]) -> Result<Exit> {
             Ok(process) => process,
             Err(e) if process::marked(&e, FailureKind::Protected) => return Err(e),
             Err(_) => {
-                shared.lock().unwrap_or_else(PoisonError::into_inner).exited.get_or_insert(index);
+                shared.lock().exited.get_or_insert(index);
                 break;
             }
         };
@@ -86,7 +87,7 @@ unsafe extern "system" fn exited(context: *mut c_void, _timed_out: bool) {
     // SAFETY: `context` is a live `Slot`: its `Wait` waits for this callback to return before it frees it.
     let slot = unsafe { &*context.cast::<Slot>() };
     let waker = {
-        let mut shared = slot.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut shared = slot.shared.lock();
         shared.exited.get_or_insert(slot.index);
         shared.waker.take()
     };
@@ -100,7 +101,7 @@ impl Future for Exit {
     type Output = Process;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Process> {
-        let mut shared = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut shared = self.shared.lock();
         // The process may be gone before the pool has dispatched its callback.
         let gone = shared.exited.or_else(|| {
             self.waits.iter().position(|wait| {

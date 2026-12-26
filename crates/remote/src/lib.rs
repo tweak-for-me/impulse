@@ -4,6 +4,8 @@
 mod address;
 mod http;
 mod socket;
+#[cfg(test)]
+mod tests;
 
 use std::{
     future::Future,
@@ -83,6 +85,3 @@ async fn within<T>(work: impl Future<Output = T>) -> Option<T> {
         _ = FutureExt::fuse(Timer::after(DEADLINE)) => None,
     }
 }
-
-#[cfg(test)]
-mod tests;

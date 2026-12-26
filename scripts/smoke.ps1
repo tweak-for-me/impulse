@@ -16,14 +16,14 @@ param(
 $out = Join-Path $PSScriptRoot "..\target\smoke\$Label"
 New-Item -ItemType Directory -Force $out | Out-Null
 $out = (Resolve-Path $out).Path
-# Client pixels of the 1280x800 window; the account name's width moves the cog and the phone. Only views change:
+# Client pixels of the 1280x800 window. Only views change:
 # nothing is set, started or saved by a click.
 if (-not $Steps) {
     $Steps = @(
         'wait:1500', "shot:$out\01-library.png",
         'wheel:760,700,-5', 'wait:500', "shot:$out\02-cheats.png", 'wheel:760,500,5',
-        'click:1008,25', 'wait:900', "shot:$out\03-settings.png",
-        'click:213,218', 'wait:350', "shot:$out\03b-settings-sources.png",
+        'click:1117,25', 'wait:900', "shot:$out\03-settings.png",
+        'click:213,259', 'wait:350', "shot:$out\03b-settings-sources.png",
         'key:40', "shot:$out\04-settings-overlay.png",
         'key:40', "shot:$out\05-settings-hotkeys.png",
         'key:40', "shot:$out\06-settings-sounds.png",
@@ -32,8 +32,8 @@ if (-not $Steps) {
         'key:40', 'wait:500', "shot:$out\09-settings-sync.png",
         'key:40', "shot:$out\10-settings-plugins.png",
         'key:40', "shot:$out\11-settings-about.png", 'key:27',
-        'click:840,25', 'wait:700', "shot:$out\12-remote.png", 'key:27',
-        'click:901,25', 'wait:500', "shot:$out\13-help.png", 'key:27',
+        'click:1021,25', 'wait:700', "shot:$out\12-remote.png", 'key:27',
+        'click:1069,25', 'wait:500', "shot:$out\13-help.png", 'key:27',
         'click:1235,319', 'wait:3000', "shot:$out\14-map.png", 'key:27', 'wait:700',
         'click:993,785', 'wait:900', "shot:$out\15-log.png", 'click:993,785',
         'click:120,122', 'text:far', "shot:$out\16-filter.png", 'key:8', 'key:8', 'key:8',

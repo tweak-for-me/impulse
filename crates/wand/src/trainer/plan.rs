@@ -25,7 +25,7 @@ pub struct Binary {
 }
 
 /// What the runner puts into the game.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Load {
     /// The names the trainer starts with: one per cheat target and per game event.
     pub variables: Vec<String>,

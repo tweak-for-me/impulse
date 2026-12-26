@@ -9,7 +9,10 @@ use std::{
 use launchers::Found;
 use model::{Install, Match, Origin, Ref, normalize_folder};
 
-use super::{Choice, Game, GameId, Library, Release, Selections, executable, title, trainer_id};
+use super::{
+    Choice, Game, GameId, Library, Release, Selections, executable,
+    game::{title, trainer_id},
+};
 
 /// One of an install's editions.
 pub struct Edition<'a> {
@@ -20,7 +23,7 @@ pub struct Edition<'a> {
 
 impl Edition<'_> {
     /// What the source calls it; a base game has no name.
-    pub fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         self.record.edition.as_deref().unwrap_or_default()
     }
 }
@@ -93,7 +96,7 @@ impl Game {
     }
 
     /// `found`'s editions by name, the best match of each; none when it is one game.
-    pub fn editions(&self, found: &Found) -> Vec<Edition<'_>> {
+    pub(crate) fn editions(&self, found: &Found) -> Vec<Edition<'_>> {
         let mut editions: Vec<Edition> = Vec::new();
         let held = found.matches.iter().filter(|matched| held(&found.install, matched));
         for record in held.filter_map(|matched| self.parts.iter().find(|part| part.id == matched.record)) {

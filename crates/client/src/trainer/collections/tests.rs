@@ -56,6 +56,8 @@ fn one_collection_is_on_at_a_time_and_what_is_on_by_hand_stays() {
     let boss = collection(1, &[("a", 1.), ("b", 1.), ("speed", 5.), ("gone", 1.)], &["dance"]);
     assert_eq!(switch(&mut sheet, Some(&boss)), [(1, 1.), (3, 5.)], "a is on already, and a member with no value is passed by");
     assert_eq!(active(&sheet), Some(1));
+    assert!(sheet.applies(&boss));
+    assert!(!sheet.applies(&collection(3, &[("gone", 1.)], &["dance"])), "nothing of it is in this release");
     let farm = collection(2, &[("b", 1.), ("c", 1.)], &[]);
     assert_eq!(switch(&mut sheet, Some(&farm)), [(3, 0.), (2, 1.)], "b is in both, so it is not turned off and on");
     switch(&mut sheet, None);

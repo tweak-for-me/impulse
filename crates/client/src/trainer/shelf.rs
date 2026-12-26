@@ -102,9 +102,11 @@ impl Shelf {
         entry.ready().into_iter().chain(&entry.waiting).find(|sheet| sheet.id == id)
     }
 
-    pub fn exact_mut(&mut self, id: SheetId) -> Option<&mut Sheet> {
+    /// The copy `id` names, to change, and the game it is of.
+    pub fn exact_mut(&mut self, id: SheetId) -> Option<(GameId, &mut Sheet)> {
         let (game, engine) = self.at.get(&id)?;
-        self.games.get_mut(game)?.engines.get_mut(engine)?.copies_mut().find(|sheet| sheet.id == id)
+        let sheet = self.games.get_mut(game)?.engines.get_mut(engine)?.copies_mut().find(|sheet| sheet.id == id)?;
+        Some((game.clone(), sheet))
     }
 
     /// The game a copy is of.

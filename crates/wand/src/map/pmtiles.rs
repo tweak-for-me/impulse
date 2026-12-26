@@ -1,6 +1,8 @@
 //! A map's tiles in one PMTiles v3 archive (github.com/protomaps/PMTiles, spec/v3): the header and the directories
 //! are read with range requests and kept, then each tile is one more range.
 
+use std::sync::Arc;
+
 use anyhow::{Context, Result, bail, ensure};
 
 /// The header and the root directory lie within the archive's first bytes.
@@ -38,7 +40,7 @@ pub(super) struct Entry {
 }
 
 /// A leaf directory, shared by the tiles it holds.
-pub(super) type Leaf = std::sync::Arc<Vec<Entry>>;
+pub(super) type Leaf = Arc<Vec<Entry>>;
 
 pub(super) fn header(bytes: &[u8]) -> Result<Header> {
     ensure!(bytes.len() >= HEADER && bytes.starts_with(b"PMTiles") && bytes[7] == 3, "not a PMTiles v3 archive");
@@ -173,8 +175,6 @@ pub(super) fn header_bytes(root: Section, leaves: Section, data: Section, intern
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
 
     #[test]

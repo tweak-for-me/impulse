@@ -3,12 +3,19 @@
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use windows::Win32::Graphics::Direct3D11::{
-    D3D11_BIND_SHADER_RESOURCE, D3D11_BOX, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
+use windows::{
+    Win32::{
+        Graphics::{
+            Direct3D11::{
+                D3D11_BIND_SHADER_RESOURCE, D3D11_BOX, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, ID3D11Device, ID3D11DeviceContext,
+                ID3D11Texture2D,
+            },
+            Dxgi::Common::{DXGI_FORMAT_NV12, DXGI_SAMPLE_DESC},
+        },
+        Media::MediaFoundation::{IMFDXGIBuffer, IMFDXGIDeviceManager, MFCreateDXGIDeviceManager},
+    },
+    core::{Error, Interface, Result},
 };
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_NV12, DXGI_SAMPLE_DESC};
-use windows::Win32::Media::MediaFoundation::{IMFDXGIBuffer, IMFDXGIDeviceManager, MFCreateDXGIDeviceManager};
-use windows::core::{Error, Interface, Result};
 
 /// Hands `device` to Media Foundation; it must be multithread protected, as GPUI's is.
 pub fn manager(device: &ID3D11Device) -> Result<IMFDXGIDeviceManager> {

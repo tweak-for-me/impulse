@@ -6,14 +6,13 @@ use std::sync::Arc;
 
 use client::library::Game;
 use gpui_kit::{
-    App, Axis, Context, Div, Entity, IntoElement, Render, ScrollHandle, Window, canvas,
+    AnyElement, App, Axis, Context, Div, Entity, IntoElement, Render, ScrollHandle, Window, canvas,
     component::{h_flex, scroll::ScrollableElement, v_flex},
     div,
     prelude::*,
     px,
 };
-
-use tweak_ui::widgets::pages;
+use tweak_ui::{tokens, widgets::pages};
 
 use super::{
     hero::{Hero, alone, banner, pinned},
@@ -102,47 +101,53 @@ impl Pane {
     fn session(&self, game: &Game, strip: bool, cx: &App) -> Div {
         session_panel(self.runs.read(cx), self.trainers.read(cx), game, strip, hotkeys_scope(&self.hotkeys, &game.id, cx), cx)
     }
+
+    /// The map panel and the session around `cheats`, as the user's `Panels` say.
+    fn body(&self, game: &Arc<Game>, cheats: AnyElement, window: &Window, cx: &App) -> Div {
+        let tk = tokens(cx);
+        let body = div().flex().flex_none().gap(tk.u(5.)).px(tk.u(6.)).pt(tk.u(5.)).pb(tk.u(7.));
+        // A game not installed has no session.
+        let session = |strip| game.installed().then(|| self.session(game, strip, cx));
+        match self.settings.read(cx).prefs().panels {
+            // Without a map the session takes the row alone, as a strip.
+            Panels::Top if !paneled(&self.maps, cx) => body.flex_col().children(session(true)).child(cheats),
+            Panels::Top => {
+                let map = self.map_panel(game, cx).flex_1().min_w_0();
+                let session = session(false).map(|panel| panel.w(px(SESSION_WIDTH)).flex_none());
+                body.flex_col().child(h_flex().items_stretch().gap(tk.u(4.)).child(map).children(session)).child(cheats)
+            }
+            Panels::Side => {
+                let wide = window.viewport_size().width >= px(self.sidebar + WIDE_PANE);
+                let map = self.map_panel(game, cx).w(px(SIDE_WIDTH)).flex_none();
+                let session = session(false);
+                if wide {
+                    let side = v_flex().flex_none().gap(tk.u(4.)).child(map).children(session);
+                    body.items_start().child(cheats).child(side)
+                } else {
+                    let session = session.map(|panel| panel.flex_1());
+                    let side = h_flex().items_start().gap(tk.u(4.)).child(map).children(session);
+                    body.flex_col().child(cheats).child(side)
+                }
+            }
+        }
+    }
 }
 
 impl Render for Pane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tk = tweak_ui::tokens(cx);
         let Some(game) = self.library.read(cx).opened().cloned() else {
-            return div().size_full().p(tk.u(6.)).child(vacant(self.library.read(cx), cx)).into_any_element();
+            return div().size_full().p(tokens(cx).u(6.)).child(vacant(self.library.read(cx), cx)).into_any_element();
         };
         let provider = self.library.read(cx).engines(cx).choices(&game).map_or(0, |(_, current)| current);
         let cheats = div().flex_1().min_w_0().flex().child(self.cheat_list.clone());
         // Each game's own: another game is another page of all the pane.
         let cheats = pages(("mods", gpui_kit::hash(&game.id)), provider, Axis::Horizontal, cheats).into_any_element();
-        let mapped = paneled(&self.maps, cx);
-        // A game not installed has no session.
-        let installed = game.installed();
-        let body = div().flex().gap(tk.u(5.)).px(tk.u(6.)).pt(tk.u(5.)).pb(tk.u(7.));
-        let body = match self.settings.read(cx).prefs().panels {
-            // Without a map the session takes the row alone, as a strip.
-            Panels::Top if !mapped => body.flex_col().when(installed, |body| body.child(self.session(&game, true, cx))).child(cheats),
-            Panels::Top => {
-                let map = self.map_panel(&game, cx).flex_1().min_w_0();
-                let row = h_flex().items_stretch().gap(tk.u(4.)).child(map);
-                let row = row.when(installed, |row| row.child(self.session(&game, false, cx).w(px(SESSION_WIDTH)).flex_none()));
-                body.flex_col().child(row).child(cheats)
-            }
-            Panels::Side => {
-                let wide = window.viewport_size().width >= px(self.sidebar + WIDE_PANE);
-                let side = match wide {
-                    true => v_flex().flex_none(),
-                    false => h_flex().items_start(),
-                };
-                let side = side.gap(tk.u(4.)).child(self.map_panel(&game, cx).w(px(SIDE_WIDTH)).flex_none());
-                let side = side.when(installed, |side| side.child(self.session(&game, false, cx).when(!wide, |panel| panel.flex_1())));
-                body.when(!wide, |body| body.flex_col()).when(wide, |body| body.items_start()).child(cheats).child(side)
-            }
-        };
         // An importing engine in use names its tables under the game's name.
         let tables = game.engine.as_ref().and_then(|engine| self.library.read(cx).import_kind(engine)).is_some();
         let meta = tables.then(|| self.table_select.clone().into_any_element());
         let banner = banner(&game, self.trainers.read(cx), !self.settings.read(cx).prefs().no_banner, meta, cx);
-        let pane = v_flex().id("pane").size_full().overflow_y_scroll().track_scroll(&self.scroll).child(banner).child(body.flex_none());
+        let body = self.body(&game, cheats, window, cx);
+        let pane = v_flex().id("pane").size_full().overflow_y_scroll().track_scroll(&self.scroll).child(banner).child(body);
         let (scroll, was) = (self.scroll.clone(), alone(&self.scroll, cx));
         // The scroll is clamped in prepaint, after `was` (a grown window): a changed answer draws the pane once more.
         let recheck = canvas(

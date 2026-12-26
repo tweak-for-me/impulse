@@ -5,8 +5,7 @@ use futures::future;
 use gpui_kit::{Context, Window};
 
 use super::Hud;
-use crate::overlay::layout::MAP_DOCK;
-use crate::overlay::shot;
+use crate::overlay::{layout::MAP_DOCK, shot};
 
 impl Hud {
     /// The shot is the overlay's, given to the map, which never names the overlay.

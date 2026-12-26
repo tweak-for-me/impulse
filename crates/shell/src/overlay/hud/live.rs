@@ -15,8 +15,7 @@ impl Hud {
 
     /// The cheat list is the page's too: docked only while the HUD is up.
     pub(super) fn tell_mods(&self, cx: &mut Context<Self>) {
-        let docked = self.over.then(|| self.settings.read(cx).prefs().mods);
-        self.cheat_list.update(cx, |list, cx| list.set_docked(docked, cx));
+        self.cheat_list.update(cx, |list, cx| list.set_docked(self.over, cx));
     }
 
     /// The live map follows the live run while the minimap's, the Nearby or the TRACKING dock is shown.

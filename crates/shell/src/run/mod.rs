@@ -1,15 +1,8 @@
 //! One game process, with independent trainer attempts and cleanup per engine.
 
-mod ask;
-mod blocked;
 mod cheats;
-mod clock;
-mod elevation;
 mod events;
-mod process;
 mod readout;
-mod resume;
-mod seen;
 mod session;
 mod start;
 mod tracker;
@@ -17,24 +10,21 @@ mod view;
 
 use std::{sync::Arc, time::Instant};
 
-pub use ask::{Ask, Closed as AskClosed};
-pub use blocked::Blocked;
 use client::{
     engines::{self, Engines},
     library::{self, Game, GameId, Holds},
     run::Stage,
-    trainer::SheetId,
+    trainer::{Sheet, SheetId},
 };
-use clock::Clock;
-pub use elevation::{Elevation, Hosted, Pending};
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use model::{EngineId, Failure, Process, Ref, Rival, Session};
-pub use process::process_items;
 pub use readout::{ReadLease, ReadingsChanged, Readout};
-use resume::Resume;
 use session::{Playing, TrainerSession};
+pub use start::{Blocked, Elevation, HandOver, Hosted, Pending, process_items};
+use start::{Programs, Resume, Seen};
 pub use tracker::{Fix, Lease, Tracked, Tracker};
-pub use view::{busy, ended_callout, run_button, run_note, session_panel};
+use view::Clock;
+pub use view::{Ask, AskClosed, busy, ended_callout, run_button, run_note, session_panel};
 
 use crate::{
     library::{Library, LibraryEvent},
@@ -65,13 +55,25 @@ pub enum RunEvent {
     Ended,
     Pressed(RunId, usize),
     Written(RunId, usize, Arc<str>),
+    /// A mod asked for by itself, not in a batch, is at this value now: also when it was there already.
+    Set(RunId, usize, f64),
+    /// The newest write of a mod asked for by itself did not reach the game.
+    Refused(RunId, usize),
+    /// A collection came on with this many of its mods on, or went off.
+    Collection {
+        name: Arc<str>,
+        on: Option<usize>,
+    },
     Seen,
-    Refusals { run: RunId, rejected: bool },
+    Refusals {
+        run: RunId,
+        rejected: bool,
+    },
 }
 
 impl RunEvent {
     pub fn changes_state(&self) -> bool {
-        !matches!(self, Self::Pressed(..) | Self::Written(..) | Self::Seen | Self::Refusals { .. })
+        matches!(self, Self::Starting | Self::Failed | Self::Live | Self::Stopping | Self::Ended)
     }
 }
 
@@ -149,8 +151,10 @@ pub struct Runs {
     restart: fn(&GameId) -> anyhow::Result<bool>,
     handing_over: bool,
     hosted: Vec<GameId>,
-    seen: Option<seen::Seen>,
-    programs: process::Programs,
+    /// Starts games in this one's place (`Elevation::hand_over`).
+    outside: Option<HandOver>,
+    seen: Option<Seen>,
+    programs: Programs,
 }
 
 impl EventEmitter<GameEvent> for Runs {}
@@ -163,6 +167,7 @@ impl Runs {
         engines: Arc<Engines>,
         resume: Option<Pending>,
         restart: fn(&GameId) -> anyhow::Result<bool>,
+        outside: Option<HandOver>,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.subscribe(&library, |runs, library, event: &LibraryEvent, cx| {
@@ -202,8 +207,9 @@ impl Runs {
             restart,
             handing_over: false,
             hosted: Vec::new(),
+            outside,
             seen: None,
-            programs: process::Programs::default(),
+            programs: Programs::default(),
         };
         if let Some(game) = resume {
             runs.resume(game, cx);
@@ -215,15 +221,11 @@ impl Runs {
         self.playing.as_ref().map(|game| &game.id)
     }
 
-    pub fn live_record(&self, cx: &App) -> Option<Ref> {
-        self.library.read(cx).game(self.live_game()?)?.record_id().cloned()
-    }
-
     pub fn live_slots(&self) -> impl Iterator<Item = LiveRun<'_>> {
         self.slots.iter().filter_map(|slot| Some(LiveRun { id: slot.id, sheet: slot.sheet, engine: &slot.engine, run: &slot.live()?.run }))
     }
 
-    pub fn live_sheets<'a>(&self, cx: &'a App) -> impl Iterator<Item = (RunId, &'a client::trainer::Sheet)> {
+    pub fn live_sheets<'a>(&self, cx: &'a App) -> impl Iterator<Item = (RunId, &'a Sheet)> {
         let trainers = self.trainers.read(cx);
         self.live_slots().filter_map(move |slot| Some((slot.id, trainers.exact(slot.sheet)?)))
     }

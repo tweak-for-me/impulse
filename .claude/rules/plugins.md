@@ -19,7 +19,7 @@ The WASM host: a plugin the user installs runs as a source, `plugin-<id>`, behin
 
 ## Traps
 - wasmi 2.0.1's `Caller::get_export` reads a dangling instance (an access violation): imports reach the guest's memory through the `Memory` kept in `Host`.
-- The tests build `tests/guest` for `wasm32-unknown-unknown`: the gate needs that target (`rustup target add wasm32-unknown-unknown`). The fuel test runs a few seconds.
+- The tests build `tests/guest` for `wasm32-unknown-unknown`: `rust-toolchain.toml` brings that target. The fuel test runs a few seconds.
 - `serde_json`'s `float_roundtrip` is on for the whole build once this crate is in it.
 - `map`, `titles` and `offers` call the guest only when the stream is polled past `Cached`: a reader that takes `Cached` and drops the stream makes no call.
 - A bare source id may be a Windows device name: answer caches live under `caches/<source id>` checked for it; two catalogs differing only by case cannot coexist on Windows.

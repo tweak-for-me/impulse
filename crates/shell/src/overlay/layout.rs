@@ -5,8 +5,8 @@ use i18n::Key;
 use tweak_ui::widgets::EDGE_AREA;
 
 use super::{
+    cards::{nearby, track},
     docks::{self, Spec},
-    toast, track,
 };
 use crate::ui::{assets::Icon, key};
 
@@ -93,7 +93,7 @@ fn tracking_first(screen: Size<Pixels>) -> Bounds<Pixels> {
 }
 
 fn nearby_first(_: Size<Pixels>) -> Bounds<Pixels> {
-    Bounds::new(point(px(EDGE), px(TOP + SIDE + GAP)), size(px(SIDE), docks::tall(toast::TALLEST)))
+    Bounds::new(point(px(EDGE), px(TOP + SIDE + GAP)), size(px(SIDE), docks::tall(nearby::TALLEST)))
 }
 
 /// The notes' box, its border around: on the right, under the top bar.

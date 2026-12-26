@@ -4,6 +4,7 @@
 
 mod arm;
 mod caps;
+mod capture;
 mod clash;
 mod global_cap;
 mod menu;
@@ -11,20 +12,24 @@ mod scope;
 mod settings;
 mod values;
 
-use std::{cell::Cell, collections::HashMap, sync::Arc};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+    slice,
+    sync::Arc,
+};
 
 use client::{
     bindings::{Choice, Flags, Global, Scope as Layer, Store, Target},
     library::GameId,
+    profile::Collection,
     storage::Paths,
     trainer::{Keys, Sheet},
 };
-use futures::{StreamExt, channel::mpsc};
+use futures::channel::mpsc;
 use gpui_kit::{App, Context, Entity, EventEmitter, Task, Window};
 use i18n::Arg;
-use keyhook::{Outcome, Step};
-use model::{Chord, Key, Ref};
-use tweak_ui::widgets::toast;
+use model::{Key, Ref};
 
 use crate::{
     input::Input,
@@ -32,13 +37,15 @@ use crate::{
     run::{RunEvent, Runs},
     trainer::{TrainerEvent, Trainers},
     ui::{
-        key, say,
-        text::{Texts, t, tf},
+        assets::Icon,
+        key, say_undo,
+        text::{Texts, tf},
     },
 };
 
 use arm::Press;
-pub use caps::{slot, value_cap};
+pub use caps::{collection_cap, remark, slot, slot_target, value_cap};
+use capture::Capturing;
 use clash::Clash;
 pub use global_cap::{GlobalCap, caption, key_text, setting};
 pub use scope::hotkeys_scope;
@@ -49,12 +56,6 @@ pub struct GlobalsChanged;
 
 /// The user changed a key here: the sync carries it.
 pub struct KeysEdited;
-
-struct Capturing {
-    target: Target,
-    held: Option<Chord>,
-    _steps: Task<()>,
-}
 
 pub struct Hotkeys {
     store: Store,
@@ -91,35 +92,9 @@ impl Hotkeys {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.subscribe(&runs, |hotkeys, _, event: &RunEvent, cx| {
-            if matches!(event, RunEvent::Live | RunEvent::Stopping | RunEvent::Ended) {
-                hotkeys.follow(cx);
-                hotkeys.relate(cx);
-            }
-        })
-        .detach();
-        cx.subscribe(&trainers, |hotkeys, trainers, event: &TrainerEvent, cx| {
-            let game = match event {
-                TrainerEvent::Installed(game) => game,
-                TrainerEvent::HotkeysSwitched(game) if hotkeys.runs.read(cx).live_game() == Some(game) => return hotkeys.arm(cx),
-                _ => return,
-            };
-            let Some(sheet) = trainers.read(cx).sheet(game) else { return };
-            let (keys, trainer) = (hotkeys.laid(sheet), sheet.trainer.clone());
-            // Its cap may be gone, and with it the click that ends the capture.
-            if hotkeys.capturing().is_some_and(|target| target.trainer() == Some(&trainer)) {
-                hotkeys.cancel(cx);
-            }
-            trainers.update(cx, |trainers, cx| trainers.bind(game, keys, cx));
-            hotkeys.relate(cx);
-        })
-        .detach();
-        cx.subscribe(library, |hotkeys, _, event: &LibraryEvent, cx| {
-            if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
-                hotkeys.cancel(cx);
-            }
-        })
-        .detach();
+        cx.subscribe(&runs, Self::run_event).detach();
+        cx.subscribe(&trainers, Self::trainer_event).detach();
+        cx.subscribe(library, Self::library_event).detach();
         // A capture hides keys from every app: it must not outlive the user's attention.
         cx.observe_window_activation(window, |hotkeys, window, cx| {
             if !window.is_window_active() {
@@ -147,6 +122,49 @@ impl Hotkeys {
         };
         hotkeys.relate(cx);
         hotkeys
+    }
+
+    fn run_event(&mut self, _: Entity<Runs>, event: &RunEvent, cx: &mut Context<Self>) {
+        if matches!(event, RunEvent::Live | RunEvent::Stopping | RunEvent::Ended) {
+            self.follow(cx);
+            self.relate(cx);
+        }
+    }
+
+    fn trainer_event(&mut self, trainers: Entity<Trainers>, event: &TrainerEvent, cx: &mut Context<Self>) {
+        let game = match event {
+            TrainerEvent::Installed(game) => game,
+            TrainerEvent::Uncollected { trainer, id, keyed } => {
+                if self.active_cap() == Some(&Target::Collection { trainer: trainer.clone(), id: *id }) {
+                    self.cancel(cx);
+                }
+                // Arming lets go of a mod held on by its key.
+                if *keyed {
+                    self.refire(slice::from_ref(trainer), cx);
+                }
+                return;
+            }
+            // Its name is in the clashes.
+            TrainerEvent::Collected(_) if self.clashes.keys().any(|target| matches!(target, Target::Collection { .. })) => {
+                return self.relate(cx);
+            }
+            TrainerEvent::HotkeysSwitched(game) if self.runs.read(cx).live_game() == Some(game) => return self.arm(cx),
+            _ => return,
+        };
+        let Some(sheet) = trainers.read(cx).sheet(game) else { return };
+        let (keys, trainer) = (self.laid(sheet), sheet.trainer.clone());
+        // Its cap may be gone, and with it the click that ends the capture.
+        if self.capturing().is_some_and(|target| target.trainer() == Some(&trainer)) {
+            self.cancel(cx);
+        }
+        trainers.update(cx, |trainers, cx| trainers.bind(game, keys, cx));
+        self.relate(cx);
+    }
+
+    fn library_event(&mut self, _: Entity<Library>, event: &LibraryEvent, cx: &mut Context<Self>) {
+        if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
+            self.cancel(cx);
+        }
     }
 
     fn laid(&self, sheet: &Sheet) -> Keys {
@@ -189,23 +207,17 @@ impl Hotkeys {
         !self.armed.is_empty()
     }
 
-    pub fn capturing(&self) -> Option<&Target> {
-        self.capture.as_ref().map(|capture| &capture.target)
-    }
-
-    /// What `target`, being bound, holds so far.
-    pub fn held(&self, target: &Target) -> Option<Option<Chord>> {
-        self.capture.as_ref().filter(|capture| capture.target == *target).map(|capture| capture.held)
-    }
-
     /// Whether a key of `game`'s trainer differs from its default.
     pub fn chose(&self, game: &GameId, cx: &App) -> bool {
-        self.trainer(game, cx).is_some_and(|trainer| self.store.chose(&Layer::Trainer(trainer)))
+        self.trainer(game, cx).is_some_and(|trainer| {
+            let keyed = self.trainers.read(cx).profiles().trainer(&trainer).keyed().next().is_some();
+            keyed || self.store.chose(&Layer::Trainer(trainer))
+        })
     }
 
     /// Whether a key of any trainer differs from its default.
-    pub fn customized(&self) -> bool {
-        self.store.customized()
+    pub fn customized(&self, cx: &App) -> bool {
+        self.store.customized() || self.trainers.read(cx).profiles().keyed()
     }
 
     pub fn set_enabled(&mut self, on: bool, cx: &mut Context<Self>) {
@@ -236,8 +248,11 @@ impl Hotkeys {
         }
     }
 
-    /// Hides a press of `target`, a cheat's key, from the game, or lets it through.
+    /// Hides a press of `target`, a trainer's key, from the game, or lets it through.
     pub fn set_blocks(&mut self, target: &Target, block: bool, cx: &mut Context<Self>) {
+        if self.key_collection(target, |collection| collection.block = block, cx) {
+            return;
+        }
         if let Some(trainer) = target.trainer() {
             self.store.set_blocks(target, block);
             self.changed(&Layer::Trainer(trainer.clone()), cx);
@@ -258,6 +273,9 @@ impl Hotkeys {
             false => self.store.reset(scope),
             true => self.store.unset(scope),
         }
+        if let Layer::Trainer(trainer) = scope {
+            self.trainers.update(cx, |trainers, cx| trainers.unkey_collections(Some(trainer), cx));
+        }
         self.changed(scope, cx);
     }
 
@@ -265,6 +283,7 @@ impl Hotkeys {
     pub fn reset_trainers(&mut self, cx: &mut Context<Self>) {
         self.cancel(cx);
         self.store.reset_trainers();
+        self.trainers.update(cx, |trainers, cx| trainers.unkey_collections(None, cx));
         self.rebound_all(cx);
         cx.emit(KeysEdited);
     }
@@ -293,10 +312,22 @@ impl Hotkeys {
 
     /// Binds `choice` to `target`; an app's key needs a modifier and one key, and the overlay's own keeps one.
     pub fn choose(&mut self, target: &Target, choice: Choice, cx: &mut Context<Self>) {
+        let chord = if let Choice::Bound(chord) = choice { Some(chord) } else { None };
+        if self.key_collection(target, |collection| collection.bind(chord), cx) {
+            return;
+        }
         if self.store.choose(target, choice) {
             let scope = target.trainer().map_or(Layer::Global, |trainer| Layer::Trainer(trainer.clone()));
             self.changed(&scope, cx);
         }
+    }
+
+    /// Changes the hotkey of the collection `target` is; `false` for any other key.
+    fn key_collection(&mut self, target: &Target, change: impl FnOnce(&mut Collection), cx: &mut Context<Self>) -> bool {
+        let Target::Collection { trainer, id } = target else { return false };
+        self.trainers.update(cx, |trainers, cx| trainers.key_collection(trainer, *id, change, cx));
+        self.refire(slice::from_ref(trainer), cx);
+        true
     }
 
     fn changed(&mut self, scope: &Layer, cx: &mut Context<Self>) {
@@ -305,7 +336,7 @@ impl Hotkeys {
                 cx.emit(GlobalsChanged);
                 self.relate(cx);
             }
-            Layer::Trainer(trainer) => self.rebound(std::slice::from_ref(trainer), cx),
+            Layer::Trainer(trainer) => self.rebound(slice::from_ref(trainer), cx),
         }
         cx.emit(KeysEdited);
     }
@@ -325,7 +356,7 @@ impl Hotkeys {
         let Some(adapted) = adapted else { return };
         let said = tf(cx, key::CHEATS_NUMPAD_MOVED, &[("count", Arg::Num(adapted.moved as f64))]);
         let (hotkeys, adapted) = (cx.weak_entity(), Cell::new(Some(adapted)));
-        let note = toast(said).action(t(cx, key::PAGE_UNDO), move |_, cx| {
+        say_undo(said, Icon::Keyboard, window, cx, move |cx| {
             let Some(adapted) = adapted.take() else { return };
             hotkeys
                 .update(cx, |hotkeys, cx| {
@@ -335,11 +366,9 @@ impl Hotkeys {
                 })
                 .ok();
         });
-        say(note, window, cx);
     }
 
-    /// Lays the store's choices over the sheets of `held`, relates them once, then binds the live run's anew when it is
-    /// one of them: arming drops a press still queued.
+    /// Lays the store's choices over the sheets of `held`, then `refire`.
     fn rebound(&mut self, held: &[Ref], cx: &mut Context<Self>) {
         let trainers = self.trainers.clone();
         trainers.update(cx, |trainers, cx| {
@@ -347,6 +376,11 @@ impl Hotkeys {
                 trainers.rebind(trainer, |sheet, _| self.laid(sheet), cx);
             }
         });
+        self.refire(held, cx);
+    }
+
+    /// Relates the keys once, then binds the live run's anew when it is one of `held`: arming drops a press still queued.
+    fn refire(&mut self, held: &[Ref], cx: &mut Context<Self>) {
         self.relate(cx);
         let rearm = self.runs.read(cx).live_sheets(cx).any(|(_, sheet)| held.contains(&sheet.trainer));
         if rearm {
@@ -358,7 +392,7 @@ impl Hotkeys {
     fn sheets_with_live<'a>(&self, cx: &'a App) -> (Vec<&'a Sheet>, Vec<&'a Sheet>) {
         let trainers = self.trainers.read(cx);
         let live: Vec<&Sheet> = self.runs.read(cx).live_sheets(cx).map(|(_, sheet)| sheet).collect();
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         let sheets = live.iter().copied().chain(trainers.sheets()).filter(|sheet| seen.insert(&sheet.trainer)).collect();
         (sheets, live)
     }
@@ -366,7 +400,8 @@ impl Hotkeys {
     /// Finds the hotkeys that fire with another again, among the app's own and the sheets held.
     fn relate(&mut self, cx: &mut Context<Self>) {
         let (sheets, live) = self.sheets_with_live(cx);
-        self.clashes = clash::relate(&self.store, &sheets, &live, cx);
+        let profiles = self.trainers.read(cx).profiles();
+        self.clashes = clash::relate(&self.store, profiles, &sheets, &live, cx);
         let store = &self.store;
         let slots = sheets.iter().flat_map(|sheet| {
             let cheats = sheet.cheats().iter().zip(&sheet.hotkeys);
@@ -388,72 +423,18 @@ impl Hotkeys {
                 })
             })
         });
-        self.flags = flagged.chain(blocked).collect();
+        let collections = sheets.iter().flat_map(|sheet| {
+            let blocked = profiles.trainer(&sheet.trainer).collections.iter().filter(|collection| collection.block);
+            blocked.map(|collection| {
+                let target = Target::Collection { trainer: sheet.trainer.clone(), id: collection.id };
+                (target, Flags { block: true, ..Flags::default() })
+            })
+        });
+        self.flags = flagged.chain(blocked).chain(collections).collect();
         self.marks = values::marks(&self.clashes, &self.flags, &sheets);
         self.clash_counts.clear();
         for trainer in self.clashes.keys().filter_map(Target::trainer) {
             *self.clash_counts.entry(trainer.clone()).or_default() += 1;
-        }
-        cx.notify();
-    }
-
-    /// Starts binding `target`; its outcome is bound as the capture ends. Nothing when the window is not active, or
-    /// when it was being bound: a second click ends that.
-    pub fn capture(&mut self, target: Target, window: &Window, cx: &mut Context<Self>) {
-        let again = self.capturing() == Some(&target);
-        self.cancel(cx);
-        // Only the active window's user may be typing for it.
-        if again || !window.is_window_active() {
-            return;
-        }
-        let Some(mut steps) = self.input.update(cx, |input, cx| input.capture(cx)) else { return };
-        let task = cx.spawn(async move |hotkeys, cx| {
-            while let Some(step) = steps.next().await {
-                if hotkeys.update(cx, |hotkeys, cx| hotkeys.step(step, cx)).is_err() {
-                    return;
-                }
-            }
-            // Ended with no answer (the hook could not start): the cap waits for no keys.
-            hotkeys.update(cx, |hotkeys, cx| hotkeys.cancel(cx)).ok();
-        });
-        self.capture = Some(Capturing { target, held: None, _steps: task });
-        cx.notify();
-    }
-
-    /// Ends a capture, and closes a hotkey's menu.
-    pub fn cancel(&mut self, cx: &mut Context<Self>) {
-        if self.end_capture(cx).is_some() | self.menu.take().is_some() {
-            cx.notify();
-        }
-    }
-
-    fn end_capture(&mut self, cx: &mut Context<Self>) -> Option<Capturing> {
-        let capture = self.capture.take();
-        if capture.is_some() {
-            self.input.update(cx, |input, cx| input.end_capture(cx));
-        }
-        capture
-    }
-
-    fn step(&mut self, step: Step, cx: &mut Context<Self>) {
-        match step {
-            Step::Preview(held) => {
-                if let Some(capture) = &mut self.capture {
-                    capture.held = held;
-                }
-            }
-            Step::Done(outcome) => {
-                let Some(Capturing { target, .. }) = self.end_capture(cx) else { return };
-                let choice = match outcome {
-                    Outcome::Cancelled => None,
-                    Outcome::Reset => Some(Choice::Default),
-                    Outcome::Unbound => Some(Choice::Unbound),
-                    Outcome::Bound(chord) => Some(Choice::Bound(chord)),
-                };
-                if let Some(choice) = choice {
-                    self.choose(&target, choice, cx);
-                }
-            }
         }
         cx.notify();
     }

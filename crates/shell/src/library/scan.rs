@@ -1,14 +1,23 @@
 //! Listing the games: with each copy of the catalog, or without one.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 use blocking::unblock;
 use client::{Registry, library as listing};
 use futures::StreamExt;
 use gpui_kit::{AsyncApp, Context, Task, WeakEntity};
-use model::Snapshot;
+use model::{Failure, Snapshot};
 
-use super::{Library, LibraryEvent, OwnersChanged, rows_changed};
+use super::{Library, LibraryEvent, OwnersChanged, RowsChanged, rows_changed};
+
+/// What became of a scan's list.
+enum Scanned {
+    Shown,
+    /// The picked executables changed meanwhile.
+    Outdated,
+    /// A newer scan runs.
+    Superseded,
+}
 
 impl Library {
     /// The latest picks, selection and open game may differ from those the scan started with.
@@ -59,6 +68,34 @@ impl Library {
         }
         rows_changed(cx);
     }
+
+    /// Takes in the list of scan `seq`, made with the picked executables of `version`.
+    fn scan_done(&mut self, list: listing::Library, seq: u64, version: u64, cx: &mut Context<Self>) -> Scanned {
+        if self.scan_seq != seq {
+            return Scanned::Superseded;
+        }
+        if self.picked.version() != version {
+            return Scanned::Outdated;
+        }
+        self.scanned = true;
+        self.looked = Some(Instant::now());
+        self.set(list, cx);
+        self.landed(cx);
+        Scanned::Shown
+    }
+
+    /// The catalog's stream spoke: with a `copy` of it, or with the `failure` that left none.
+    fn catalog_told(&mut self, copy: bool, failure: Option<Failure>, cx: &mut Context<Self>) {
+        if copy {
+            self.scanned = false;
+        }
+        let was = self.no_catalog();
+        self.catalog_failure = failure;
+        if was != self.no_catalog() {
+            cx.emit(RowsChanged);
+        }
+        cx.notify();
+    }
 }
 
 /// Lists with each copy of the catalog; until there is one, the launchers' games without their records.
@@ -75,19 +112,7 @@ pub(super) fn listen(registry: &Arc<Registry>, cx: &mut Context<Library>) -> Tas
                 Snapshot::Fresh(Err(_)) => continue,
             };
             have_copy |= all.is_some();
-            library
-                .update(cx, |library, cx| {
-                    if all.is_some() {
-                        library.scanned = false;
-                    }
-                    let was = library.no_catalog();
-                    library.catalog_failure = failure;
-                    if was != library.no_catalog() {
-                        cx.emit(super::RowsChanged);
-                    }
-                    cx.notify();
-                })
-                .ok();
+            library.update(cx, |library, cx| library.catalog_told(all.is_some(), failure, cx)).ok();
             match all {
                 Some(all) => {
                     without = None;
@@ -131,6 +156,7 @@ pub(super) async fn rescan(library: &WeakEntity<Library>, mut games: Arc<Vec<mod
     loop {
         let Ok((picked, version, seq, paths, registry, first)) = library.update(cx, |library, _| {
             library.scan_seq += 1;
+            library.looked = None;
             let first = library.list.is_none();
             (library.picked.snapshot(), library.picked.version(), library.scan_seq, library.paths.clone(), library.registry.clone(), first)
         }) else {
@@ -138,42 +164,27 @@ pub(super) async fn rescan(library: &WeakEntity<Library>, mut games: Arc<Vec<mod
         };
         if first {
             let (all, picked, paths) = (games.clone(), picked.clone(), paths.clone());
-            if let Some(list) = unblock(move || listing::kept(&all, &picked, &paths)).await {
-                library
-                    .update(cx, |library, cx| {
-                        // Another scan's list may have come meanwhile: it is newer.
-                        if library.scan_seq == seq && library.picked.version() == version {
-                            library.set(list, cx);
-                        }
-                    })
-                    .ok();
-            }
+            let kept = unblock(move || listing::kept(&all, &picked, &paths)).await;
+            let show = |library: &mut Library, cx: &mut Context<Library>| {
+                // Another scan's list may have come meanwhile: it is newer.
+                if let Some(list) = kept.filter(|_| library.scan_seq == seq && library.picked.version() == version) {
+                    library.set(list, cx);
+                }
+            };
+            library.update(cx, show).ok();
         }
         let (all, scan_paths) = (games.clone(), paths.clone());
         let (list, installs) = unblock(move || listing::scan(&all, &picked, &scan_paths)).await;
-        // `Some(true)`: shown; `Some(false)`: the picked executables changed meanwhile; `None`: a newer scan runs.
-        let shown = library.update(cx, |library, cx| {
-            if library.scan_seq != seq {
-                return None;
-            }
-            let current = library.picked.version() == version;
-            if current {
-                library.scanned = true;
-                library.set(list, cx);
-                library.landed(cx);
-            }
-            Some(current)
-        });
-        match shown {
-            // Kept once shown: a list dropped for a newer one never reaches the next start.
-            Ok(Some(true)) => {
+        match library.update(cx, |library, cx| library.scan_done(list, seq, version, cx)) {
+            Ok(Scanned::Shown) => {
+                // Kept once shown: a list dropped for a newer one never reaches the next start.
                 if let Some(installs) = installs {
                     unblock(move || installs.keep(&paths)).await;
                 }
                 return;
             }
-            Ok(Some(false)) => {}
-            _ => return,
+            Ok(Scanned::Outdated) => {}
+            Ok(Scanned::Superseded) | Err(_) => return,
         }
         // Again, with the catalog as it is now.
         if let Some(all) = catalog(registry.as_ref()).await {

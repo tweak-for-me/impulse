@@ -10,7 +10,11 @@ use tweak_ui::{
     widgets::{ListBox, Press, checkbox, clipped, hint, list_option},
 };
 
-use super::{ICON, Sidebar, menu::MenuTarget, note, section};
+use super::{
+    ICON, Results, Sidebar,
+    menu::MenuTarget,
+    parts::{count_note, section},
+};
 use crate::{
     map::{
         board::{Board, Place},
@@ -25,7 +29,7 @@ use crate::{
 type Ids = Rc<[Rc<str>]>;
 
 impl Sidebar {
-    pub(super) fn marks_section(&self, board: &Board, sections: &super::Results, cx: &Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn marks_section(&self, board: &Board, sections: &Results, cx: &Context<Self>) -> Vec<AnyElement> {
         let tk = tokens(cx);
         let loose = &sections.mine;
         let (count, shown) = (loose.len(), board.saved.view().pins_shown());
@@ -40,7 +44,7 @@ impl Sidebar {
             self.marks_open,
             None,
             t(cx, key::MAP_MY_PINS),
-            note(count.to_string(), cx),
+            count_note(count.to_string(), cx),
             Some(toggle),
             cx.listener(|sidebar, _, _, cx| {
                 sidebar.marks_open ^= true;

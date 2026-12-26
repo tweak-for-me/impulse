@@ -1,6 +1,7 @@
+use model::Chord;
+
 use super::{controls::cheat, *};
 use crate::texts;
-use model::Chord;
 
 const JSON: &str = r#"{
     "blueprint": {"cheats": [
@@ -126,31 +127,30 @@ fn malformed_cheat_and_null_fields_are_skipped_without_dropping_valid_cheats() {
 
 #[test]
 fn disk_copy_keeps_the_whole_response_and_separates_distinct_ids() {
-    let dir = std::env::temp_dir().join(format!("impulse-trainer-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
     let stamp = Stamp { updated_at: Some("2026-01-01T00:00:00Z".to_owned()), version: Some(7), locale: "fr-FR".to_owned() };
     let stored = Stored {
         game_id: Some("82102".to_owned()),
         stamp: stamp.clone(),
         answer: Answer { trainer: serde_json::from_str(JSON).unwrap(), i18n: Value::Null },
     };
-    let path = file(&dir, "82102", None).unwrap();
+    let path = file(dir, "82102", None).unwrap();
     assert!(path.ends_with("trainers/82102.json"));
-    assert!(file(&dir, "../82102", None).is_none() && file(&dir, "1", Some("a/b")).is_none());
+    assert!(file(dir, "../82102", None).is_none() && file(dir, "1", Some("a/b")).is_none());
     disk::replace(&path, &serde_json::to_vec(&stored).unwrap()).unwrap();
-    let (trainer, found) = cached(&dir, "82102", None).unwrap();
+    let (trainer, found) = cached(dir, "82102", None).unwrap();
     assert!(found == stamp && trainer.blueprint.cheats.len() == 6);
     assert!(fs::read_to_string(&path).unwrap().contains("binaryHash"));
-    fs::remove_dir_all(&dir).unwrap();
-    assert!(cached(&dir, "82102", None).is_none());
+    fs::remove_dir_all(dir).unwrap();
+    assert!(cached(dir, "82102", None).is_none());
 }
 
-fn stored_copy(name: &str, stored: &Value) -> (Trainer, Stamp) {
-    let dir = std::env::temp_dir().join(format!("impulse-trainer-{name}-{}", std::process::id()));
-    disk::replace(&file(&dir, "1", None).unwrap(), &serde_json::to_vec(stored).unwrap()).unwrap();
-    let copy = cached(&dir, "1", None).unwrap();
-    fs::remove_dir_all(&dir).unwrap();
-    copy
+fn stored_copy(stored: &Value) -> (Trainer, Stamp) {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    disk::replace(&file(dir, "1", None).unwrap(), &serde_json::to_vec(stored).unwrap()).unwrap();
+    cached(dir, "1", None).unwrap()
 }
 
 fn translated(i18n: Value) -> Value {
@@ -172,7 +172,7 @@ fn model_cheats(trainer: Trainer) -> Vec<model::Cheat> {
 fn a_stored_translation_reaches_name_description_and_instructions() {
     let i18n = serde_json::json!({"locale": "fr-FR", "strings": {
         "Health": "Santé", "Never die": "Ne jamais mourir", "Press once": "Appuyez une fois", "bad": 3}});
-    let (trainer, stamp) = stored_copy("i18n", &translated(i18n));
+    let (trainer, stamp) = stored_copy(&translated(i18n));
     assert_eq!(stamp.locale, "fr-FR");
     let [health, gold] = &model_cheats(trainer)[..] else { panic!("two cheats") };
     assert_eq!(
@@ -198,7 +198,7 @@ fn notes_come_in_the_answers_language_and_blank_ones_are_none() {
 #[test]
 fn a_missing_or_bad_i18n_keeps_the_english() {
     for i18n in [Value::Null, serde_json::json!("x"), serde_json::json!({"strings": [1]})] {
-        let (trainer, _) = stored_copy("plain", &translated(i18n));
+        let (trainer, _) = stored_copy(&translated(i18n));
         assert!(trainer.strings.is_empty());
         assert_eq!(model_cheats(trainer)[0].name, "Health");
     }
@@ -206,17 +206,16 @@ fn a_missing_or_bad_i18n_keeps_the_english() {
 
 #[test]
 fn a_copy_is_the_release_asked_for_or_none() {
-    let dir = std::env::temp_dir().join(format!("impulse-release-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
     let mut stored = translated(Value::Null);
     stored["trainer"]["id"] = Value::from(50920);
-    disk::replace(&file(&dir, "1", Some("50920")).unwrap(), &serde_json::to_vec(&stored).unwrap()).unwrap();
-    assert!(cached(&dir, "1", Some("50920")).is_some_and(|(trainer, _)| trainer.id == 50920));
+    disk::replace(&file(dir, "1", Some("50920")).unwrap(), &serde_json::to_vec(&stored).unwrap()).unwrap();
+    assert!(cached(dir, "1", Some("50920")).is_some_and(|(trainer, _)| trainer.id == 50920));
     // A copy under the file of one release that holds another.
     stored["trainer"]["id"] = Value::from(41);
-    disk::replace(&file(&dir, "1", Some("50920")).unwrap(), &serde_json::to_vec(&stored).unwrap()).unwrap();
-    assert!(cached(&dir, "1", Some("50920")).is_none());
-    let _ = fs::remove_dir_all(&dir);
+    disk::replace(&file(dir, "1", Some("50920")).unwrap(), &serde_json::to_vec(&stored).unwrap()).unwrap();
+    assert!(cached(dir, "1", Some("50920")).is_none());
 }
 
 #[test]
@@ -239,6 +238,6 @@ fn a_stamp_stored_before_locales_reads_as_english() {
     let mut stored = translated(Value::Null);
     stored.as_object_mut().unwrap().remove("i18n");
     stored["stamp"].as_object_mut().unwrap().remove("locale");
-    let (_, stamp) = stored_copy("old", &stored);
+    let (_, stamp) = stored_copy(&stored);
     assert_eq!(stamp.locale, "en-US");
 }

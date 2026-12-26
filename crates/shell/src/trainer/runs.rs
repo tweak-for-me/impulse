@@ -4,7 +4,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use client::{
-    library::GameId,
+    library::{Game, GameId},
     profile::Active,
     trainer::{Sheet, SheetId},
 };
@@ -46,7 +46,7 @@ impl Trainers {
 
     /// The sheet a new run of `game` starts with: the shown one only if it is what the game asks for now (its trainer,
     /// stamp and release) and no run holds it.
-    pub fn current(&self, game: &client::library::Game) -> Option<&Sheet> {
+    pub fn current(&self, game: &Game) -> Option<&Sheet> {
         let sheet = self.shelf.sheet(&game.id)?;
         let offer = game.offer()?;
         if self.shelf.is_held(sheet.id) || !self.shelf.shows(&game.id, &offer.engine) || sheet.trainer != offer.id {
@@ -59,8 +59,8 @@ impl Trainers {
 
     /// The write's number (`Sheet::set`); `None`: the cheat waits for its parent, or the sheet is gone.
     pub fn set(&mut self, sheet: SheetId, index: usize, value: f64, cx: &mut Context<Self>) -> Option<u32> {
-        let write = self.shelf.exact_mut(sheet)?.set(index, value)?;
-        let game = self.shelf.game_of(sheet)?.clone();
+        let (game, copy) = self.shelf.exact_mut(sheet)?;
+        let write = copy.set(index, value)?;
         cx.emit(TrainerEvent::Set { game, sheet, index, value });
         cx.notify();
         Some(write)
@@ -68,8 +68,7 @@ impl Trainers {
 
     /// The run's session took or refused `index`'s write `write` of `sent` (`Sheet::answered`).
     pub fn answered(&mut self, sheet: SheetId, index: usize, write: u32, sent: f64, taken: bool, cx: &mut Context<Self>) {
-        let Some(game) = self.shelf.game_of(sheet).cloned() else { return };
-        let Some(copy) = self.shelf.exact_mut(sheet) else { return };
+        let Some((game, copy)) = self.shelf.exact_mut(sheet) else { return };
         let was = copy.values[index];
         let once = copy.answered(index, write, sent, taken);
         let value = copy.values[index];
@@ -85,8 +84,7 @@ impl Trainers {
 
     /// Every cheat of `sheet` at rest, as a trainer starts.
     pub fn reset(&mut self, sheet: SheetId, cx: &mut Context<Self>) {
-        let Some(game) = self.shelf.game_of(sheet).cloned() else { return };
-        let Some(copy) = self.shelf.exact_mut(sheet) else { return };
+        let Some((game, copy)) = self.shelf.exact_mut(sheet) else { return };
         copy.reset();
         self.changed(&game, cx);
     }
@@ -113,7 +111,7 @@ impl Trainers {
     /// Keeps what a run of `sheet` leaves on, when its trainer saves mods; nothing if the sheet is gone.
     pub fn trainer_closed(&mut self, sheet: SheetId, cx: &mut Context<Self>) {
         let Some(sheet) = self.shelf.exact(sheet) else { return };
-        self.profiles.edit_trainer(&sheet.trainer, |trainer| trainer.keep(|| (sheet.left(), sheet.activated().cloned())));
+        self.profiles.edit_trainer(&sheet.trainer, |trainer| trainer.keep(|never| (sheet.kept(never), sheet.activated().cloned())));
         cx.notify();
     }
 

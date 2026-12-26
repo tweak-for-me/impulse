@@ -1,6 +1,8 @@
 //! What the trainer can do on the map, and moving the player through the live one: to a pin, a plane point or a spot
 //! the player stood on.
 
+use std::sync::Arc;
+
 use client::map::{Destination, Place};
 use gpui_kit::{Context, Task};
 use i18n::Key;
@@ -131,6 +133,21 @@ impl Board {
         Some(self.move_player(to, self.standing(), valid, cx))
     }
 
+    /// Where in the game a move to `destination` puts the player, a plane point at the height of `player`; `None` when the
+    /// player cannot be moved there.
+    fn landing(&self, destination: Destination, player: Option<[f64; 3]>) -> Option<[f64; 3]> {
+        let map = self.map.ready().filter(|map| self.can_teleport(map))?;
+        let to = match destination {
+            Destination::Exact(to) => to,
+            Destination::Raised(to) => map.frame.as_ref().map_or(to, |frame| frame.raised(to, self.lift)),
+            Destination::Plane(at) => {
+                let frame = map.frame.as_ref()?;
+                frame.raised(frame.to_game(at, frame.height(player?)), self.lift)
+            }
+        };
+        to.into_iter().all(f64::is_finite).then_some(to)
+    }
+
     fn move_player(
         &mut self,
         destination: Destination,
@@ -138,23 +155,9 @@ impl Board {
         valid: impl Fn() -> bool + Sync + 'static,
         cx: &mut Context<Self>,
     ) -> Task<bool> {
-        let (Some(run), Load::Ready(map)) = (&self.run, &self.map) else { return Task::ready(false) };
-        if !self.can_teleport(map) {
-            return Task::ready(false);
-        }
-        let to = match destination {
-            Destination::Exact(to) => to,
-            Destination::Raised(to) => map.frame.as_ref().map_or(to, |frame| frame.raised(to, self.lift)),
-            Destination::Plane(at) => {
-                let (Some(frame), Some(player)) = (&map.frame, player) else { return Task::ready(false) };
-                frame.raised(frame.to_game(at, frame.height(player)), self.lift)
-            }
-        };
-        let generation = std::sync::Arc::downgrade(&self.run_id);
+        let (Some(run), Some(to)) = (&self.run, self.landing(destination, player)) else { return Task::ready(false) };
+        let generation = Arc::downgrade(&self.run_id);
         let valid = move || generation.upgrade().is_some() && valid();
-        if !to.into_iter().all(f64::is_finite) {
-            return Task::ready(false);
-        }
         let session = run.session.clone();
         // The tracker's, fresher than this board's while another board asks for fixes.
         let from = run.tracker.as_ref().and_then(|tracker| tracker.read(cx).last()).filter(|fix| fix.height).map(|fix| fix.position);
@@ -170,7 +173,7 @@ impl Board {
             }
             board
                 .update(cx, |board, cx| {
-                    if !board.run.as_ref().is_some_and(|run| std::sync::Arc::ptr_eq(&run.session, &session)) {
+                    if !board.run.as_ref().is_some_and(|run| Arc::ptr_eq(&run.session, &session)) {
                         return false;
                     }
                     let ok = moved.is_ok();
@@ -197,7 +200,7 @@ mod tests {
 
     #[test]
     fn a_plane_point_takes_only_a_height_the_trainer_told() {
-        let mut board = Board::new(Paths::new(PathBuf::new()), PathBuf::new());
+        let mut board = Board::new(Paths::new(""), PathBuf::new());
         let fix = |height| Some(Fix { position: [1., 0., 2.], bearing: None, height });
         assert_eq!(board.grounded(), None);
         board.player = fix(false);

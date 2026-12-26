@@ -1,49 +1,48 @@
 //! Settings: a rail beside the active page, a search over the rail. Other slices supply their own pages.
 
+use client::looks::Refused;
 use gpui_kit::{
-    AnyElement, App, Axis, Context, Div, Entity, EventEmitter, IntoElement, Render, ScrollHandle, SharedString, StyleRefinement, Window,
-    component::{h_flex, input::InputState, scroll::ScrollableElement, v_flex},
+    App, Axis, Context, Div, Entity, EventEmitter, IntoElement, Render, ScrollHandle, StyleRefinement, Window,
+    component::{input::InputState, scroll::ScrollableElement, v_flex},
     div,
     prelude::*,
     px,
 };
 use i18n::Key;
+use model::SourceId;
 use tweak_ui::{
-    Role, Text, tokens,
-    widgets::{
-        Anchor, DialogHandle, Shade, Spotted, anchor, badge, clipped, dialog, hint, pages, pop_inner_radius, rows, spot, switch, tabs, text,
-    },
+    Role, tokens,
+    widgets::{Anchor, DialogHandle, Spotted, badge, dialog, pages, pop_inner_radius, spot, tabs},
 };
 
 use super::{
-    Folders, Prefs, Setting, Settings, Shown, TabView,
+    Prefs, Settings, SourcesView, TabView,
     appearance::{LookFields, Matches},
-    index::{Fold, section},
-    language::LANGUAGE,
-    proxy::{PROXY, proxy_field},
-    search::{Finder, Named, row_of},
-    setting,
-    sources::ENGINES,
+    index::Fold,
+    proxy::proxy_field,
+    search::Finder,
 };
-use crate::{
-    engines::Engines,
-    setup::{self, Setup},
-    ui::{
-        assets::Icon,
-        dialog::{Kept, headed, show},
-        key, redraw_on, section_head,
-        text::t,
-    },
+use crate::ui::{
+    assets::Icon,
+    dialog::{Kept, headed, show},
+    key, redraw_on,
+    text::t,
 };
-use client::{looks::Refused, profile::OverlayMode};
 
 /// Links from outside Settings and from its search.
 #[derive(Clone, Copy)]
 pub enum Destination {
     Tab(Tab),
-    Tables,
-    /// A row on its page, scrolled to and flashed once the fold it sits in is open.
-    Row(Tab, Anchor, Option<Fold>),
+    /// A row on its page, scrolled to and flashed once what it sits in is open.
+    Row(Tab, Anchor, Option<Within>),
+}
+
+/// What of a page a row is drawn in.
+#[derive(Clone, Copy)]
+pub enum Within {
+    Fold(Fold),
+    /// The tab of Sources, by its place.
+    Source(usize),
 }
 
 impl Destination {
@@ -84,10 +83,9 @@ impl Tab {
     }
 }
 
-/// The dialog's open list: a folder row's picks, the languages, the stages or a font picker's families.
+/// The dialog's open list: the languages, the stages or a font picker's families.
 #[derive(PartialEq)]
 pub(super) enum Menu {
-    Folder(usize),
     Language,
     Stage,
     Font(Matches),
@@ -117,8 +115,6 @@ pub struct Tabs {
     pub sync: TabView,
     pub plugins: TabView,
     pub about: TabView,
-    /// Under Sources: the tables imported, which the search does not list.
-    pub tables: gpui_kit::AnyView,
 }
 
 impl Tabs {
@@ -147,10 +143,7 @@ pub struct Looked(pub Option<Tab>);
 
 pub struct SettingsView {
     pub(super) settings: Entity<Settings>,
-    pub(super) folders: Entity<Folders>,
-    pub(super) engines: Entity<Engines>,
-    // The folder rows' path fields, one per row of `folders`.
-    pub(super) fields: Vec<Entity<InputState>>,
+    pub(super) sources: Entity<SourcesView>,
     pub(super) look_fields: LookFields,
     pub(super) proxy: Entity<InputState>,
     /// The proxy last typed did not parse.
@@ -167,41 +160,23 @@ pub struct SettingsView {
     pub(super) finder: Finder,
     /// The setting the search last opened, flashing.
     spotted: Option<Spotted>,
-    setup: Entity<Setup>,
 }
 
 impl EventEmitter<Looked> for SettingsView {}
 
 impl SettingsView {
-    pub fn new(
-        settings: Entity<Settings>,
-        folders: Entity<Folders>,
-        engines: Entity<Engines>,
-        tabs: Tabs,
-        setup: Entity<Setup>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        cx.observe(&setup, |view, _, cx| {
-            if view.tab == Tab::Sources && view.is_open(cx) {
-                cx.notify();
-            }
-        })
-        .detach();
+    pub fn new(settings: Entity<Settings>, sources: Entity<SourcesView>, tabs: Tabs, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_window_activation(window, |view, window, cx| {
             if window.is_window_active() && view.tab == Tab::Sources && view.is_open(cx) {
-                view.setup.update(cx, |setup, cx| setup.refresh(cx));
+                view.sources.update(cx, |sources, cx| sources.refresh(cx));
             }
         })
         .detach();
-        redraw_on(&[&settings, &folders, &engines], cx);
-        cx.subscribe_in(&folders, window, |view, folders, &Shown(at), window, cx| view.folder_shown(folders, at, window, cx)).detach();
+        redraw_on(&[&settings, &sources], cx);
         let (look_fields, proxy, finder) = (LookFields::new(window, cx), proxy_field(window, cx), Finder::new(window, cx));
         let mut view = Self {
             settings,
-            folders,
-            engines,
-            fields: Vec::new(),
+            sources,
             look_fields,
             proxy,
             proxy_refused: false,
@@ -214,7 +189,6 @@ impl SettingsView {
             dialog: None,
             finder,
             spotted: None,
-            setup,
         };
         view.fields_follow(window, cx);
         view.proxy_follows(window, cx);
@@ -248,7 +222,7 @@ impl SettingsView {
                 .update(cx, |view, cx| {
                     if !view.is_open(cx) {
                         view.spotted = None;
-                        view.menu = None;
+                        view.close_lists(cx);
                         view.find_anew(window, cx);
                         cx.emit(Looked(None));
                     }
@@ -256,30 +230,43 @@ impl SettingsView {
                 .ok();
         });
         self.dialog = show(settings, window, cx);
-        // An update may have installed a newer version since the last look.
-        self.folders.update(cx, |folders, cx| folders.scan(cx));
         self.fields_follow(window, cx);
         self.proxy_follows(window, cx);
         self.show_tab(tab, cx);
     }
 
     pub fn open_at(&mut self, link: Destination, window: &mut Window, cx: &mut Context<Self>) {
-        let tab = match link {
-            Destination::Tab(tab) | Destination::Row(tab, ..) => tab,
-            Destination::Tables => Tab::Sources,
-        };
+        let (Destination::Tab(tab) | Destination::Row(tab, ..)) = link;
         self.open_tab(tab, window, cx);
-        match link {
-            Destination::Tables => self.tabs.scroll.scroll_to_top_of_item(1),
-            // Once its page and its fold are drawn.
-            Destination::Row(_, row, fold) => {
-                if let Some(fold) = fold {
-                    self.folds.set(fold, true);
-                }
-                self.spotted = Some(spot(row, window, cx));
+        if let Destination::Row(_, row, within) = link {
+            match within {
+                Some(Within::Fold(fold)) => self.folds.set(fold, true),
+                Some(Within::Source(at)) => self.show_source(at, cx),
+                None => {}
             }
-            Destination::Tab(_) => {}
+            // Once its page and what it sits in are drawn.
+            self.spotted = Some(spot(row, window, cx));
         }
+    }
+
+    /// Opens Sources at what `source` has here.
+    pub fn open_source(&mut self, source: &SourceId, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_tab(Tab::Sources, window, cx);
+        if let Some(at) = self.sources.read(cx).tab_of(source, cx) {
+            self.show_source(at, cx);
+        }
+    }
+
+    fn show_source(&mut self, at: usize, cx: &mut Context<Self>) {
+        if self.sources.update(cx, |sources, cx| sources.show(at, cx)) {
+            self.tabs.scroll.set_offset(Default::default());
+        }
+    }
+
+    /// Its own open list and Sources' one.
+    pub(super) fn close_lists(&mut self, cx: &mut Context<Self>) {
+        self.menu = None;
+        self.sources.update(cx, |sources, cx| sources.close_list(cx));
     }
 
     fn show_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
@@ -287,10 +274,10 @@ impl SettingsView {
             self.tabs.scroll.set_offset(Default::default());
         }
         self.tab = tab;
-        self.menu = None;
+        self.close_lists(cx);
         self.spotted = None;
         if tab == Tab::Sources {
-            self.setup.update(cx, |setup, cx| setup.refresh(cx));
+            self.sources.update(cx, |sources, cx| sources.refresh(cx));
         }
         cx.emit(Looked(Some(tab)));
         cx.notify();
@@ -332,97 +319,37 @@ impl SettingsView {
             .child(self.search_field(cx))
             .child(pages)
     }
-
-    pub(super) fn sources_listed() -> Vec<Setting> {
-        vec![ENGINES]
-    }
-
-    pub(super) fn app_listed() -> Vec<Setting> {
-        vec![LANGUAGE, CLOSE_TO_TRAY, ASK_UNCONFIRMED, HIDE_FROM_CAPTURE, PROXY]
-    }
-
-    fn sources(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let engines = self.engine_rows(cx);
-        let folders = self.folder_rows(cx);
-        let parts = self.setup.read(cx).parts();
-        let tk = tokens(cx);
-        let folders = (!folders.is_empty()).then(|| section(key::SOURCES_FOLDERS, cx).children(folders));
-        let components = (!parts.is_empty()).then(|| {
-            let anchored =
-                setup::rows(&self.setup, |_| true, cx).into_iter().zip(parts).map(|(row, part)| anchor(row_of(PART, &part.id), row));
-            v_flex()
-                .pb(tk.u(2.))
-                .border_b_1()
-                .border_color(tk.color.stroke_1)
-                .child(section_head(key::SETUP_TITLE, parts.len(), cx).children(setup::updates(&self.setup, cx)))
-                .child(rows().flush().rows(anchored))
-        });
-        v_flex().child(engines).children(folders).children(components)
-    }
-
-    /// The components as the search finds them, by what their rows say.
-    pub(super) fn components_named(&self, cx: &App) -> Vec<Named> {
-        let parts = self.setup.read(cx).parts().iter();
-        parts.map(|part| Named::new(row_of(PART, &part.id), &part.name, &part.about, cx)).collect()
-    }
-
-    fn app(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let language = self.language_row(cx);
-        let prefs = self.settings.read(cx).prefs();
-        let (close_to_tray, hidden, ask_unconfirmed) = (!prefs.quit_on_close, prefs.hide_from_capture, !prefs.skip_unconfirmed_warning);
-        let in_game = prefs.overlay().here() == OverlayMode::InGame;
-        let toggle = |id: &'static str, entry: Setting, on: bool, set: fn(&mut Prefs, bool)| {
-            setting(&entry, cx).child(
-                switch(id, t(cx, entry.title), on, cx)
-                    .on_press(cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| set(prefs, !on), cx))),
-            )
-        };
-        // The in-game overlay is drawn in the game's own picture, which a capture takes whole.
-        let capture =
-            Setting { hint: Some(if in_game { key::HIDE_FROM_CAPTURE_INSIDE } else { key::HIDE_FROM_CAPTURE_HINT }), ..HIDE_FROM_CAPTURE };
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .child(language)
-            .child(toggle("close-to-tray", CLOSE_TO_TRAY, close_to_tray, |p, on| p.quit_on_close = !on))
-            // On until ALWAYS PLAY was pressed in the question itself.
-            .child(toggle("unconfirmed-ask", ASK_UNCONFIRMED, ask_unconfirmed, |p, on| p.skip_unconfirmed_warning = !on))
-            .child(toggle("hide-from-capture", capture, hidden, |p, on| p.hide_from_capture = on))
-            .child(self.proxy_row(cx).border_b_0())
-    }
 }
-
-/// A component's row, by its id.
-const PART: Anchor = Anchor::new("sources-part");
-const CLOSE_TO_TRAY: Setting = Setting::new(key::CLOSE_TO_TRAY, key::CLOSE_TO_TRAY_HINT);
-const ASK_UNCONFIRMED: Setting = Setting::new(key::RUN_UNCONFIRMED_ASK, key::RUN_UNCONFIRMED_ASK_HINT);
-/// Found by its name alone: its hint depends on where the overlay is drawn.
-const HIDE_FROM_CAPTURE: Setting = Setting::bare(key::HIDE_FROM_CAPTURE);
 
 impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match (self.tab, self.tabs.of(self.tab)) {
             (_, Some(page)) => page.view.clone().into_any_element(),
             (Tab::Appearance, _) => self.appearance(cx).into_any_element(),
-            (Tab::Sources, _) => self.sources(cx).into_any_element(),
+            (Tab::Sources, _) => self.sources.clone().into_any_element(),
             _ => self.app(cx).into_any_element(),
         };
         let tk = tokens(cx);
         let at = TABS.iter().position(|&(id, ..)| id == self.tab).unwrap_or_default();
         let block = || v_flex().flex_none().w_full().max_w(px(PAGE));
+        let view = cx.weak_entity();
+        let strip = (self.tab == Tab::Sources).then(|| {
+            let strip = self.sources.read(cx).strip(move |at, _, cx| _ = view.update(cx, |view, cx| view.show_source(at, cx)), cx);
+            v_flex().flex_none().items_center().px(tk.u(8.)).pt(tk.u(1.)).child(block().child(strip))
+        });
         let page = v_flex()
             .id("settings-page")
-            .size_full()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .items_center()
             .px(tk.u(8.))
             .pt(tk.u(3.))
             .pb(tk.u(7.))
             .overflow_y_scroll()
             .track_scroll(&self.tabs.scroll)
-            .child(block().child(body))
-            .when(self.tab == Tab::Sources, |page| page.child(block().child(self.tabs.tables.clone())));
+            .child(block().child(body));
+        let page = v_flex().size_full().children(strip).child(page);
         div().flex().size_full().child(self.rail(cx)).child(
             div()
                 .relative()
@@ -432,66 +359,4 @@ impl Render for SettingsView {
                 .vertical_scrollbar(&self.tabs.scroll),
         )
     }
-}
-
-/// A setting's name over what it does (none: no line).
-pub fn label(title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> Div {
-    described(title, about.into(), false, None, cx)
-}
-
-/// `cut`: the hint stays on one line, cut where the box ends, its whole in a tip.
-/// `after`: a mark of the caller's after the name.
-fn described(title: impl Into<SharedString>, about: SharedString, cut: bool, after: Option<AnyElement>, cx: &App) -> Div {
-    let tk = tokens(cx);
-    let title = text(Text::Name, title, cx).text_color(tk.color.text_1);
-    let label = div().flex().flex_col().gap(px(3.)).child(h_flex().gap(tk.u(1.5)).child(title).children(after));
-    if about.is_empty() {
-        return label;
-    }
-    let about = match cut {
-        true => clipped(about.clone(), Text::Hint, about).text_color(tk.color.text_3).into_any_element(),
-        false => hint(about, cx).into_any_element(),
-    };
-    label.child(about)
-}
-
-/// A setting's row: the control the caller adds keeps its width; the hint takes one line. Without one the row is tighter.
-pub fn row(title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> Div {
-    let tk = tokens(cx);
-    let about = about.into();
-    let (least, pad) = if about.is_empty() { (0., 1.) } else { (56., 2.5) };
-    div()
-        .flex()
-        .items_center()
-        .min_h(px(least))
-        .py(tk.u(pad))
-        .gap(tk.u(4.))
-        .border_b_1()
-        .border_color(tk.color.stroke_1)
-        .child(described(title, about, true, None, cx).flex_1().min_w_0())
-}
-
-/// A store's row: its mark, name, what it holds and its size; the caller adds the action.
-pub fn entry(mark: Option<Shade>, title: SharedString, about: SharedString, size: SharedString, cx: &App) -> Div {
-    entry_with(mark, title, about, size, None, cx)
-}
-
-/// `entry` with a tag after the name: what the store's content is in.
-pub fn entry_with(
-    mark: Option<Shade>,
-    title: SharedString,
-    about: SharedString,
-    size: SharedString,
-    tag: Option<AnyElement>,
-    cx: &App,
-) -> Div {
-    let tk = tokens(cx);
-    h_flex()
-        .min_h(px(52.))
-        .gap(tk.u(3.))
-        .border_b_1()
-        .border_color(tk.color.stroke_1)
-        .children(mark.map(|mark| mark.square(10.)))
-        .child(described(title, about, false, tag, cx).flex_1().min_w_0())
-        .child(text(Text::Code, size, cx).text_color(tk.color.text_1))
 }

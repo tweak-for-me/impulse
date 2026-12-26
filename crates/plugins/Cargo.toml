@@ -17,6 +17,7 @@ log.workspace = true
 # Descriptions are read as the card reads them (GFM), to find every link.
 markdown.workspace = true
 model.workspace = true
+parking_lot.workspace = true
 sdk.workspace = true
 serde = { workspace = true, features = ["derive"] }
 # The guest's floats come back as it wrote them.
@@ -29,4 +30,5 @@ wasmi = { workspace = true, features = ["std", "stable", "validate", "auto-dispa
 zip.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 wat.workspace = true

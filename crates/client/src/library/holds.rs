@@ -1,8 +1,9 @@
 //! What a run occupies: its game's install and its engine's trainer. Other engines and trainers stay open to edits.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 
 use model::{EngineId, Ref};
+use parking_lot::Mutex;
 
 use super::GameId;
 
@@ -26,27 +27,23 @@ impl Holds {
     /// any of its slots lives.
     pub fn hold(&self, game: GameId, engine: EngineId, trainer: Ref) -> Hold {
         let slot = Slot { game, engine, trainer };
-        self.list().push(slot.clone());
+        self.0.lock().push(slot.clone());
         Hold(self.clone(), slot)
     }
 
     /// Any slot of `game` lives: its install is not changed.
     pub fn holds(&self, game: &GameId) -> bool {
-        self.list().iter().any(|slot| slot.game == *game)
+        self.0.lock().iter().any(|slot| slot.game == *game)
     }
 
     /// `engine` of `game` has a run: its choices are not changed. Another engine of the game is not asked.
     pub fn holds_engine(&self, game: &GameId, engine: &EngineId) -> bool {
-        self.list().iter().any(|slot| slot.game == *game && slot.engine == *engine)
+        self.0.lock().iter().any(|slot| slot.game == *game && slot.engine == *engine)
     }
 
     /// A run, in any game, uses exactly `trainer`: its file and its trust are not changed.
     pub fn holds_trainer(&self, trainer: &Ref) -> bool {
-        self.list().iter().any(|slot| slot.trainer == *trainer)
-    }
-
-    fn list(&self) -> MutexGuard<'_, Vec<Slot>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.lock().iter().any(|slot| slot.trainer == *trainer)
     }
 }
 
@@ -58,7 +55,7 @@ impl Hold {
 
 impl Drop for Hold {
     fn drop(&mut self) {
-        let mut list = self.0.list();
+        let mut list = self.0.0.lock();
         if let Some(at) = list.iter().position(|slot| *slot == self.1) {
             list.swap_remove(at);
         }

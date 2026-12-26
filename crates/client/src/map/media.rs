@@ -38,7 +38,7 @@ const STILL_OR_SOUND: [&[u8]; 16] = [
 const HEAD: usize = 12;
 const SHOT_QUALITY: u8 = 85;
 /// An icon is drawn small: a larger file is no icon.
-pub const ICON_BYTES: u64 = 1 << 20;
+pub(crate) const ICON_BYTES: u64 = 1 << 20;
 const SVG: &str = "svg";
 
 /// Bytes refused for what they are: of no kept format, past their size, or not the file their name says.
@@ -92,7 +92,7 @@ fn icon_suffix(bytes: &[u8]) -> Result<&'static str> {
 }
 
 /// Whether `name` is one this folder gives: a sha256 and the suffix of a kept format; `icon`, of an icon's.
-pub fn canonical(name: &str, icon: bool) -> bool {
+pub(crate) fn canonical(name: &str, icon: bool) -> bool {
     let Some((digest, suffix)) = name.split_once('.') else { return false };
     let hex = digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
     let kept = if icon { matches!(suffix, "png" | SVG) } else { FORMATS.iter().any(|format| format.suffix == suffix) };
@@ -101,7 +101,7 @@ pub fn canonical(name: &str, icon: bool) -> bool {
 
 /// The file a pack names `name`, read from `from`, kept in `dir` unless it is already; refused past `most` bytes or
 /// when its bytes are not that name's. Blocking.
-pub fn take(dir: &Path, name: &str, from: impl Read, most: u64) -> Result<()> {
+pub(crate) fn take(dir: &Path, name: &str, from: impl Read, most: u64) -> Result<()> {
     let kept = dir.join(name);
     if kept.is_file() {
         return Ok(());
@@ -197,8 +197,8 @@ mod tests {
 
     #[test]
     fn the_same_content_is_kept_once_under_one_name_of_its_format() {
-        let dir = std::env::temp_dir().join(format!("impulse-pin-media-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let picked = dir.join("picked").join("shot.png");
         fs::create_dir_all(picked.parent().unwrap()).unwrap();
         let jpeg = b"\xFF\xD8\xFF\xE0 jpeg bytes";
@@ -220,20 +220,19 @@ mod tests {
         assert_eq!(path(&kept, "..\\..\\x.png"), kept.join("x.png"));
         let shot = super::jpeg(2, 1, &[0, 0, 255, 255, 255, 0, 0, 255]).unwrap();
         assert!(keep(&kept, &shot).unwrap().ends_with(".jpg"));
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn an_icon_is_a_png_or_an_svg_kept_once() {
-        let dir = std::env::temp_dir().join(format!("impulse-icons-kept-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let svg = "\u{feff}<?xml version=\"1.0\"?>\n<!-- drawn -->\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>".as_bytes();
-        let name = keep_icon(&dir, svg).unwrap();
-        assert!(name.ends_with(".svg") && keep_icon(&dir, svg).unwrap() == name);
-        assert!(keep_icon(&dir, b"\x89PNG\r\n").unwrap().ends_with(".png"));
-        assert!(keep_icon(&dir, b"\xFF\xD8\xFF jpeg").is_err());
+        let name = keep_icon(dir, svg).unwrap();
+        assert!(name.ends_with(".svg") && keep_icon(dir, svg).unwrap() == name);
+        assert!(keep_icon(dir, b"\x89PNG\r\n").unwrap().ends_with(".png"));
+        assert!(keep_icon(dir, b"\xFF\xD8\xFF jpeg").is_err());
         let file = dir.join("big.svg");
         fs::write(&file, vec![b' '; ICON_BYTES as usize + 1]).unwrap();
         assert!(read_icon(&file).is_err());
-        fs::remove_dir_all(dir).unwrap();
     }
 }

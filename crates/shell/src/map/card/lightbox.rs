@@ -10,7 +10,7 @@ use super::{Card, pages};
 use crate::{
     map::{
         board::Board,
-        picture::{ASPECT, fill, picture, stand_in},
+        pictures::{ASPECT, fill, picture, stand_in},
     },
     ui::{key, text::t},
 };

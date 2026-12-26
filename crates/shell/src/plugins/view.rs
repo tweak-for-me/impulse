@@ -1,6 +1,8 @@
 //! The PLUGINS tab: INSTALL and the approval card, then each plugin's switch, scopes, size, failure, REMOVE and
 //! settings.
 
+use std::rc::Rc;
+
 use gpui_kit::{
     AnyElement, Context, Div, Entity, IntoElement, Render, Window,
     component::{h_flex, v_flex},
@@ -11,7 +13,7 @@ use i18n::{Arg, Key};
 use model::Approval;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, button, callout, eyebrow, frame, hint, name, switch, text as drawn},
+    widgets::{MeasuredRows, Press, Row, Size, Variant, button, callout, eyebrow, frame, hint, name, switch, text as drawn},
 };
 
 use super::{Plugins, fields};
@@ -66,7 +68,7 @@ impl PluginsView {
             .child(h_flex().gap(tk.u(2.)).child(approve).child(cancel))
     }
 
-    fn plugin(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) -> tweak_ui::widgets::Row {
+    fn plugin(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) -> Row {
         let list = self.plugins.read(cx).list.clone();
         let plugin = &list[at];
         let settings = if plugin.enabled { fields::rows(self, plugin, window, cx) } else { Vec::new() };
@@ -127,9 +129,9 @@ fn scope(caption: Key, hosts: &[String], widened: &[String], cx: &Context<Plugin
 impl Render for PluginsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let count = self.plugins.read(cx).list.len();
-        let tabs = window.use_keyed_state(("plugin-tabs", count), cx, |_, _| (0..count).collect::<std::rc::Rc<[usize]>>());
+        let tabs = window.use_keyed_state(("plugin-tabs", count), cx, |_, _| (0..count).collect::<Rc<[usize]>>());
         let plugins = self.plugins.read(cx);
-        let run = tweak_ui::widgets::MeasuredRows {
+        let run = MeasuredRows {
             count,
             revision: plugins.order,
             tabs: tabs.read(cx).clone(),

@@ -4,17 +4,20 @@ use futures::executor::block_on;
 use model::{Icon, Level, Map, Picture, Point};
 
 use super::*;
-use crate::map::{
-    Content, Place,
-    listing::Search,
-    state::{
-        Link, PackFile, PackInfo, PackShare, PinEdit, Saved, View,
-        tests::{id, map, pin},
+use crate::{
+    map::{
+        Content, Place,
+        listing::Search,
+        state::{
+            Link, PackFile, PackInfo, PackShare, PinEdit, Saved, View,
+            tests::{id, map, pin},
+        },
     },
+    storage::temp_paths,
 };
 
 fn content(map: &Rc<Map>, saved: &Saved) -> Content {
-    Content::new(map.clone(), Rc::new(saved.clone()))
+    Content::new(map.clone(), Rc::new(saved.clone()), Rc::default())
 }
 
 fn project(content: &Content) -> (MapIndex, MapScene) {
@@ -117,11 +120,10 @@ fn comparison_and_desktop_filters_do_not_change_the_enabled_pack_stack() {
 
 #[test]
 fn only_opted_in_cards_resolve_their_own_ordered_attachments() {
-    use crate::{Registry, map::media, storage::Paths};
+    use crate::{Registry, map::media};
     use image::{ImageFormat, RgbImage};
-    use std::{fs, io::Cursor};
-    let root = std::env::temp_dir().join(format!("panel-media-{}", std::process::id()));
-    let paths = Paths::new(root.clone());
+    use std::io::Cursor;
+    let paths = temp_paths();
     let registry = Registry::default();
     let dir = paths.map_media();
     let mut png = Cursor::new(Vec::new());
@@ -149,7 +151,6 @@ fn only_opted_in_cards_resolve_their_own_ordered_attachments() {
     assert_eq!(image::load_from_memory(&bytes).unwrap().width(), 750);
     saved.delete_pin(&id);
     assert!(index.picture(&content(&m, &saved), 0, 0).is_none());
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

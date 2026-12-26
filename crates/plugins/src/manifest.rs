@@ -2,11 +2,12 @@
 
 use std::collections::HashSet;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use model::{Failure, FailureKind, Locale, SourceId};
-use sdk::manifest::{FieldKind, Manifest};
+use sdk::manifest::{Field, FieldKind, Manifest};
 
 use crate::{
+    refused,
     scope::{Hosts, Scope},
     settings,
 };
@@ -18,20 +19,16 @@ pub const MANIFEST: u64 = 64 << 10;
 
 /// The manifest in `bytes` and the scope it grants.
 pub fn parse(bytes: &[u8]) -> Result<(Manifest, Scope)> {
-    let manifest: Manifest =
-        serde_json::from_slice(bytes).context("manifest.json is not a manifest").context(Failure::new(FailureKind::Refused))?;
+    let manifest: Manifest = serde_json::from_slice(bytes).context("manifest.json is not a manifest").map_err(refused)?;
     if manifest.api != sdk::API {
-        return Err(anyhow::anyhow!("speaks wire v{}, this app v{}", manifest.api, sdk::API))
-            .context(Failure::new(FailureKind::Unsupported));
+        let other = anyhow!("speaks wire v{}, this app v{}", manifest.api, sdk::API);
+        return Err(other.context(Failure::new(FailureKind::Unsupported)));
     }
-    let scope = check(&manifest).with_context(|| format!("manifest of {:?}", manifest.id)).context(Failure::new(FailureKind::Refused))?;
+    let scope = check(&manifest).with_context(|| format!("manifest of {:?}", manifest.id)).map_err(refused)?;
     Ok((manifest, scope))
 }
 
 fn check(manifest: &Manifest) -> Result<Scope> {
-    let plain = |text: &str, most: usize| {
-        !text.is_empty() && text.len() <= most && text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    };
     ensure!(plain(&manifest.id, ID), "id {:?}: [a-z0-9-], at most {ID} bytes", manifest.id);
     let source = SourceId::new(&format!("plugin-{}", manifest.id)).context("id")?;
     ensure!(!manifest.name.is_empty() && manifest.name.len() <= 64, "name");
@@ -48,27 +45,31 @@ fn check(manifest: &Manifest) -> Result<Scope> {
     let mut ids = HashSet::new();
     for field in &manifest.settings {
         ensure!(plain(&field.id, 64) && ids.insert(&field.id), "setting id {:?}", field.id);
-        ensure!(!field.label.is_empty(), "setting {:?}: no label", field.id);
-        match &field.kind {
-            FieldKind::Switch => {}
-            FieldKind::Text { max_length } => ensure!((1..=4096).contains(max_length), "setting {:?}: max_length", field.id),
-            FieldKind::Number { min, max, step } => {
-                ensure!(min.is_finite() && max.is_finite() && min <= max && *step > 0. && step.is_finite(), "setting {:?}: range", field.id)
-            }
-            FieldKind::Choice { options } => {
-                let mut seen = HashSet::new();
-                ensure!(
-                    !options.is_empty() && options.iter().all(|option| plain(&option.id, 64) && seen.insert(&option.id)),
-                    "setting {:?}: options",
-                    field.id
-                )
-            }
-        }
-        if !settings::fits(field, &field.default) {
-            bail!("setting {:?}: a default outside its field", field.id);
-        }
+        check_field(field).with_context(|| format!("setting {:?}", field.id))?;
     }
     Ok(Scope { source, hosts: Hosts::parse(&manifest.hosts).context("hosts")?, links: Hosts::parse(&manifest.links).context("links")? })
+}
+
+fn check_field(field: &Field) -> Result<()> {
+    ensure!(!field.label.is_empty(), "no label");
+    match &field.kind {
+        FieldKind::Switch => {}
+        FieldKind::Text { max_length } => ensure!((1..=4096).contains(max_length), "max_length"),
+        FieldKind::Number { min, max, step } => {
+            ensure!(min.is_finite() && max.is_finite() && min <= max && *step > 0. && step.is_finite(), "range")
+        }
+        FieldKind::Choice { options } => {
+            let mut seen = HashSet::new();
+            ensure!(!options.is_empty() && options.iter().all(|option| plain(&option.id, 64) && seen.insert(&option.id)), "options")
+        }
+    }
+    ensure!(settings::fits(field, &field.default), "a default outside its field");
+    Ok(())
+}
+
+/// An id as `[a-z0-9-]`, of at most `most` bytes.
+fn plain(id: &str, most: usize) -> bool {
+    !id.is_empty() && id.len() <= most && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 /// A language tag as a catalog stem or a manifest locale: 1 to 35 bytes of ASCII letters, digits and `-`.

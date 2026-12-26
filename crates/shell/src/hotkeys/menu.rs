@@ -1,7 +1,10 @@
 //! A hotkey's menu at a right press on its cap: new keys, none, its default, and none for each hotkey that fires with it.
 //! Its items are made only while it is open.
 
-use client::bindings::{Choice, Target};
+use client::{
+    bindings::{Choice, Target},
+    profile::Collection,
+};
 use gpui_kit::{App, Context, Div, Entity, SharedString, Stateful};
 use i18n::Arg;
 use model::{Chord, Key, Kind};
@@ -38,8 +41,8 @@ fn items(hotkeys: &Entity<Hotkeys>, target: Target, cx: &App) -> Vec<Item> {
     let unset = item(t(cx, key::HOTKEYS_UNSET), Icon::Close).disabled(required(&target) || now.is_none());
     let mut items = vec![change, choose(unset, &target, Choice::Unbound)];
     let valued = matches!(target, Target::Value { .. });
-    // A value key has no default: the user made it.
-    if !valued {
+    // The user made the others: they have no default.
+    if matches!(target, Target::Global(_) | Target::Cheat { .. }) {
         let keys = default.map_or_else(|| t(cx, key::HOTKEYS_NONE).to_string(), |chord| chord.to_string());
         let reset = item(tf(cx, key::HOTKEYS_DEFAULT, &[("keys", Arg::Str(&keys))]), Icon::Undo).disabled(now == default);
         items.push(choose(reset, &target, Choice::Default));
@@ -79,6 +82,10 @@ impl Hotkeys {
         let chord = |key: Option<Key>| key.and_then(|key| Chord::from_vks(&key.vks().map(u16::from).collect::<Vec<_>>()));
         let (trainer, cheat) = match target {
             Target::Global(global) => return (chord(self.global(*global)), chord(Some(global.default_key())), None),
+            Target::Collection { trainer, id } => {
+                let kept = self.trainers.read(cx).profiles().trainer(trainer).collection(*id);
+                return (kept.and_then(Collection::chord), None, None);
+            }
             Target::Cheat { trainer, cheat, .. } | Target::Value { trainer, cheat, .. } => (trainer, cheat),
         };
         let trainers = self.trainers.read(cx);
@@ -92,7 +99,7 @@ impl Hotkeys {
                 (slot(&sheet.hotkeys[at]), slot(&cheat.hotkeys))
             }
             Target::Value { id, .. } => (sheet.value_keys[at].iter().find(|key| key.id == *id).and_then(|key| key.chord), None),
-            Target::Global(_) => (None, None),
+            Target::Global(_) | Target::Collection { .. } => (None, None),
         };
         (now, default, Some(cheat.kind))
     }

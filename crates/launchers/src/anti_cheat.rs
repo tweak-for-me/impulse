@@ -8,14 +8,16 @@ use std::{
 
 use model::{AntiCheat, Install, normalize_folder};
 
+use crate::paths::{inside, start_exe};
+
 /// The anti-cheat the marker names in `install`'s folders show: its location, its start executable's folder, the
 /// folder of each of `record_exes` (the version files of the records it matches), and an Unreal game's
 /// `<game>\Binaries\Win64`. Sorted, without repeats (blocking).
 pub fn read(install: &Install, record_exes: &[&str]) -> Vec<AntiCheat> {
     let location = &install.location;
-    let start = crate::start_exe(install);
+    let start = start_exe(install);
     // A record's path is remote data: only one inside the install is read.
-    let versions = record_exes.iter().filter_map(|exe| crate::inside(exe)).map(|exe| location.join(exe));
+    let versions = record_exes.iter().filter_map(|exe| inside(exe)).map(|exe| location.join(exe));
     let root = children(location);
     let mut found: Vec<AntiCheat> = root.iter().filter_map(|(name, dir)| marker(name, *dir)).collect();
     let mut seen = HashSet::from([normalize_folder(location)]);
@@ -87,21 +89,12 @@ fn marker(name: &str, dir: bool) -> Option<AntiCheat> {
 
 #[cfg(test)]
 mod tests {
-    use std::env;
-
     use model::Origin;
 
     use super::*;
 
-    fn folder(label: &str) -> PathBuf {
-        let root = env::temp_dir().join(format!("impulse-anticheat-{label}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
-        root
-    }
-
     fn install(location: &Path) -> Install {
-        crate::found("steam:1", location.to_owned()).unwrap()
+        crate::stores::found("steam:1", location.to_owned()).unwrap()
     }
 
     fn touch(path: &Path) {
@@ -111,49 +104,48 @@ mod tests {
 
     #[test]
     fn a_marker_folder_in_the_install_is_found_whatever_its_case() {
-        let root = folder("root");
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         fs::create_dir_all(root.join("easyanticheat")).unwrap();
         touch(&root.join("BESERVICE.EXE"));
-        assert_eq!(read(&install(&root), &[]), [AntiCheat::EasyAntiCheat, AntiCheat::BattlEye]);
-        fs::remove_dir_all(root).unwrap();
+        assert_eq!(read(&install(root), &[]), [AntiCheat::EasyAntiCheat, AntiCheat::BattlEye]);
     }
 
     #[test]
     fn an_xem_file_is_xigncode() {
-        let root = folder("xem");
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         touch(&root.join("a.XEM"));
-        assert_eq!(read(&install(&root), &[]), [AntiCheat::Xigncode]);
-        fs::remove_dir_all(root).unwrap();
+        assert_eq!(read(&install(root), &[]), [AntiCheat::Xigncode]);
     }
 
     #[test]
     fn an_unreal_games_battleye_is_found_under_binaries() {
-        let root = folder("unreal");
-        fs::create_dir_all(root.join("Engine")).unwrap();
-        touch(&root.join("Game").join("Binaries").join("Win64").join("BEService_x64.exe"));
+        let temp = tempfile::tempdir().unwrap();
+        let (unreal, plain) = (temp.path().join("unreal"), temp.path().join("plain"));
+        fs::create_dir_all(unreal.join("Engine")).unwrap();
+        touch(&unreal.join("Game").join("Binaries").join("Win64").join("BEService_x64.exe"));
         // Not under the named path: not read.
-        touch(&root.join("Game").join("Content").join("EasyAntiCheat.dll"));
-        assert_eq!(read(&install(&root), &[]), [AntiCheat::BattlEye]);
-        fs::remove_dir_all(&root).unwrap();
+        touch(&unreal.join("Game").join("Content").join("EasyAntiCheat.dll"));
+        assert_eq!(read(&install(&unreal), &[]), [AntiCheat::BattlEye]);
 
-        let plain = folder("not-unreal");
         touch(&plain.join("Game").join("Binaries").join("Win64").join("BEService_x64.exe"));
         assert_eq!(read(&install(&plain), &[]), []);
-        fs::remove_dir_all(plain).unwrap();
     }
 
     #[test]
     fn a_picks_own_folder_and_a_records_version_folder_are_read() {
-        let root = folder("pick");
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         let (bin, other) = (root.join("bin"), root.join("other"));
         touch(&bin.join("game.exe"));
         touch(&bin.join("EasyAntiCheat.dll"));
         touch(&other.join("version.dll"));
         touch(&other.join("pbsvc.exe"));
-        let picked = Install::new(Origin::Picked(bin.join("game.exe")), root.clone());
+        let picked = Install::new(Origin::Picked(bin.join("game.exe")), root.to_owned());
         assert_eq!(read(&picked, &[]), [AntiCheat::EasyAntiCheat]);
         assert_eq!(read(&picked, &[r"other\version.dll"]), [AntiCheat::EasyAntiCheat, AntiCheat::PunkBuster]);
-        let launched = Install { exe: Some(r"bin\game.exe".into()), ..install(&root) };
+        let launched = Install { exe: Some(r"bin\game.exe".into()), ..install(root) };
         assert_eq!(read(&launched, &[]), [AntiCheat::EasyAntiCheat]);
         let inner = install(&bin);
         let outside = other.join("version.dll").display().to_string();
@@ -162,32 +154,31 @@ mod tests {
             [AntiCheat::EasyAntiCheat],
             "a record's path never leaves the install"
         );
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn names_that_are_no_sign_by_themselves_find_nothing() {
-        let root = folder("ambiguous");
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         fs::create_dir_all(root.join("pb")).unwrap();
         fs::create_dir_all(root.join("__Installer")).unwrap();
         for file in ["SGuard64.exe", "Settings.json", "Game_BE.exe", "Game_EAC.exe", "start_protected_game.exe"] {
             touch(&root.join(file));
         }
-        assert_eq!(read(&install(&root), &[]), []);
+        assert_eq!(read(&install(root), &[]), []);
         assert_eq!(read(&install(&root.join("missing")), &[]), [], "a folder that cannot be read adds nothing");
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_folder_met_twice_is_read_once_and_the_signs_are_sorted_without_repeats() {
-        let root = folder("twice");
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         touch(&root.join("GameGuard.des"));
         touch(&root.join("EasyAntiCheat_x64.dll"));
         touch(&root.join("eac_server64.dll"));
         fs::create_dir_all(root.join("GameGuard")).unwrap();
-        let picked = Install::new(Origin::Picked(root.join("game.exe")), root.clone());
+        let picked = Install::new(Origin::Picked(root.join("game.exe")), root.to_owned());
         let found = read(&picked, &["game.exe", "game.exe"]);
         assert_eq!(found, [AntiCheat::EasyAntiCheat, AntiCheat::GameGuard]);
-        fs::remove_dir_all(root).unwrap();
     }
 }

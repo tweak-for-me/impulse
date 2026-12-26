@@ -1,32 +1,30 @@
 //! Keeping the user's maps and hotkeys the same on their PCs, through a store of named objects (`model::Cloud`).
 //!
-//! Each PC writes one object holding all it knows of every map (the others' merged in), and only it writes it (`bundle`);
-//! it reads the others' and merges them in. So two PCs never write the same object, and what one has that the store
-//! lacks comes back with its next round. No GPUI: where a map's state lives while it is held is the caller's, who merges
+//! Each PC writes one object holding all it knows of every map (the others' merged in), and only it writes it (`own`,
+//! `bundle`); it reads the others' and merges them in. So what one has that the store lacks comes back with its next
+//! round. No GPUI: where a map's state lives while it is held is the caller's, who merges
 //! through the closure it gives `cycle`.
 
 mod bundle;
 mod cursor;
 mod files;
 mod keys;
+mod own;
 #[cfg(test)]
 mod tests;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
-    io::Read,
     path::PathBuf,
     time::Instant,
 };
 
 use blocking::unblock;
-use model::{Cloud, Failure, FailureKind, Object, Ref};
+use model::{Cloud, Failure, Object, Ref};
 
 pub use self::cursor::Cursor;
-use crate::{
-    map::state::{Merged, Unread},
-    storage::Stored,
-};
+use self::{bundle::Opened, own::Changed};
+use crate::{map::state::Merged, storage::Stored};
 
 /// What a skipped object was read by: a newer build may read what this one cannot.
 const BUILD: &str = env!("CARGO_PKG_VERSION");
@@ -73,20 +71,41 @@ pub enum Step {
     Writing,
 }
 
-/// The bundles a round read, seen once all their maps merged: handle, checksum and their maps (as `Ref` text).
+/// The store's objects, by what they are.
 #[derive(Default)]
+struct Listed {
+    bundles: Vec<Object>,
+    keys: Vec<Object>,
+    /// By the name of the file each is.
+    files: HashMap<String, Vec<Object>>,
+}
+
+/// What a round has to merge.
 struct Pulled {
-    read: Vec<(String, String, Vec<String>)>,
+    /// By the map's `Ref` text: the map and its documents new since the last round.
+    maps: BTreeMap<String, (Ref, Vec<Vec<u8>>)>,
+    /// The bundles read, each with its maps (as `Ref` text): taken in once all of them merged.
+    bundles: Vec<(Object, Vec<String>)>,
     /// This PC's own bundle is of a newer format: it is not written over.
     own_newer: bool,
 }
 
+/// What this PC holds of the maps once they merged.
+#[derive(Default)]
+struct Ours {
+    documents: Vec<Vec<u8>>,
+    /// The files the maps name.
+    named: BTreeSet<String>,
+    /// The maps (as `Ref` text) whose merge failed.
+    failed: BTreeSet<String>,
+}
+
 /// One round: the bundles new since the last are read and each map merged by `merge` (given the map and its documents
 /// new since the last round, it answers what this PC then holds of it), the files the maps name that one side lacks moved
-/// when `media` (their folder) is given and those none names swept, then this PC's bundle written when it changed. `local` names the maps this PC
-/// has something of; `step` hears where the round is. With `keys` given, the hotkeys go too (`keys::round`). A store
-/// that cannot be reached ends the round; one with no room for a file sends no more files, and the maps still go. The
-/// cursor changes in memory only: the caller saves it.
+/// when `media` (their folder) is given and those none names swept, then this PC's bundle written when it changed.
+/// `local` names the maps this PC has something of; `step` hears where the round is. With `keys` given, the hotkeys go
+/// too (`keys::round`). A store that cannot be reached ends the round; one with no room for a file sends no more files,
+/// and the maps still go. The cursor changes in memory only: the caller saves it.
 pub async fn cycle(
     cloud: &dyn Cloud,
     cursor: &mut Stored<Cursor>,
@@ -97,67 +116,37 @@ pub async fn cycle(
     mut merge: impl AsyncFnMut(Ref, Vec<Vec<u8>>) -> anyhow::Result<Merged>,
 ) -> Result<Report, Failure> {
     let mut laps = vec![Instant::now()];
-    let (mut report, own) = (Report::default(), bundle::name(&cursor.device));
-    let (mut bundles, mut keyed, mut there) = (Vec::new(), Vec::new(), HashMap::<String, Vec<Object>>::new());
-    for object in cloud.list().await? {
-        if keys::is_name(&object.name) {
-            keyed.push(object);
-        } else if bundle::is_name(&object.name) {
-            report.stored.maps += object.size;
-            bundles.push(object);
-        } else if let Some(name) = files::parse_name(&object.name) {
-            report.stored.files += object.size;
-            there.entry(name.to_owned()).or_default().push(object);
-        }
-    }
+    let mut report = Report::default();
+    let listed = list(cloud, &mut report.stored).await?;
     laps.push(Instant::now());
-    // By the map's `Ref` text: the map and its documents new since the last round.
-    let mut maps: BTreeMap<String, (Ref, Vec<Vec<u8>>)> = local.iter().map(|id| (id.to_string(), (id.clone(), Vec::new()))).collect();
-    let Pulled { read, own_newer } = pull(cloud, &bundles, &own, cursor, &mut maps, &mut report).await?;
+    let pulled = pull(cloud, &listed.bundles, local, cursor, &mut report).await?;
     laps.push(Instant::now());
-
-    let of = maps.len();
-    let (mut ours, mut named, mut failed) = (Vec::with_capacity(of), BTreeSet::new(), BTreeSet::new());
-    for (done, (text, (id, documents))) in maps.into_iter().enumerate() {
-        step(Step::Maps { done, of });
-        let took = !documents.is_empty();
-        match merge(id, documents).await {
-            Ok(merged) => {
-                report.merged += usize::from(took);
-                named.extend(merged.media);
-                ours.push(merged.bytes);
-            }
-            Err(e) => {
-                log::warn!("a map's documents not merged: {e:#}");
-                report.failed += 1;
-                failed.insert(text);
-            }
-        }
-    }
+    let ours = merge_each(pulled.maps, &mut merge, &mut step, &mut report).await;
     // On disk by now: taken in for good, unless a map of theirs was not.
-    let seen: Vec<_> = read.into_iter().filter(|(.., held)| held.iter().all(|map| !failed.contains(map))).collect();
-    if !seen.is_empty() {
-        cursor.get_mut().seen.extend(seen.into_iter().map(|(handle, checksum, _)| (handle, checksum)));
+    for (bundle, maps) in pulled.bundles {
+        if !maps.iter().any(|map| ours.failed.contains(map)) {
+            cursor.get_mut().took(bundle);
+        }
     }
     laps.push(Instant::now());
 
     // No map names a file only when every PC's were taken in whole.
-    let whole = failed.is_empty() && report.newer == 0 && report.damaged == 0;
-    let unnamed: Vec<Object> = there.iter().filter(|(name, _)| !named.contains(*name)).flat_map(|(_, copies)| copies.clone()).collect();
+    let whole = ours.failed.is_empty() && report.newer == 0 && report.damaged == 0;
+    let unnamed: Vec<Object> =
+        listed.files.iter().filter(|(name, _)| !ours.named.contains(*name)).flat_map(|(_, copies)| copies.clone()).collect();
     // Before the maps that name them: another PC finds them as it reads those.
     if let Some(dir) = media {
-        files::carry(cloud, cursor, dir, there, named, &mut report, |done, of| step(Step::Files { done, of })).await?;
+        files::carry(cloud, cursor, dir, listed.files, ours.named, &mut report, |done, of| step(Step::Files { done, of })).await?;
     }
     laps.push(Instant::now());
     // Without a map that did not merge, the bundle would leave it out until the next round.
-    if !own_newer && failed.is_empty() && !ours.is_empty() {
-        push(cloud, &bundles, &own, cursor, ours, &mut step, &mut report).await?;
+    if !pulled.own_newer && ours.failed.is_empty() && !ours.documents.is_empty() {
+        push(cloud, &listed.bundles, cursor, ours.documents, &mut step, &mut report).await?;
     }
     // After the push: this PC's last bundle may name a file until it is written over.
     files::sweep(cloud, cursor, unnamed, whole && report.failed == 0, &mut report).await?;
     if let Some(mut merge) = keys {
-        let own = keys::name(&cursor.device);
-        keys::round(cloud, &keyed, &own, cursor, &mut merge, &mut report).await?;
+        keys::round(cloud, &listed.keys, cursor, &mut merge, &mut report).await?;
     }
     laps.push(Instant::now());
     let took: Vec<u128> = laps.windows(2).map(|lap| (lap[1] - lap[0]).as_millis()).collect();
@@ -165,100 +154,105 @@ pub async fn cycle(
     Ok(report)
 }
 
-/// Reads the bundles among `bundles` that changed since they were last merged, this PC's own included (an older build's,
-/// or a repeated one, may hold what it lacks), into `maps`.
+async fn list(cloud: &dyn Cloud, stored: &mut Held) -> Result<Listed, Failure> {
+    let mut listed = Listed::default();
+    for object in cloud.list().await? {
+        if keys::KIND.is_name(&object.name) {
+            listed.keys.push(object);
+        } else if bundle::KIND.is_name(&object.name) {
+            stored.maps += object.size;
+            listed.bundles.push(object);
+        } else if let Some(name) = files::parse_name(&object.name) {
+            stored.files += object.size;
+            listed.files.entry(name.to_owned()).or_default().push(object);
+        }
+    }
+    Ok(listed)
+}
+
+/// The maps `local` and those of the `bundles` new since the last round, with what these hold of each.
 async fn pull(
     cloud: &dyn Cloud,
     bundles: &[Object],
-    own: &str,
+    local: &[Ref],
     cursor: &mut Stored<Cursor>,
-    maps: &mut BTreeMap<String, (Ref, Vec<Vec<u8>>)>,
     report: &mut Report,
 ) -> Result<Pulled, Failure> {
-    let mut pulled = Pulled::default();
-    let changed: Vec<&Object> = bundles.iter().filter(|object| !cursor.merged(object)).collect();
-    for object in changed {
-        let newer = match cursor.unread(object) {
-            Some(newer) => newer,
-            None => match read(cloud, object).await? {
-                Ok(opened) => {
-                    report.damaged += opened.damaged;
-                    let mut held = Vec::with_capacity(opened.maps.len());
-                    for (id, document) in opened.maps {
-                        let text = id.to_string();
-                        maps.entry(text.clone()).or_insert_with(|| (id, Vec::new())).1.push(document);
-                        held.push(text);
-                    }
-                    // One with a damaged map is read again each round: what that map names is unknown.
-                    if opened.damaged == 0 {
-                        pulled.read.push((object.handle.clone(), object.checksum.clone(), held));
-                    }
-                    continue;
-                }
-                Err(unread) => cursor.get_mut().skip(object, &unread, "a bundle of the store"),
-            },
-        };
-        *if newer { &mut report.newer } else { &mut report.damaged } += 1;
-        pulled.own_newer |= newer && object.name == own;
+    let Changed { opened, own_newer } = bundle::KIND.changed(cloud, bundles, cursor, report, bundle::open).await?;
+    let maps = local.iter().map(|id| (id.to_string(), (id.clone(), Vec::new()))).collect();
+    let mut pulled = Pulled { maps, bundles: Vec::new(), own_newer };
+    for (object, Opened { maps, damaged }) in opened {
+        report.damaged += damaged;
+        let mut held = Vec::with_capacity(maps.len());
+        for (id, document) in maps {
+            let text = id.to_string();
+            pulled.maps.entry(text.clone()).or_insert_with(|| (id, Vec::new())).1.push(document);
+            held.push(text);
+        }
+        // One with a damaged map is read again each round: what that map names is unknown.
+        if damaged == 0 {
+            pulled.bundles.push((object, held));
+        }
     }
     Ok(pulled)
 }
 
-/// What the bundle `object` holds, unpacked off this thread.
-async fn read(cloud: &dyn Cloud, object: &Object) -> Result<Result<bundle::Opened, Unread>, Failure> {
-    if object.size > bundle::MAX_BUNDLE {
-        return Ok(Err(Unread::Damaged(format!("{} bytes, past the bound", object.size))));
+/// Each of `maps` through `merge`; one that fails is logged, and the others go on.
+async fn merge_each(
+    maps: BTreeMap<String, (Ref, Vec<Vec<u8>>)>,
+    merge: &mut impl AsyncFnMut(Ref, Vec<Vec<u8>>) -> anyhow::Result<Merged>,
+    step: &mut impl FnMut(Step),
+    report: &mut Report,
+) -> Ours {
+    let (of, mut ours) = (maps.len(), Ours::default());
+    for (done, (text, (id, documents))) in maps.into_iter().enumerate() {
+        step(Step::Maps { done, of });
+        let new = !documents.is_empty();
+        match merge(id, documents).await {
+            Ok(merged) => {
+                report.merged += usize::from(new);
+                ours.named.extend(merged.media);
+                ours.documents.push(merged.bytes);
+            }
+            Err(e) => {
+                log::warn!("a map's documents not merged: {e:#}");
+                report.failed += 1;
+                ours.failed.insert(text);
+            }
+        }
     }
-    let body = cloud.open(&object.handle).await?;
-    unblock(move || {
-        let mut packed = Vec::new();
-        // A read that breaks is the connection's, not the bundle's: it is not skipped for it.
-        let broke = |e: std::io::Error| Failure { detail: format!("read a bundle: {}", e.kind()), ..Failure::new(FailureKind::Offline) };
-        body.take(bundle::MAX_BUNDLE + 1).read_to_end(&mut packed).map_err(broke)?;
-        Ok(bundle::open(&packed))
-    })
-    .await
+    ours
 }
 
-/// This PC's bundle `name` of the maps `ours`, written unless the store already has it, and its repeats removed.
-/// `bundles`: the store's.
+/// Writes this PC's bundle of `documents`, unless the store already has it, and removes its repeats. `bundles`: the
+/// store's.
 async fn push(
     cloud: &dyn Cloud,
     bundles: &[Object],
-    name: &str,
     cursor: &mut Stored<Cursor>,
-    ours: Vec<Vec<u8>>,
+    documents: Vec<Vec<u8>>,
     step: &mut impl FnMut(Step),
     report: &mut Report,
 ) -> Result<(), Failure> {
-    let own: Vec<&Object> = bundles.iter().filter(|object| object.name == name).collect();
+    let own = bundle::KIND.own(bundles, cursor);
     let last = (!own.is_empty()).then(|| cursor.written.clone());
-    match unblock(move || bundle::pack(&ours, last.as_deref())).await {
-        Ok(Some((digest, packed))) => {
-            step(Step::Writing);
-            let first = own.first();
-            let written = cloud.put(name, packed, first.map(|object| object.handle.as_str())).await?;
-            report.pushed += 1;
-            report.stored.maps = report.stored.maps.saturating_sub(first.map_or(0, |object| object.size)) + written.size;
-            // What was just written is not read back as another PC's.
-            let cursor = cursor.get_mut();
-            cursor.written = digest;
-            cursor.seen.insert(written.handle, written.checksum);
-        }
-        Ok(None) => {}
+    let packed = match unblock(move || bundle::pack(&documents, last.as_deref())).await {
+        Ok(packed) => packed,
         // The others would refuse it whole: the last one written stays.
         Err(why) => {
             log::warn!("this PC's maps not written: {why}");
             report.failed += 1;
             return Ok(());
         }
+    };
+    if let Some((digest, bytes)) = packed {
+        step(Step::Writing);
+        let size = bundle::KIND.write(cloud, &own, cursor, bytes).await?;
+        cursor.get_mut().written = digest;
+        report.pushed += 1;
+        report.stored.maps = report.stored.maps.saturating_sub(own.first().map_or(0, |object| object.size)) + size;
     }
-    // A name made twice, by a write whose answer was lost: their maps were merged, one stays.
-    for extra in own.iter().skip(1) {
-        match cloud.delete(&extra.handle).await {
-            Ok(()) => report.stored.maps = report.stored.maps.saturating_sub(extra.size),
-            Err(e) => log::warn!("a repeated object of the store not removed: {e}"),
-        }
-    }
+    let freed = bundle::KIND.remove_repeats(cloud, &own).await;
+    report.stored.maps = report.stored.maps.saturating_sub(freed);
     Ok(())
 }

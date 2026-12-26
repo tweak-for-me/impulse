@@ -6,9 +6,9 @@ use client::{
 };
 use futures::StreamExt;
 use gpui_kit::{App, Context};
-use model::{EngineId, Locale, Offer, Ref, Snapshot, Trainer};
+use model::{EngineId, FailureKind, Locale, Offer, Ref, Snapshot, Trainer};
 
-use super::{ReleaseReset, Trainers, content_locale};
+use super::{ReleaseReset, SessionLost, Trainers, content_locale};
 
 /// What a load was asked for.
 struct Ask {
@@ -117,7 +117,12 @@ impl Trainers {
                 installed = self.shelf.put(id, engine, sheet);
             }
             Snapshot::Cached(None) => self.shelf.pending(id, engine),
-            Snapshot::Fresh(Err(error)) => self.shelf.failed(id, engine, error),
+            Snapshot::Fresh(Err(error)) => {
+                if error.kind == FailureKind::SignedOut {
+                    cx.emit(SessionLost);
+                }
+                self.shelf.failed(id, engine, error);
+            }
         }
         match self.shelf.shows(id, engine) {
             true if installed => self.installed(id, cx),

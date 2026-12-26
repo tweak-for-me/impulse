@@ -214,7 +214,7 @@ impl Saved {
     }
 
     /// Whether the map's pin `id` is hidden: by the user, or by a pack on unless the user shows it anyway.
-    pub fn hides(&self, id: &str) -> bool {
+    pub(crate) fn hides(&self, id: &str) -> bool {
         self.hidden(id) || self.pack_hides(id)
     }
 

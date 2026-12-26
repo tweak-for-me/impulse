@@ -63,42 +63,73 @@ struct Asset {
 }
 
 impl Asset {
-    /// The lowercase SHA-256 of an asset with a valid digest and a secure address.
-    fn verified(&self) -> Option<String> {
-        let sha256 = self.digest.as_deref()?.strip_prefix("sha256:")?.to_ascii_lowercase();
+    /// `None` without a valid digest and a secure address: nothing unverified is ever offered.
+    fn file(self) -> Option<File> {
+        let sha256 = self.digest?.strip_prefix("sha256:")?.to_ascii_lowercase();
         let digest = sha256.len() == 64 && sha256.bytes().all(|byte| byte.is_ascii_hexdigit());
-        (digest && secure(&self.browser_download_url)).then_some(sha256)
+        (digest && secure(&self.browser_download_url)).then_some(File { name: self.name, url: self.browser_download_url, sha256 })
+    }
+}
+
+/// A release's asset that can be verified.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct File {
+    pub name: String,
+    pub url: String,
+    /// Lowercase hex.
+    pub sha256: String,
+}
+
+/// A release of any repository of ours, as its feed lists it.
+pub struct Listed {
+    pub version: Version,
+    pub pre: bool,
+    date: String,
+    notes: String,
+    files: Vec<File>,
+}
+
+impl Listed {
+    pub fn file(&self, name: &str) -> Option<&File> {
+        self.files.iter().find(|file| file.name == name)
+    }
+
+    /// Impulse's: `None` without a zip or an executable. The zip wins; a bad one falls back to the executable.
+    fn release(self) -> Option<Release> {
+        let (file, zip) = self.file(ASSET_ZIP).map(|file| (file, true)).or_else(|| Some((self.file(ASSET)?, false)))?;
+        let File { url, sha256, .. } = file.clone();
+        let Self { version, pre, date, notes, .. } = self;
+        Some(Release { version, pre, date, notes, url, sha256, zip })
     }
 }
 
 impl Raw {
-    /// `None` for a draft, a tag that is not semver, a release without a zip or an executable that has a SHA-256 digest
-    /// and a secure address: nothing unverified is ever offered. The zip wins; a bad one falls back to the executable.
-    fn release(self) -> Option<Release> {
+    /// `None` for a draft and a tag that is not semver.
+    fn listed(self) -> Option<Listed> {
         let version = Version::parse(self.tag_name.trim_start_matches('v')).ok()?;
         if self.draft {
             return None;
         }
-        let verified = |name: &str| self.assets.iter().find(|asset| asset.name == name).and_then(|asset| Some((asset, asset.verified()?)));
-        let (asset, sha256, zip) = match verified(ASSET_ZIP) {
-            Some((asset, sha256)) => (asset, sha256, true),
-            None => verified(ASSET).map(|(asset, sha256)| (asset, sha256, false))?,
-        };
-        let url = asset.browser_download_url.clone();
         let date = self.published_at.unwrap_or_default().chars().take(10).collect();
         let notes = self.body.unwrap_or_default();
         let notes = match notes.char_indices().find(|(at, _)| *at >= MAX_NOTES) {
             Some((at, _)) => notes[..at].to_owned(),
             None => notes,
         };
-        Some(Release { pre: self.prerelease || !version.pre.is_empty(), version, date, notes, url, sha256, zip })
+        let files = self.assets.into_iter().filter_map(Asset::file).collect();
+        Some(Listed { pre: self.prerelease || !version.pre.is_empty(), version, date, notes, files })
     }
 }
 
-/// The installable releases of a feed's answer; an entry that does not read is skipped, as a remote file's bad field is.
-pub fn parse(json: &[u8]) -> Result<Vec<Release>> {
+/// The releases of a feed's answer; an entry that does not read is skipped, as a remote file's bad field is.
+fn listed(json: &[u8]) -> Result<Vec<Listed>> {
     let entries: Vec<serde_json::Value> = serde_json::from_slice(json)?;
-    Ok(entries.into_iter().take(MAX_RELEASES).filter_map(|entry| serde_json::from_value::<Raw>(entry).ok()?.release()).collect())
+    Ok(entries.into_iter().filter_map(|entry| serde_json::from_value::<Raw>(entry).ok()?.listed()).collect())
+}
+
+/// Those of Impulse that can be installed.
+fn installable(releases: Vec<Listed>) -> Vec<Release> {
+    releases.into_iter().take(MAX_RELEASES).filter_map(Listed::release).collect()
 }
 
 /// The releases of `channel` newer than `current`, newest first. Never a downgrade, whatever the dates say; build
@@ -143,16 +174,24 @@ impl fmt::Display for Limited {
 
 impl std::error::Error for Limited {}
 
-/// Asks the feed with the `etag` of the last answer: a 304 has no body to read.
-pub fn check(feed: &str, etag: Option<&str>) -> Result<Check> {
+/// Asks a feed with the `etag` of its last answer: the new etag and the releases, `None` while the last one stands.
+pub fn ask(feed: &str, etag: Option<&str>) -> Result<Option<(Option<String>, Vec<Listed>)>> {
     ensure!(secure(feed), "the release feed is not https");
     let response = fetch::get(feed, etag)?;
     match (response.status, response.wait) {
-        (304, _) if etag.is_some() => Ok(Check::Same),
-        (200, _) => Ok(Check::New(Fetched { etag: response.etag, releases: parse(&response.body)? })),
+        (304, _) if etag.is_some() => Ok(None),
+        (200, _) => Ok(Some((response.etag, listed(&response.body)?))),
         (_, Some(wait)) => Err(Limited(wait).into()),
         (status, None) => bail!("the release feed answered {status}"),
     }
+}
+
+/// `ask` for Impulse's own releases.
+pub fn check(feed: &str, etag: Option<&str>) -> Result<Check> {
+    Ok(match ask(feed, etag)? {
+        Some((etag, releases)) => Check::New(Fetched { etag, releases: installable(releases) }),
+        None => Check::Same,
+    })
 }
 
 #[cfg(test)]
@@ -169,6 +208,10 @@ mod tests {
 
     fn feed(entries: &[String]) -> Vec<u8> {
         format!("[{}]", entries.join(",")).into_bytes()
+    }
+
+    fn parse(json: &[u8]) -> Result<Vec<Release>> {
+        listed(json).map(installable)
     }
 
     fn releases(tags: &[&str]) -> Vec<Release> {

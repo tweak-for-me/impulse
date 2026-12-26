@@ -15,13 +15,8 @@ pub struct Content {
 }
 
 impl Content {
-    /// Its own search index, as a test or a lone reader has.
-    pub fn new(map: Rc<Map>, saved: Rc<Saved>) -> Self {
-        Self::with(map, saved, Rc::default())
-    }
-
-    /// With the search index of this copy of `map` that its other readers share.
-    pub fn with(map: Rc<Map>, saved: Rc<Saved>, haystacks: Rc<Haystacks>) -> Self {
+    /// `haystacks`: the search index of this copy of `map`, which its other readers share.
+    pub fn new(map: Rc<Map>, saved: Rc<Saved>, haystacks: Rc<Haystacks>) -> Self {
         Self { map, saved: saved.effective(), haystacks }
     }
 
@@ -34,7 +29,7 @@ impl Content {
     }
 
     /// Made at the first search, whoever makes it, and never again for this copy.
-    pub fn haystacks(&self) -> &Rc<Haystacks> {
+    pub(crate) fn haystacks(&self) -> &Rc<Haystacks> {
         &self.haystacks
     }
 

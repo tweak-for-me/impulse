@@ -1,10 +1,13 @@
 //! The list's logical projection is independent of scrolling and game readouts.
 
-use std::{collections::HashMap, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 use client::{
     bindings::Target,
-    profile::ModLayout,
+    profile::TrainerProfile,
     trainer::{Line, Listing, Sheet},
 };
 use gpui_kit::{App, Context, ElementId, SharedString, Window, canvas, prelude::*, px};
@@ -15,7 +18,7 @@ use tweak_ui::{
 
 use super::{
     CheatList, Menu, Printed,
-    heads::Counts,
+    list::Counts,
     printed::Bindings,
     row::Draw,
     view::{Scope, View},
@@ -37,12 +40,16 @@ pub(super) struct Shown {
     pub saved_rows: usize,
     /// The collections of the rows in one, by id: less the chosen one, which its rows tell by themselves.
     pub members: HashMap<usize, Vec<u32>>,
+    /// The rows Save passes over by the user's choice, while it is on.
+    pub never_saved: HashSet<usize>,
     /// The chosen collection's members are picked, among all the rows.
     pub editing: bool,
     /// The collection that is on in the run.
     pub on: Option<u32>,
     /// On the Saved tab: its rows are only taken out.
     pub leaves: bool,
+    /// The Save switch is on.
+    pub saves: bool,
     pub can_save: bool,
     pub can_reset: bool,
     pub caps: bool,
@@ -67,7 +74,7 @@ impl Shown {
         self.cap = target.filter(|_| self.caps).and_then(|target| {
             let id = match target {
                 Target::Cheat { cheat, .. } | Target::Value { cheat, .. } => cheat,
-                Target::Global(_) => return None,
+                Target::Global(_) | Target::Collection { .. } => return None,
             };
             let i = sheet.cheats().iter().position(|c| c.id == *id)?;
             Some((target.clone(), self.positions[i]?))
@@ -76,6 +83,10 @@ impl Shown {
 }
 
 impl CheatList {
+    pub(super) fn shows_keys(&self) -> bool {
+        !self.docked || self.mods.hotkeys
+    }
+
     pub(super) fn prepare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let running = self.is_running(cx);
         let Some(sheet) = self.sheet(cx) else { return };
@@ -85,20 +96,23 @@ impl CheatList {
             printed.filter(sheet, self.filter.read(cx).value());
         }
         let printed = self.printed.as_ref().expect("printed above");
-        let caps = self.docked.is_none_or(|dock| dock.hotkeys)
-            && self.edited(cx).is_none()
-            && busy(self.runs.read(cx), &printed.game, cx).is_none();
+        let caps = self.shows_keys() && self.edited(cx).is_none() && busy(self.runs.read(cx), &printed.game, cx).is_none();
         let stale = self.shown.as_ref().is_none_or(|shown| (shown.running, shown.caps) != (running, caps));
         if stale {
             self.shown = Some(self.project(sheet, printed, running, caps, cx));
         }
+        let strip = self.on_strip(cx).map(|collection| collection.id);
         let shown = self.shown.as_mut().expect("prepared above");
         shown.view.narrow_depth = self.narrow_depth;
         self.picked.take_if(|picked| stale && !picked.keep(|row| shown.contains(row)));
         self.reveal = self.reveal.filter(|&i| shown.contains(i));
         let cap = self.hotkeys.read(cx).active_cap().filter(|target| target.trainer() == Some(&sheet.trainer));
         shown.follow_cap(cap, sheet);
-        let lost_cap = cap.is_some() && shown.cap.is_none();
+        let lost_cap = match cap {
+            Some(&Target::Collection { id, .. }) => !caps || !strip.is_some_and(|strip| strip == id),
+            Some(_) => shown.cap.is_none(),
+            None => false,
+        };
         let lost_menu = match self.menu {
             Some(Menu::Cheat(i)) => !(if shown.editing { shown.kept.contains_key(&i) } else { running }) || !shown.contains(i),
             Some(Menu::Keys(i, _)) => !caps || !shown.contains(i),
@@ -127,7 +141,7 @@ impl CheatList {
             Some(collection) => sheet.member_values(collection).collect(),
             None => saved.clone(),
         };
-        let comes_back = |i: usize| saved.contains_key(&i) || sheet.actions(i).any(|action| saved.contains_key(&action));
+        let comes_back = |row: usize| sheet.on_row(row).any(|at| saved.contains_key(&at));
         let matches = |i: usize| {
             let include = match scope {
                 Scope::All => true,
@@ -139,7 +153,7 @@ impl CheatList {
             };
             include
                 && results.is_none_or(|(_, matches)| matches[i])
-                && refused.is_none_or(|marks| marks.contains_key(&i) || sheet.actions(i).any(|action| marks.contains_key(&action)))
+                && refused.is_none_or(|refused| sheet.on_row(i).any(|at| refused.contains_key(&at)))
         };
         let typed = results.is_some();
         let filtering = typed || refused.is_some() || scope != Scope::All && !editing;
@@ -148,31 +162,12 @@ impl CheatList {
             members.values_mut().for_each(|of| of.retain(|id| *id != chosen.id));
             members.retain(|_, of| !of.is_empty());
         }
-        let layout = profile.layout.resolve(listing.total);
-        let numbers = self.docked.map_or_else(|| profile.numbers.unwrap_or(layout == ModLayout::List), |dock| dock.numbers);
-        let digits = listing.total.max(10).ilog10() as usize + 1;
-        let view = View { layout, numbers, digits, narrow_depth: self.narrow_depth };
-        let mut positions = vec![None; printed.rows.len()];
-        let mut first_cap = None;
-        let keys: Rc<[ElementId]> = listing
-            .lines
-            .iter()
-            .enumerate()
-            .map(|(at, line)| match line {
-                Line::Row { index, .. } => {
-                    positions[*index] = Some(at);
-                    if caps && printed.rows[*index].bindings != Bindings::None {
-                        first_cap.get_or_insert(at);
-                    }
-                    for action in sheet.actions(*index) {
-                        positions[action] = Some(at);
-                    }
-                    ("row", *index).into()
-                }
-                Line::Section { id, .. } => ("section", gpui_kit::hash(id)).into(),
-                Line::Group { id, .. } => ("group", gpui_kit::hash(id)).into(),
-            })
-            .collect();
+        let view = self.view(profile, listing.total);
+        let (keys, positions) = places(&listing.lines, sheet, printed.rows.len());
+        let capped = |line: &Line| line.row().is_some_and(|row| printed.rows[row].bindings != Bindings::None);
+        let first_cap = if caps { listing.lines.iter().position(capped) } else { None };
+        let saves = profile.save_mods && sheet.can_save();
+        let never = |&i: &usize| saves && sheet.primary(i) && sheet.never_saved(i, profile);
         let active = running && (listing.active > 0 || (listing.hidden > 0 && sheet.active() > 0));
         let saved_rows = (0..printed.rows.len()).filter(|&i| sheet.primary(i) && comes_back(i)).count();
         let tabs = (0..keys.len()).collect();
@@ -185,9 +180,11 @@ impl CheatList {
             kept,
             saved_rows,
             members,
+            never_saved: (0..printed.rows.len()).filter(never).collect(),
             editing,
             on: sheet.activated().filter(|_| running).map(|active| active.collection),
             leaves: !running && scope == Scope::Active,
+            saves,
             can_save: sheet.can_save(),
             can_reset: active && sheet.can_reset(),
             caps,
@@ -201,8 +198,13 @@ impl CheatList {
         }
     }
 
+    fn view(&self, profile: &TrainerProfile, total: usize) -> View {
+        let layout = profile.layout.resolve(total);
+        View { layout, numbers: self.mods.numbers, digits: total.max(10).ilog10() as usize + 1, narrow_depth: self.narrow_depth }
+    }
+
     pub(super) fn lines(&self, rows: Rows, shown: &Shown, cx: &Context<Self>) -> Rows {
-        let scroll = if self.docked.is_some() { &self.dock_scroll } else { &self.page_scroll };
+        let scroll = if self.docked { &self.dock_scroll } else { &self.page_scroll };
         let mut retain = Vec::new();
         retain.extend(shown.first_cap);
         retain.extend(self.cursor().and_then(|i| shown.positions[i]));
@@ -247,44 +249,64 @@ impl CheatList {
                 let indent = shown.view.indent(*level);
                 self.group((id, SharedString::from(name.clone())), indent, counts(*rows, *live), *folded, None, cx).into()
             }
-            Line::Row { index, level, depth, number } => {
-                let (label, trail) = if shown.view.numbers || shown.filtering {
-                    let id = gpui_kit::hash(&(self.edition, shown.view.numbers, shown.filtering));
-                    let labels = window.use_keyed_state(("mod-labels", id), cx, |_, cx| {
-                        let label = shown.view.numbers.then(|| SharedString::from(format!("{number:02}")));
-                        let trail = shown.filtering.then(|| printed.trail(self.trainers.read(cx).sheet(&printed.game).unwrap(), *index));
-                        (label, trail)
-                    });
-                    labels.read(cx).clone()
-                } else {
-                    (None, None)
-                };
-                let trainers = self.trainers.read(cx);
-                let sheet = trainers.sheet(&printed.game).unwrap();
-                let profile = trainers.trainer_profile(&printed.game);
-                let game = self.reading.as_ref().filter(|_| !shown.editing).map(|(readout, ..)| readout.read(cx));
-                let draw = Draw {
-                    sheet,
-                    printed,
-                    live: shown.running && !shown.editing,
-                    caps: shown.caps,
-                    first_cap: shown.first_cap == Some(at),
-                    saves: profile.save_mods && shown.can_save,
-                    kept: &shown.kept,
-                    members: &shown.members,
-                    leaves: shown.leaves,
-                    editing: shown.editing,
-                    game,
-                    view: shown.view,
-                    trail,
-                };
-                let row = self.cheat_row(&draw, *index, level + depth, label, cx);
-                // Asked from inside the row: a box around it would take its hairline and make it a pixel taller.
-                let reveal = self.reveal.take_if(|at| *at == *index);
-                let ask = reveal.map(|_| canvas(|bounds, window, _| window.request_autoscroll(bounds), |_, _, _, _| ()));
-                let row = row.children(ask.map(|ask| ask.absolute().inset_0()));
-                self.row_menu(*index, row, printed.rows[*index].name.clone(), cx).into()
-            }
+            &Line::Row { index, level, depth, number } => self.mod_line(at, index, level + depth, number, window, cx),
         }
     }
+
+    fn mod_line(&mut self, at: usize, index: usize, level: usize, number: usize, window: &mut Window, cx: &mut Context<Self>) -> Row {
+        let shown = self.shown.as_ref().unwrap();
+        let printed = self.printed.as_ref().unwrap();
+        let (label, trail) = if shown.view.numbers || shown.filtering {
+            let id = gpui_kit::hash(&(self.edition, shown.view.numbers, shown.filtering));
+            let labels = window.use_keyed_state(("mod-labels", id), cx, |_, cx| {
+                let label = shown.view.numbers.then(|| SharedString::from(format!("{number:02}")));
+                let trail = shown.filtering.then(|| printed.trail(self.trainers.read(cx).sheet(&printed.game).unwrap(), index));
+                (label, trail)
+            });
+            labels.read(cx).clone()
+        } else {
+            (None, None)
+        };
+        let trainers = self.trainers.read(cx);
+        let draw = Draw {
+            sheet: trainers.sheet(&printed.game).unwrap(),
+            printed,
+            live: shown.running && !shown.editing,
+            caps: shown.caps,
+            first_cap: shown.first_cap == Some(at),
+            saves: shown.saves,
+            never_saved: shown.never_saved.contains(&index),
+            kept: &shown.kept,
+            members: &shown.members,
+            leaves: shown.leaves,
+            editing: shown.editing,
+            game: self.reading.as_ref().filter(|_| !shown.editing).map(|(readout, ..)| readout.read(cx)),
+            view: shown.view,
+            trail,
+        };
+        let row = self.cheat_row(&draw, index, level, label, cx);
+        // Asked from inside the row: a box around it would take its hairline and make it a pixel taller.
+        let reveal = self.reveal.take_if(|at| *at == index);
+        let ask = reveal.map(|_| canvas(|bounds, window, _| window.request_autoscroll(bounds), |_, _, _, _| ()));
+        let row = row.children(ask.map(|ask| ask.absolute().inset_0()));
+        self.row_menu(index, row, printed.rows[index].name.clone(), cx).into()
+    }
+}
+
+/// The lines' ids, and where each cheat's line is: an action's is its row's.
+fn places(lines: &[Line], sheet: &Sheet, cheats: usize) -> (Rc<[ElementId]>, Vec<Option<usize>>) {
+    let mut positions = vec![None; cheats];
+    let keys = lines
+        .iter()
+        .enumerate()
+        .map(|(at, line)| match line {
+            Line::Row { index, .. } => {
+                sheet.on_row(*index).for_each(|cheat| positions[cheat] = Some(at));
+                ("row", *index).into()
+            }
+            Line::Section { id, .. } => ("section", gpui_kit::hash(id)).into(),
+            Line::Group { id, .. } => ("group", gpui_kit::hash(id)).into(),
+        })
+        .collect();
+    (keys, positions)
 }

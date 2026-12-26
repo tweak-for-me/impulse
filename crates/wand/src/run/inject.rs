@@ -25,7 +25,7 @@ pub fn tophat(target: &Process, service: &Image, startup: &Startup) -> Result<()
     let mut json = serde_json::to_vec(startup)?;
     // The service reads a C string.
     json.push(0);
-    agent::load_with(target, service, START_EXPORT, &json, LoadOptions { cert_sha256: true, garbled_imports: true })
+    agent::load(target, service, START_EXPORT, &json, LoadOptions { cert_sha256: true, garbled_imports: true })
 }
 
 #[cfg(test)]
@@ -37,10 +37,8 @@ mod tests {
     };
 
     use anyhow::{Context, ensure};
-    use futures::{StreamExt, executor::block_on};
+    use futures::{StreamExt, channel::mpsc::Receiver, executor::block_on};
     use tokio::runtime::Handle as Runtime;
-
-    use futures::channel::mpsc::Receiver;
 
     use super::{super::trainer_host::TrainerHost, *};
     use crate::{

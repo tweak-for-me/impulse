@@ -62,19 +62,21 @@ fn every_rule_glob_names_files() {
     let mut complaints = Vec::new();
     for rule in files.iter().filter(|path| path.starts_with(RULES) && path.ends_with(".md")) {
         let text = fs::read_to_string(root().join(rule)).unwrap().replace("\r\n", "\n");
-        match globs(&text) {
-            None => {}
-            Some(Err(why)) => complaints.push(format!("{rule}: {why}")),
-            Some(Ok(globs)) => {
-                for glob in globs.iter().flat_map(|glob| expand(glob)) {
-                    let parts: Vec<&str> = glob.split('/').collect();
-                    // Claude Code matches a glob without `/` at any depth; ours are written from the root.
-                    if parts.len() == 1 {
-                        complaints.push(format!("{rule}: `{glob}` has no `/`: write it from the root, like `**/{glob}`"));
-                    } else if !split.iter().any(|path| matches(&parts, path)) {
-                        complaints.push(format!("{rule}: `{glob}` matches no file"));
-                    }
-                }
+        let globs = match globs(&text) {
+            None => continue,
+            Some(Ok(globs)) => globs,
+            Some(Err(why)) => {
+                complaints.push(format!("{rule}: {why}"));
+                continue;
+            }
+        };
+        for glob in globs.iter().flat_map(|glob| expand(glob)) {
+            let parts: Vec<&str> = glob.split('/').collect();
+            // Claude Code matches a glob without `/` at any depth; ours are written from the root.
+            if parts.len() == 1 {
+                complaints.push(format!("{rule}: `{glob}` has no `/`: write it from the root, like `**/{glob}`"));
+            } else if !split.iter().any(|path| matches(&parts, path)) {
+                complaints.push(format!("{rule}: `{glob}` matches no file"));
             }
         }
     }

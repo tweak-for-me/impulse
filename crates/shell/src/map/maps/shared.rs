@@ -13,7 +13,7 @@ use image::ImageFormat;
 use model::Map;
 
 use super::{GameId, Maps};
-use crate::map::{icons, markers::GroupIcon};
+use crate::map::{markers::GroupIcon, pictures::icons};
 
 impl Maps {
     pub fn offers_map(&self, game: &GameId) -> bool {

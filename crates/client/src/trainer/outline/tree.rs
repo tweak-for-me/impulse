@@ -17,6 +17,7 @@ pub(super) struct Tree {
     total: usize,
 }
 
+#[derive(Default)]
 struct Node {
     parent: Option<usize>,
     level: usize,
@@ -36,59 +37,10 @@ impl Node {
 
 impl Tree {
     pub(super) fn new(cheats: &[Cheat], parents: &[Option<usize>], hosts: &[Option<usize>]) -> Self {
-        let mut nodes: Vec<Node> = Vec::new();
-        let mut by_row: Vec<Option<usize>> = vec![None; cheats.len()];
-        let mut groups = HashMap::new();
-        for (index, cheat) in cheats.iter().enumerate().filter(|(i, _)| hosts[*i].is_none()) {
-            let path = &cheat.shown.groups;
-            let mut parent = parents[index].and_then(|p| by_row[p]);
-            let mut level = 0;
-            let mut skip = 0;
-            if let Some(at) = parent {
-                let node = &mut nodes[at];
-                let up = &cheats[node.first];
-                node.fold.get_or_insert_with(|| format!("app:row:{}", up.id));
-                level = node.level + 1;
-                // A source may assign a dependent row to an unrelated category. Never split that family.
-                skip = if path.starts_with(&up.shown.groups) { up.shown.groups.len() } else { path.len() };
-            }
-            let category = (parent.is_none() && path.is_empty()).then_some((&cheat.category, ""));
-            let nested = path[skip..].iter().chain(&cheat.shown.block);
-            for (id, name) in category.into_iter().chain(nested.map(|(id, name)| (id, name.as_str()))) {
-                let at = *groups.entry((parent, id)).or_insert_with(|| {
-                    nodes.push(Node {
-                        parent,
-                        level,
-                        first: index,
-                        fold: Some(id.clone()),
-                        group: Some(name.to_owned()),
-                        number: 0,
-                        rows: 0,
-                    });
-                    nodes.len() - 1
-                });
-                parent = Some(at);
-                level += 1;
-            }
-            by_row[index] = Some(nodes.len());
-            nodes.push(Node { parent, level, first: index, fold: None, group: None, number: 0, rows: 1 });
-        }
-        // Parent-first input need not be contiguous. Build the preorder once, without recursing on user data.
-        let mut children = vec![Vec::new(); nodes.len()];
-        let mut stack = Vec::new();
-        for at in (0..nodes.len()).rev() {
-            if let Some(p) = nodes[at].parent {
-                children[p].push(at);
-                nodes[p].rows += nodes[at].rows;
-            } else {
-                stack.push(at);
-            }
-        }
-        let mut order = Vec::with_capacity(nodes.len());
+        let (mut nodes, by_row) = grow(cheats, parents, hosts);
+        let order = preorder(&mut nodes);
         let mut total = 0;
-        while let Some(at) = stack.pop() {
-            order.push(at);
-            stack.append(&mut children[at]);
+        for &at in &order {
             if nodes[at].is_row() {
                 total += 1;
                 nodes[at].number = total;
@@ -116,6 +68,60 @@ impl Tree {
         }
         self.folds().skip(1).map(str::to_owned).collect()
     }
+}
+
+/// A node per row with no host and per group above one, each after its parent; and each row's node.
+fn grow(cheats: &[Cheat], parents: &[Option<usize>], hosts: &[Option<usize>]) -> (Vec<Node>, Vec<Option<usize>>) {
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut by_row = vec![None; cheats.len()];
+    let mut groups = HashMap::new();
+    for (index, cheat) in cheats.iter().enumerate().filter(|(i, _)| hosts[*i].is_none()) {
+        let mut path = cheat.shown.groups.as_slice();
+        let mut parent = parents[index].and_then(|up| by_row[up]);
+        let mut level = 0;
+        if let Some(at) = parent {
+            let node: &mut Node = &mut nodes[at];
+            let up = &cheats[node.first];
+            node.fold.get_or_insert_with(|| format!("app:row:{}", up.id));
+            level = node.level + 1;
+            // A source may assign a dependent row to an unrelated category. Never split that family.
+            path = path.strip_prefix(up.shown.groups.as_slice()).unwrap_or_default();
+        }
+        let category = (parent.is_none() && path.is_empty()).then_some((&cheat.category, ""));
+        let nested = path.iter().chain(&cheat.shown.block).map(|(id, name)| (id, name.as_str()));
+        for (id, name) in category.into_iter().chain(nested) {
+            let at = *groups.entry((parent, id)).or_insert_with(|| {
+                nodes.push(Node { parent, level, first: index, fold: Some(id.clone()), group: Some(name.to_owned()), ..Node::default() });
+                nodes.len() - 1
+            });
+            parent = Some(at);
+            level += 1;
+        }
+        by_row[index] = Some(nodes.len());
+        nodes.push(Node { parent, level, first: index, rows: 1, ..Node::default() });
+    }
+    (nodes, by_row)
+}
+
+/// Every node after its parent, siblings as they came, each parent's `rows` counted on the way. Parent-first input need
+/// not be contiguous: made once, without recursing on user data.
+fn preorder(nodes: &mut [Node]) -> Vec<usize> {
+    let mut children = vec![Vec::new(); nodes.len()];
+    let mut stack = Vec::new();
+    for at in (0..nodes.len()).rev() {
+        if let Some(parent) = nodes[at].parent {
+            children[parent].push(at);
+            nodes[parent].rows += nodes[at].rows;
+        } else {
+            stack.push(at);
+        }
+    }
+    let mut order = Vec::with_capacity(nodes.len());
+    while let Some(at) = stack.pop() {
+        order.push(at);
+        stack.append(&mut children[at]);
+    }
+    order
 }
 
 impl Sheet {
@@ -201,22 +207,27 @@ impl Sheet {
         })
     }
 
+    /// How many rows are on under each node, itself included.
+    fn live_rows(&self) -> Vec<usize> {
+        let nodes = &self.outline.tree.nodes;
+        let mut live = vec![0; nodes.len()];
+        for (at, node) in nodes.iter().enumerate().rev() {
+            if node.is_row() {
+                live[at] += usize::from(self.lit(node.first));
+            }
+            if let Some(parent) = node.parent {
+                live[parent] += live[at];
+            }
+        }
+        live
+    }
+
     /// Counts cover every visible category, even when folded. A filtered view is a flat set of matches.
     pub fn listing(&self, shows: Option<&dyn Fn(usize) -> bool>, hidden: &BTreeSet<String>) -> Listing {
         let Tree { nodes, order, total, .. } = &self.outline.tree;
         let mut listing = Listing { total: *total, ..Listing::default() };
-        let mut live = Vec::new();
-        if shows.is_none() {
-            live.resize(nodes.len(), 0);
-            for (at, node) in nodes.iter().enumerate().rev() {
-                if node.is_row() {
-                    live[at] += usize::from(self.lit(node.first));
-                }
-                if let Some(p) = node.parent {
-                    live[p] += live[at];
-                }
-            }
-        }
+        // A filtered view has no headings to count for.
+        let live = if shows.is_none() { self.live_rows() } else { Vec::new() };
         let mut skip = false;
         let mut closed = usize::MAX;
         for &at in order {

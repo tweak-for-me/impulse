@@ -4,26 +4,25 @@
 mod board;
 mod card;
 mod groups;
-mod icons;
-mod kept;
 mod keys;
-mod link;
 mod live;
 mod maps;
 mod markers;
+mod minimap;
 mod more;
-mod nearby;
 mod packs;
 mod panel;
-mod picture;
+mod pictures;
 mod player;
-mod reading;
 mod screen;
 mod sidebar;
 mod stage;
 mod titles;
+mod toolbar;
 mod views;
 mod words;
+
+use std::rc::Rc;
 
 use client::{map::state::Imported, media::Media, storage::Paths};
 use gpui_kit::{
@@ -35,10 +34,10 @@ use gpui_kit::{
     px,
 };
 use i18n::Arg;
-use model::{MapOffer, Ref};
+use model::Ref;
 use tweak_ui::{
-    Role, Text, tokens,
-    widgets::{Edge, Press, Size, Variant, bar, button, icon, icon_button, note, text, toast, toggle},
+    Role,
+    widgets::{note, toast},
 };
 
 use crate::{
@@ -53,23 +52,21 @@ use crate::{
 use board::{Board, BoardEvent};
 pub use board::{MapChange, Spot};
 use card::Card;
-pub use kept::KeptPictures;
 pub use keys::bind_keys;
 use keys::{CONTEXT, CloseMap, FindPlace, NextMedia, PreviousMedia, ToggleSidebar};
-pub use link::TitlePicker;
-pub use live::{LiveMap, Tracking, Walked};
+pub use live::{Face, LiveMap, Nearby, Picture, Tracking, Walked};
 pub use maps::{Maps, MapsEvent, Went};
+pub use minimap::Minimap;
 use more::More;
-pub use nearby::{Face, Nearby, Picture};
 use packs::CompareBar;
-use panel::{linkable, linked, unlink};
 pub use panel::{map_panel, paneled};
-pub use picture::{faint, fill, picture};
-pub use reading::reading;
+pub use pictures::{KeptPictures, faint, fill, picture};
 use screen::MapScreen;
 use sidebar::Sidebar;
 use stage::Stage;
+pub use titles::TitlePicker;
 use views::Reminder;
+pub use words::reading;
 use words::{axis, decimal, group, kind, named_regions, plain, position_text, whole};
 
 const CARD_WIDTH: f32 = 340.;
@@ -86,7 +83,7 @@ pub enum MapEvent {
     /// A map is up in the modal.
     Up,
     Tour,
-    Download(Option<std::rc::Rc<str>>),
+    Download(Option<Rc<str>>),
 }
 
 impl EventEmitter<MapEvent> for MapView {}
@@ -127,47 +124,17 @@ impl MapView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        // The open map is the open game's.
-        cx.subscribe_in(library, window, |view, _, event: &LibraryEvent, window, cx| {
-            if matches!(event, LibraryEvent::Opened) {
-                view.hide(window, cx);
-            }
-        })
-        .detach();
         let board = maps.read(cx).board().clone();
-        cx.observe_in(&maps, window, |view, maps, window, cx| {
-            // A map whose offer was withdrawn while open closes; a dock's is the overlay's to close.
-            if !view.docked && !maps.read(cx).mapped() {
-                view.hide(window, cx);
-            }
-            cx.notify();
-        })
-        .detach();
+        cx.subscribe_in(library, window, Self::library_event).detach();
+        cx.observe_in(&maps, window, Self::maps_changed).detach();
         cx.subscribe_in(&maps, window, Self::maps_event).detach();
         cx.observe(&board, |view, _, cx| {
             view.tell_up(cx);
             cx.notify();
         })
         .detach();
-        cx.observe_window_visibility(window, |view, visibility, window, cx| {
-            view.visible = visibility == WindowVisibility::Visible;
-            if !view.visible {
-                // No frame ends its way back.
-                view.release(window, cx);
-            }
-            view.tell_seen(cx);
-        })
-        .detach();
-        // What the map did where no view shows it.
-        cx.subscribe_in(&board, window, |_, _, event: &BoardEvent, window, cx| {
-            let note = match event {
-                BoardEvent::Teleported { to, .. } => toast(t(cx, key::MAP_TELEPORTED)).description(position_text(*to, whole, cx)),
-                BoardEvent::MarkDeleted => toast(t(cx, key::MAP_PIN_DELETED)),
-                _ => return,
-            };
-            say(note, window, cx);
-        })
-        .detach();
+        cx.subscribe_in(&board, window, Self::board_event).detach();
+        cx.observe_window_visibility(window, Self::visibility_changed).detach();
         let focus = cx.focus_handle();
         let more = cx.new(|cx| More::new(maps.clone(), pin_caps, focus.clone(), window, cx));
         cx.subscribe(&more, |_, _, event: &MapEvent, cx| cx.emit(event.clone())).detach();
@@ -210,6 +177,42 @@ impl MapView {
             up: None,
             focus,
         }
+    }
+
+    /// The open map is the open game's.
+    fn library_event(&mut self, _: &Entity<Library>, event: &LibraryEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(event, LibraryEvent::Opened) {
+            self.hide(window, cx);
+        }
+    }
+
+    fn maps_changed(&mut self, maps: Entity<Maps>, window: &mut Window, cx: &mut Context<Self>) {
+        // A map whose offer was withdrawn while open closes; a dock's is the overlay's to close.
+        if !self.docked && !maps.read(cx).mapped() {
+            self.hide(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Says what the map did where no view shows it.
+    fn board_event(&mut self, _: &Entity<Board>, event: &BoardEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let note = match event {
+            BoardEvent::Teleported { to, .. } => {
+                toast(t(cx, key::MAP_TELEPORTED)).icon(Icon::Navigation.path()).description(position_text(*to, whole, cx))
+            }
+            BoardEvent::MarkDeleted => toast(t(cx, key::MAP_PIN_DELETED)).icon(Icon::Trash.path()),
+            _ => return,
+        };
+        say(note, window, cx);
+    }
+
+    fn visibility_changed(&mut self, visibility: WindowVisibility, window: &mut Window, cx: &mut Context<Self>) {
+        self.visible = visibility == WindowVisibility::Visible;
+        if !self.visible {
+            // No frame ends its way back.
+            self.release(window, cx);
+        }
+        self.tell_seen(cx);
     }
 
     fn maps_event(&mut self, _: &Entity<Maps>, event: &MapsEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -334,59 +337,6 @@ impl MapView {
         self.sidebar.update(cx, |sidebar, cx| sidebar.hide(window, cx));
     }
 
-    fn toolbar(&self, cx: &Context<Self>) -> impl IntoElement {
-        let tk = tokens(cx);
-        let maps = self.maps.read(cx);
-        let chosen = maps.chosen();
-        let tab = |(index, offer): (usize, &MapOffer)| {
-            toggle(("map-tab", index), offer.name.clone(), index == chosen, Size::Sm, cx).on_press(cx.listener(move |view, _, _, cx| {
-                view.maps.update(cx, |maps, cx| maps.pick(index, cx));
-            }))
-        };
-        bar(Edge::Bottom, cx)
-            .h(px(44.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .px(tk.u(1.5))
-            .gap(tk.u(2.5))
-            .child(
-                icon_button("map-sidebar", t(cx, key::MAP_SIDEBAR), icon(Icon::Sidebar.path(), 14., tk.color.text_3), 32., cx)
-                    .on_press(cx.listener(|view, _, window, cx| view.toggle_sidebar(&ToggleSidebar, window, cx))),
-            )
-            .child(text(Text::Meta, t(cx, key::MAP_TITLE), cx).text_color(tk.color.text_3))
-            .child(
-                h_flex()
-                    .id("map-tabs")
-                    .flex_1()
-                    .min_w_0()
-                    .gap(tk.u(1.5))
-                    .overflow_x_scroll()
-                    .children(maps.offers().iter().enumerate().map(tab)),
-            )
-            // A game with maps of its own takes a plugin's by hand only.
-            .when(!self.docked && linkable(maps, cx), |bar| {
-                bar.child(button("map-toolbar-link", t(cx, key::MAP_LINK), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(
-                    cx.listener(|view, _, window, cx| {
-                        let Some(game) = view.library.read(cx).opened().cloned() else { return };
-                        view.linker.update(cx, |linker, cx| linker.open(&game, window, cx));
-                    }),
-                ))
-            })
-            .when(!self.docked && linked(&self.library, cx), |bar| {
-                bar.child(
-                    button("map-toolbar-unlink", t(cx, key::MAP_UNLINK), Variant::Outline, Role::Neutral, Size::Sm, cx)
-                        .on_press(cx.listener(|view, _, _, cx| unlink(&view.library, cx))),
-                )
-            })
-            .when(!self.docked, |bar| {
-                bar.child(
-                    icon_button("map-close", t(cx, key::CLOSE), icon(Icon::Close.path(), 12., tk.color.text_3), 32., cx)
-                        .on_press(cx.listener(|_, _, _, cx| cx.emit(MapEvent::Close))),
-                )
-            })
-    }
-
     /// Escape: the innermost open thing closes first, then COMPARE ON MAP, the map last.
     fn back(&mut self, _: &CloseMap, window: &mut Window, cx: &mut Context<Self>) {
         let closed =
@@ -426,29 +376,6 @@ impl MapView {
             cx.notify();
         }
         self.sidebar.update(cx, |sidebar, cx| sidebar.focus_search(window, cx));
-    }
-}
-
-/// The live map following the player, small: in the HUD over the game and in the overlay's dock. Each
-/// window keeps its own tiles and images.
-pub struct Minimap {
-    stage: Entity<Stage>,
-}
-
-impl Minimap {
-    pub fn new(live: Entity<LiveMap>, cx: &mut Context<Self>) -> Self {
-        Self { stage: cx.new(|cx| Stage::mini(live, cx)) }
-    }
-
-    /// Lets go of its tiles and images; `window` is the one it was drawn in.
-    pub fn hide(&self, window: &mut Window, cx: &mut App) {
-        self.stage.update(cx, |stage, _| stage.hide(window));
-    }
-}
-
-impl Render for Minimap {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.stage.clone()
     }
 }
 

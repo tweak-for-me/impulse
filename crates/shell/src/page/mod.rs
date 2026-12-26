@@ -2,6 +2,7 @@
 //! bar. It makes the slices' entities and lays out their views; over a game the overlay's `Hud` takes its place.
 
 mod artwork;
+mod commands;
 mod compose;
 mod decor;
 mod header;
@@ -16,6 +17,7 @@ mod tables;
 
 use std::sync::Arc;
 
+use client::engines::Engines;
 use gpui_kit::{
     App, Context, Entity, IntoElement, Render, StyleRefinement, Window,
     component::{h_flex, v_flex},
@@ -23,6 +25,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
+use model::OverlayDll;
 
 use crate::{
     cheats::CheatList,
@@ -76,9 +79,10 @@ pub struct Provided {
     pub serve: Option<Serve>,
     pub elevation: Elevation,
     pub cloud: CloudSync,
-    pub engines: Arc<client::engines::Engines>,
+    pub engines: Arc<Engines>,
     /// Loaded before the engines were composed.
     pub prefs: PrefsFile,
+    pub overlay: Arc<dyn OverlayDll>,
 }
 
 impl Page {

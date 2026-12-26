@@ -13,8 +13,8 @@ use crate::{
     map::{
         MARGIN,
         board::{Board, Place},
-        reading::reading,
         stage::{PaintLook, Stage, camera::Camera, motion::Walk},
+        words::reading,
     },
     ui::{assets::Icon, floating, key, text::t},
 };

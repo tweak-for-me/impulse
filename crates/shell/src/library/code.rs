@@ -9,11 +9,11 @@ use tweak_ui::{
     widgets::{DialogHandle, Press, Size, Variant, button, dialog, icon, text},
 };
 
-use super::{Library, tables::toast_failure};
+use super::Library;
 use crate::ui::{
     assets::Icon,
     dialog::{card, group, message, row, show},
-    key,
+    key, say_failure,
     text::{t, text as said, tf},
 };
 
@@ -57,5 +57,5 @@ pub fn ask_trust(library: &Entity<Library>, imported: &Imported, window: &mut Wi
 /// Saves the answer; a refusal (a run holds the import, or it changed) shows as a toast.
 pub fn save_trust(library: &Entity<Library>, trainer: &Ref, revision: &str, trusted: bool, window: &mut Window, cx: &mut App) {
     let saved = library.read(cx).trust(trainer, revision, trusted);
-    toast_failure(saved, key::SOURCES_TABLE_CODE_FAILED, window, cx);
+    say_failure(saved, key::SOURCES_TABLE_CODE_FAILED, window, cx);
 }

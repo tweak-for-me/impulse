@@ -6,6 +6,8 @@ import { themeFonts } from './fonts';
 import { initial, isOnline, reduce, type State } from './state';
 
 type MapWire = Extract<Command, { scene: number }>;
+type MapView = Extract<View, { type: `map${string}` }>;
+type MapEvent = MapView | 'offline' | 'leave';
 
 const RETRY_FIRST = 1000;
 const RETRY_LAST = 10_000;
@@ -14,10 +16,6 @@ const RETRY_LAST = 10_000;
 const state = shallowReactive<State>({ ...initial });
 const shown = shallowReadonly(state) as State;
 let socket: WebSocket | null = null;
-type MapEvent =
-    | Extract<View, { type: 'maps' | 'map_state' | 'map_list' | 'map_player' | 'map_result' }>
-    | 'offline'
-    | 'leave';
 let mapFeed: ((event: MapEvent) => void) | null = null;
 let pairing = false;
 let retryTimer: number | null = null;
@@ -46,25 +44,25 @@ export function useSession(): State {
     return shown;
 }
 
+const isMapView = (view: View): view is MapView => view.type.startsWith('map');
+
 /** A view from the app; the demo feeds them too. The link is up once the app said hello on it. */
 export function receive(view: View): void {
-    if (
-        view.type === 'maps' ||
-        view.type === 'map_state' ||
-        view.type === 'map_list' ||
-        view.type === 'map_player' ||
-        view.type === 'map_result'
-    ) {
-        if (!isOnline(state) || pairing) return;
-        if (view.type === 'map_state' && view.game !== state.maps?.game) return;
-        // Every `maps` renews the watch, the same game too: the app keeps a watch it has and replays its state and list.
-        if (view.type === 'maps') update(reduce(view));
-        mapFeed?.(view);
+    if (isMapView(view)) {
+        receiveMap(view);
         return;
     }
     if (view.type === 'theme' && isOnline(state)) themeFonts(view.fonts);
     update(reduce(view));
     if (view.type === 'hello') update({ link: 'open', opened: Date.now(), refused: false });
+}
+
+function receiveMap(view: MapView): void {
+    if (!isOnline(state) || pairing) return;
+    if (view.type === 'map_state' && view.game !== state.maps?.game) return;
+    // Every `maps` renews the watch, the same game too: the app keeps a watch it has and replays its state and list.
+    if (view.type === 'maps') update(reduce(view));
+    mapFeed?.(view);
 }
 
 /** A game's cover, served once the window has shown it. */

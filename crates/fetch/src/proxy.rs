@@ -2,12 +2,10 @@
 //! `NO_PROXY`), else Windows' own setting; this machine always directly. Asked per request, so a proxy app switched on
 //! while Impulse runs applies at once.
 
-use std::{
-    env,
-    sync::{Mutex, Once, PoisonError, RwLock},
-};
+use std::{env, sync::Once};
 
 use anyhow::{Result, anyhow};
+use parking_lot::{Mutex, RwLock};
 use ureq::{Agent, Proxy, config::ConfigBuilder, typestate::AgentScope};
 
 const SETTINGS: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
@@ -24,7 +22,7 @@ pub fn set_proxy(address: &str) -> Result<()> {
         "" => None,
         address => Some(parse(address).ok_or_else(|| anyhow!("not a proxy address"))?),
     };
-    *CHOSEN.write().unwrap_or_else(PoisonError::into_inner) = chosen;
+    *CHOSEN.write() = chosen;
     Ok(())
 }
 
@@ -68,7 +66,7 @@ impl Proxied {
 
     pub fn agent(&self) -> Agent {
         let proxy = current();
-        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut made = self.made.lock();
         match &*made {
             Some((was, agent)) if *was == proxy => agent.clone(),
             _ => {
@@ -81,7 +79,7 @@ impl Proxied {
 }
 
 fn current() -> Option<Proxy> {
-    let chosen = CHOSEN.read().unwrap_or_else(PoisonError::into_inner).clone();
+    let chosen = CHOSEN.read().clone();
     chosen.or_else(environment).or_else(windows)
 }
 

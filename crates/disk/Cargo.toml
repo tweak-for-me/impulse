@@ -16,3 +16,4 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 
 [dev-dependencies]
 serde = { workspace = true, features = ["derive"] }
+tempfile.workspace = true

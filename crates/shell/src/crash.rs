@@ -2,13 +2,14 @@
 
 use std::{
     panic,
-    sync::{Arc, Mutex, OnceLock, Weak, mpsc},
+    sync::{Arc, OnceLock, Weak, mpsc},
     thread::{self, ThreadId},
     time::{Duration, Instant},
 };
 
 use gpui_kit::{App, Entity};
 use model::Session;
+use parking_lot::Mutex;
 
 use crate::run::{RunEvent, Runs};
 
@@ -43,20 +44,19 @@ pub fn watch(runs: &Entity<Runs>, cx: &mut App) {
 }
 
 fn follow<'a>(sessions: impl IntoIterator<Item = &'a Arc<dyn Session>>) {
-    if let Ok(mut live) = LIVE.lock() {
-        // One still stopping is live no more, but its mods may be on until its last holder lets it go.
-        live.retain(|session| session.strong_count() > 0);
-        for session in sessions.into_iter().map(Arc::downgrade) {
-            if !live.iter().any(|kept| kept.ptr_eq(&session)) {
-                live.push(session);
-            }
+    let mut live = LIVE.lock();
+    // One still stopping is live no more, but its mods may be on until its last holder lets it go.
+    live.retain(|session| session.strong_count() > 0);
+    for session in sessions.into_iter().map(Arc::downgrade) {
+        if !live.iter().any(|kept| kept.ptr_eq(&session)) {
+            live.push(session);
         }
     }
 }
 
 fn stop() {
     // A panic can hold a lock the UI or one of the sessions needs.
-    let Some(sessions) = LIVE.try_lock().ok().map(|live| live.clone()) else { return };
+    let Some(sessions) = LIVE.try_lock().map(|live| live.clone()) else { return };
     let deadline = Instant::now() + WAIT;
     let (done, stopped) = mpsc::channel();
     for session in sessions.iter().filter_map(Weak::upgrade) {
@@ -104,7 +104,7 @@ mod tests {
 
         fn stop(&self) -> BoxFuture<'_, Result<()>> {
             if let Some(waiting) = &self.waiting {
-                waiting.lock().unwrap().recv_timeout(WAIT).unwrap();
+                waiting.lock().recv_timeout(WAIT).unwrap();
             }
             if let Some(signal) = &self.signal {
                 signal.send(()).unwrap();
@@ -134,7 +134,7 @@ mod tests {
         follow([&session, &sibling, &gone]);
         drop(gone);
         follow([&sibling]);
-        assert_eq!(LIVE.lock().unwrap().len(), 2);
+        assert_eq!(LIVE.lock().len(), 2);
         thread::spawn(|| panic::catch_unwind(|| panic!("caught elsewhere"))).join().unwrap().unwrap_err();
         assert!(!fake.stopped.load(Ordering::SeqCst));
         panic::catch_unwind(|| panic!("on the UI thread")).unwrap_err();

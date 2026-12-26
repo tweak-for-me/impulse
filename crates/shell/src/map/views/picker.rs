@@ -114,8 +114,17 @@ impl ViewPicker {
             .on_activate(cx.listener(move |picker, _, window, cx| picker.pick(pick, window, cx)))
     }
 
-    fn action(&self, id: &'static str, name: SharedString, cx: &Context<Self>) -> Stateful<Div> {
-        button(id, name, Variant::Ghost, Role::Neutral, Size::Sm, cx)
+    /// RENAME and DELETE, under the user's view that is on.
+    fn own_actions(view: &SavedView, cx: &Context<Self>) -> Div {
+        let (tk, id) = (tokens(cx), view.id.clone());
+        let action = |id: &'static str, name| button(id, t(cx, name), Variant::Ghost, Role::Neutral, Size::Sm, cx);
+        let rename = action("map-view-rename", key::MAP_VIEW_RENAME)
+            .on_press(cx.listener(move |picker, _, window, cx| picker.edit(Some(id.clone()), window, cx)));
+        let delete = action("map-view-delete", key::MAP_VIEW_DELETE).on_press(cx.listener(|picker, _, window, cx| {
+            picker.board.update(cx, |board, cx| board.views(|saved, _| saved.delete_view(), cx));
+            picker.close_popover(window, cx);
+        }));
+        h_flex().px(tk.u(1.5)).gap(tk.u(1.)).child(rename).child(delete)
     }
 }
 
@@ -167,16 +176,7 @@ impl Render for ViewPicker {
             let here = picked == Some(Builtin::ALL.len() + at);
             list = list.rows([self.option(("map-view-own", at).into(), view.name.clone().into(), about(view), here, Pick::Own(at), cx)]);
             if here {
-                let rename = self.action("map-view-rename", t(cx, key::MAP_VIEW_RENAME), cx).on_press({
-                    let id = view.id.clone();
-                    cx.listener(move |picker, _, window, cx| picker.edit(Some(id.clone()), window, cx))
-                });
-                let delete =
-                    self.action("map-view-delete", t(cx, key::MAP_VIEW_DELETE), cx).on_press(cx.listener(|picker, _, window, cx| {
-                        picker.board.update(cx, |board, cx| board.views(|saved, _| saved.delete_view(), cx));
-                        picker.close_popover(window, cx);
-                    }));
-                list = list.child(h_flex().px(tk.u(1.5)).gap(tk.u(1.)).child(rename).child(delete));
+                list = list.child(Self::own_actions(view, cx));
             }
         }
         for (index, pack) in packs {

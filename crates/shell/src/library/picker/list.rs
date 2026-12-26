@@ -3,6 +3,7 @@
 
 use std::{path::PathBuf, sync::Arc};
 
+use client::library::{self as listing, GameId, by_name, release_of};
 use gpui_kit::{AnyElement, Context, IntoElement, SharedString, Window, prelude::*};
 use i18n::{Arg, Key};
 use model::Ref;
@@ -20,7 +21,6 @@ use crate::{
         text::{t, tf},
     },
 };
-use client::library::{self as listing, GameId, by_name, release_of};
 
 pub(super) enum Purpose {
     /// Which of several catalog games the executable is: its trainer is asked next.

@@ -5,15 +5,15 @@ use std::{
     ffi::OsString,
     fs, io,
     path::{Component, Path, PathBuf},
-    sync::{Condvar, Mutex, PoisonError},
     time::Duration,
 };
 
 use anyhow::{Context, Result, bail, ensure};
+use parking_lot::{Condvar, Mutex};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{binary, lock};
+use crate::binary;
 
 // The names Wand's service and the stand-in use beside the launcher.
 const BACKUP: &str = ".wand-backup";
@@ -123,8 +123,8 @@ struct Lease(PathBuf);
 impl Lease {
     fn take(launcher: &Path) -> Result<Self> {
         let busy = |held: &mut Vec<PathBuf>| held.iter().any(|path| path.as_os_str().eq_ignore_ascii_case(launcher));
-        let held = lock(&HELD);
-        let (mut held, _) = FREED.wait_timeout_while(held, FREED_WITHIN, busy).unwrap_or_else(PoisonError::into_inner);
+        let mut held = HELD.lock();
+        FREED.wait_while_for(&mut held, busy, FREED_WITHIN);
         ensure!(!busy(&mut held), "{} is still being put back", launcher.display());
         held.push(launcher.to_owned());
         Ok(Self(launcher.to_owned()))
@@ -133,7 +133,7 @@ impl Lease {
 
 impl Drop for Lease {
     fn drop(&mut self) {
-        lock(&HELD).retain(|path| !path.as_os_str().eq_ignore_ascii_case(&self.0));
+        HELD.lock().retain(|path| !path.as_os_str().eq_ignore_ascii_case(&self.0));
         FREED.notify_all();
     }
 }
@@ -216,10 +216,7 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
 }
 
 fn remove(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
+    disk::found(fs::remove_file(path)).map(drop)
 }
 
 #[cfg(test)]
@@ -227,6 +224,7 @@ mod tests {
     use std::{env, process::Command};
 
     use serde_json::json;
+    use tempfile::TempDir;
 
     use super::*;
 
@@ -244,14 +242,15 @@ mod tests {
         Proxy::parse(&launch).unwrap().unwrap()
     }
 
-    /// An install with the launcher and a stand-in outside it.
-    fn install(name: &str) -> (PathBuf, PathBuf) {
-        let root = env::temp_dir().join(format!("impulse-proxy-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+    /// An install with the launcher and a stand-in outside it, in a folder of their own.
+    fn install() -> (TempDir, PathBuf, PathBuf) {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         fs::create_dir_all(root.join("game")).unwrap();
         fs::write(root.join("game").join("start_protected_game.exe"), ORIGINAL).unwrap();
         fs::write(root.join("GameLauncher.exe"), STAND_IN).unwrap();
-        (root.join("GameLauncher.exe"), root.join("game"))
+        let (stand_in, game) = (root.join("GameLauncher.exe"), root.join("game"));
+        (temp, stand_in, game)
     }
 
     fn files(dir: &Path) -> Vec<String> {
@@ -292,7 +291,7 @@ mod tests {
 
     #[test]
     fn a_mount_swaps_the_launcher_and_its_drop_puts_it_back_byte_for_byte() {
-        let (stand_in, game) = install("swap");
+        let (_temp, stand_in, game) = install();
         let launcher = game.join("start_protected_game.exe");
         let mounted = mount(&stand_in, &game, &ace_combat(), signed).unwrap();
         assert_eq!(fs::read(&launcher).unwrap(), STAND_IN);
@@ -302,12 +301,11 @@ mod tests {
         mounted.unmount_sync();
         assert_eq!(fs::read(&launcher).unwrap(), ORIGINAL);
         assert_eq!(files(&game), ["start_protected_game.exe"]);
-        fs::remove_dir_all(stand_in.parent().unwrap()).unwrap();
     }
 
     #[test]
     fn a_start_that_died_with_the_launcher_aside_recovers_its_backup() {
-        let (stand_in, game) = install("crashed");
+        let (_temp, stand_in, game) = install();
         let launcher = game.join("start_protected_game.exe");
         // What a crash between moving the launcher aside and placing the stand-in leaves.
         fs::rename(&launcher, beside(&launcher, BACKUP)).unwrap();
@@ -318,12 +316,11 @@ mod tests {
         mounted.unmount_sync();
         assert_eq!(fs::read(&launcher).unwrap(), ORIGINAL);
         assert_eq!(files(&game), ["start_protected_game.exe"]);
-        fs::remove_dir_all(stand_in.parent().unwrap()).unwrap();
     }
 
     #[test]
     fn a_stand_in_left_by_a_start_that_never_came_keeps_its_backup() {
-        let (stand_in, game) = install("left");
+        let (_temp, stand_in, game) = install();
         let launcher = game.join("start_protected_game.exe");
         // What an app that quit mid-start leaves.
         fs::rename(&launcher, beside(&launcher, BACKUP)).unwrap();
@@ -332,12 +329,11 @@ mod tests {
         assert_eq!(fs::read(beside(&launcher, BACKUP)).unwrap(), ORIGINAL);
         again.unmount_sync();
         assert_eq!(fs::read(&launcher).unwrap(), ORIGINAL);
-        fs::remove_dir_all(stand_in.parent().unwrap()).unwrap();
     }
 
     #[test]
     fn a_retry_mounts_only_once_the_run_before_it_put_the_launcher_back() {
-        let (stand_in, game) = install("retry");
+        let (_temp, stand_in, game) = install();
         let launcher = game.join("start_protected_game.exe");
         let first = mount(&stand_in, &game, &ace_combat(), signed).unwrap();
         std::thread::scope(|scope| {
@@ -350,12 +346,11 @@ mod tests {
             retry.unmount_sync();
         });
         assert_eq!(files(&game), ["start_protected_game.exe"]);
-        fs::remove_dir_all(stand_in.parent().unwrap()).unwrap();
     }
 
     #[test]
     fn a_refused_stand_in_or_a_missing_launcher_leaves_the_game_as_it_was() {
-        let (stand_in, game) = install("refused");
+        let (_temp, stand_in, game) = install();
         let launcher = game.join("start_protected_game.exe");
         let err = mount(&stand_in, &game, &ace_combat(), |path| bail!("{} is not signed", path.display())).err().unwrap();
         assert!(err.to_string().contains("not signed"), "{err}");
@@ -364,12 +359,11 @@ mod tests {
         fs::remove_file(&launcher).unwrap();
         assert!(mount(&stand_in, &game, &ace_combat(), signed).is_err());
         assert!(files(&game).is_empty());
-        fs::remove_dir_all(stand_in.parent().unwrap()).unwrap();
     }
 
     #[test]
     fn a_leftover_it_cannot_account_for_is_refused_untouched() {
-        let (stand_in, game) = install("leftover");
+        let (_temp, stand_in, game) = install();
         let launcher = game.join("start_protected_game.exe");
         // A backup older than the launcher, e.g. the game updated since.
         fs::write(beside(&launcher, BACKUP), b"older launcher").unwrap();
@@ -381,12 +375,11 @@ mod tests {
         fs::write(&launcher, STAND_IN).unwrap();
         assert!(mount(&stand_in, &game, &ace_combat(), signed).is_err());
         assert_eq!(files(&game), ["start_protected_game.exe"]);
-        fs::remove_dir_all(stand_in.parent().unwrap()).unwrap();
     }
 
     #[test]
     fn the_drop_after_the_stand_in_restored_the_launcher_removes_what_it_left() {
-        let (stand_in, game) = install("restored");
+        let (_temp, stand_in, game) = install();
         let launcher = game.join("start_protected_game.exe");
         let mounted = mount(&stand_in, &game, &ace_combat(), signed).unwrap();
         // What the stand-in does once the game runs.
@@ -396,19 +389,17 @@ mod tests {
         mounted.unmount_sync();
         assert_eq!(files(&game), ["start_protected_game.exe"]);
         assert_eq!(fs::read(&launcher).unwrap(), ORIGINAL);
-        fs::remove_dir_all(stand_in.parent().unwrap()).unwrap();
     }
 
     #[test]
     fn unmount_keeps_a_newer_launcher_that_replaced_the_stand_in() {
-        let (stand_in, game) = install("updated");
+        let (_temp, stand_in, game) = install();
         let launcher = game.join("start_protected_game.exe");
         let mounted = mount(&stand_in, &game, &ace_combat(), signed).unwrap();
         fs::write(&launcher, b"updated real launcher").unwrap();
         mounted.unmount_sync();
         assert_eq!(fs::read(&launcher).unwrap(), b"updated real launcher");
         assert!(!beside(&launcher, CONFIG).exists());
-        fs::remove_dir_all(stand_in.parent().unwrap()).unwrap();
     }
 
     /// Needs Wand installed: its own `GameLauncher.exe`, in place of a launcher, starts this test program as the
@@ -417,7 +408,7 @@ mod tests {
     #[ignore]
     fn wands_stand_in_starts_the_game_and_restores_the_launcher() {
         let install = crate::install::installs().into_iter().next().expect("Wand is installed");
-        let (_, game) = self::install("real");
+        let (_temp, _, game) = self::install();
         fs::create_dir_all(game.join("Game")).unwrap();
         fs::copy(env::current_exe().unwrap(), game.join("Game").join("game.exe")).unwrap();
         let launch =
@@ -431,6 +422,5 @@ mod tests {
         assert_eq!(fs::read(&launcher).unwrap(), ORIGINAL, "the stand-in put the launcher back");
         mounted.unmount_sync();
         assert_eq!(files(&game), ["Game", "start_protected_game.exe"]);
-        fs::remove_dir_all(game.parent().unwrap()).unwrap();
     }
 }

@@ -31,7 +31,7 @@ pub use trust::check as signed;
 pub use watch::{Watch, watch};
 pub use windows::windows;
 
-/// Compatibility opt-ins `load_with` applies to the target after its checks and before the image maps.
+/// Compatibility opt-ins `load` applies to the target after its checks and before the image maps.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct LoadOptions {
     /// Wine's `crypt32` lacks certificate property 107 (SHA-256 of the encoded certificate), which a signature
@@ -57,15 +57,16 @@ pub fn wine() -> bool {
 /// Starts `export` with a pointer to a copy of `arg` left in the target (the thread reads it after this returns);
 /// returns once the thread runs, the DLL mapped for good. `target` is checked against the opened process so a reused
 /// pid never gets the DLL; a denial by a game run as administrator while we are not is `Elevation`.
-pub fn load(target: &Process, image: &Image, export: &str, arg: &[u8]) -> Result<()> {
-    load_with(target, image, export, arg, LoadOptions::default())
-}
-
-/// `load` with compatibility opt-ins, applied after the checks and before the image maps.
-pub fn load_with(target: &Process, image: &Image, export: &str, arg: &[u8], options: LoadOptions) -> Result<()> {
+pub fn load(target: &Process, image: &Image, export: &str, arg: &[u8], options: LoadOptions) -> Result<()> {
     let start = inject::export(image.path(), export)?;
     let process = inject::open(target.pid).map_err(|denied| elevated::denied(target, denied))?;
     inject::load_in(&process, target, image, start, arg, options)
+}
+
+/// The file name of a module `target` has, the first whose name `matches`.
+pub fn module(target: &Process, matches: impl Fn(&str) -> bool) -> Result<Option<String>> {
+    let process = inject::open(target.pid).map_err(|denied| elevated::denied(target, denied))?;
+    inject::module_in(&process, target, matches)
 }
 
 /// `load` without an export: for a DLL whose `DllMain` does the work.

@@ -1,32 +1,33 @@
 //! What the sources need on this PC beyond the app (`model::Setup`): the parts, the downloads under way and the
-//! last check, shared by the first run, Sources and the missing-components notice.
+//! checks for newer ones, shared by the first run, Sources and the missing-components notice.
 
-use std::sync::Arc;
+mod rows;
+
+use std::{mem, sync::Arc};
 
 use client::Registry;
 use futures::StreamExt as _;
 use gpui_kit::{Context, Entity, EventEmitter, Task};
-use model::{Failure, FailureKind, Part, Ref, Step};
+use model::{Failure, FailureKind, Part, Ref, SourceId, Step};
 
 use crate::sources::{Sources, SourcesChanged};
 
-mod rows;
-
-pub use rows::{rows, updates};
+pub use rows::{row, rows};
 
 /// A progress shows in whole megabytes.
 const MB: u64 = 1_000_000;
 
-/// A part was downloaded and installed.
+/// A part was installed, or another version of it put to use.
 pub enum SetupEvent {
     Got(Ref),
 }
 
-/// The check for newer parts.
-#[derive(Clone)]
-enum Check {
-    Idle,
-    Running,
+/// A source's check for newer parts.
+pub enum Check {
+    /// Dropped: its answer is not waited for.
+    Running {
+        _task: Task<()>,
+    },
     Failed(Failure),
     Done,
 }
@@ -63,6 +64,8 @@ impl Getting {
 struct Get {
     part: Ref,
     now: Getting,
+    /// A version that is here is put to use: nothing to show.
+    quiet: bool,
     // Dropped: the download stops, if it has not begun to install.
     _task: Task<()>,
 }
@@ -72,13 +75,13 @@ pub struct Setup {
     /// `None` until first read.
     parts: Option<Vec<Part>>,
     gets: Vec<Get>,
-    /// Each part's last failed get.
-    failures: Vec<(Ref, Failure)>,
-    check: Check,
+    /// Each part's last failed get, and the version it was for.
+    failures: Vec<(Ref, Option<String>, Failure)>,
+    /// Those made since the start.
+    checks: Vec<(SourceId, Check)>,
     /// A read is under way: the rows shown may be the sources' before.
     reading: bool,
     _read: Task<()>,
-    _check: Task<()>,
 }
 
 impl EventEmitter<SetupEvent> for Setup {}
@@ -86,9 +89,12 @@ impl EventEmitter<SetupEvent> for Setup {}
 impl Setup {
     pub fn new(registry: Arc<Registry>, sources: &Entity<Sources>, cx: &mut Context<Self>) -> Self {
         cx.subscribe(sources, |setup, _, changed: &SourcesChanged, cx| {
-            // A check's verdict was the old sources'.
-            if changed.plays {
-                (setup.check, setup._check) = (Check::Idle, Task::ready(()));
+            // Its verdict was the source's before.
+            let (again, kept): (Vec<_>, _) =
+                mem::take(&mut setup.checks).into_iter().partition(|(source, _)| changed.changed.contains(source));
+            setup.checks = kept;
+            for (source, _) in again {
+                setup.check(&source, cx);
             }
             setup.read(cx);
         })
@@ -98,10 +104,9 @@ impl Setup {
             parts: None,
             gets: Vec::new(),
             failures: Vec::new(),
-            check: Check::Idle,
+            checks: Vec::new(),
             reading: false,
             _read: Task::ready(()),
-            _check: Task::ready(()),
         };
         setup.read(cx);
         setup
@@ -121,37 +126,61 @@ impl Setup {
         self.parts().iter().any(|part| part.found.is_none() && !part.optional)
     }
 
-    fn newer(&self) -> bool {
-        self.parts().iter().any(|part| part.newer.is_some())
-    }
-
+    /// What is under way for `part`, to show.
     pub fn getting(&self, part: &Ref) -> Option<Getting> {
-        self.gets.iter().find(|get| get.part == *part).map(|get| get.now)
+        self.gets.iter().find(|get| get.part == *part && !get.quiet).map(|get| get.now)
     }
 
     pub fn failure(&self, part: &Ref) -> Option<&Failure> {
-        self.failures.iter().find(|(id, _)| id == part).map(|(_, failure)| failure)
+        self.failures.iter().find(|(id, ..)| id == part).map(|(.., failure)| failure)
     }
 
-    /// Downloads and installs `part`; one already under way goes on.
+    pub fn checked(&self, source: &SourceId) -> Option<&Check> {
+        self.checks.iter().find(|(id, _)| id == source).map(|(_, check)| check)
+    }
+
+    /// Downloads and installs the newest `part`; one already under way goes on.
     pub fn get(&mut self, part: &Ref, cx: &mut Context<Self>) {
-        if self.getting(part).is_some() {
+        self.put(part, None, cx);
+    }
+
+    /// Does what failed again.
+    pub fn retry(&mut self, part: &Ref, cx: &mut Context<Self>) {
+        let version = self.failures.iter().find(|(id, ..)| id == part).and_then(|(_, version, _)| version.clone());
+        self.put(part, version, cx);
+    }
+
+    /// Puts `version` of `part` to use, the newest for `None`; it is downloaded first when it is not here.
+    pub fn put(&mut self, part: &Ref, version: Option<String>, cx: &mut Context<Self>) {
+        if self.gets.iter().any(|get| get.part == *part) {
             return;
         }
-        self.failures.retain(|(id, _)| id != part);
-        let (mut steps, id) = (self.registry.get(part), part.clone());
+        self.failures.retain(|(id, ..)| id != part);
+        let known = self.parts().iter().find(|known| known.id == *part);
+        let quiet = known.is_some_and(|known| known.versions.iter().any(|known| known.here && Some(&known.label) == version.as_ref()));
+        let (mut steps, id) = (self.registry.get(part, version.as_deref()), part.clone());
         let task = cx.spawn(async move |setup, cx| {
             while let Some(step) = steps.next().await {
                 let done = matches!(step, Step::Done(_));
-                if setup.update(cx, |setup, cx| setup.step(&id, step, cx)).is_err() || done {
+                if setup.update(cx, |setup, cx| setup.step(&id, &version, step, cx)).is_err() || done {
                     return;
                 }
             }
-            setup.update(cx, |setup, cx| setup.finish(&id, Err(Failure::new(FailureKind::Internal)), cx)).ok();
+            setup.update(cx, |setup, cx| setup.finish(&id, version, Err(Failure::new(FailureKind::Internal)), cx)).ok();
         });
         let now = Getting { done: 0, total: None, installing: false };
-        self.gets.push(Get { part: part.clone(), now, _task: task });
+        self.gets.push(Get { part: part.clone(), now, quiet, _task: task });
         cx.notify();
+    }
+
+    /// Deletes `version` of `part`.
+    pub fn remove(&self, part: &Ref, version: &str, cx: &mut Context<Self>) -> Task<Result<(), Failure>> {
+        let removed = self.registry.remove_version(part, version);
+        cx.spawn(async move |setup, cx| {
+            let answer = removed.await;
+            setup.update(cx, |setup, cx| setup.read(cx)).ok();
+            answer
+        })
     }
 
     /// Stops the download of `part`, unless it is installing: that finishes on its own.
@@ -170,32 +199,26 @@ impl Setup {
         }
     }
 
-    fn check(&mut self, cx: &mut Context<Self>) {
-        if self.probing() || matches!(self.check, Check::Running) {
+    /// Asks the network what `source` has newer, once a start unless it failed.
+    pub fn check(&mut self, source: &SourceId, cx: &mut Context<Self>) {
+        if matches!(self.checked(source), Some(Check::Running { .. } | Check::Done)) {
             return;
         }
-        self.check = Check::Running;
-        cx.notify();
-        let asked = self.registry.check();
-        self._check = cx.spawn(async move |setup, cx| {
+        let (asked, id) = (self.registry.check(source), source.clone());
+        let task = cx.spawn(async move |setup, cx| {
             let answer = asked.await;
             setup
                 .update(cx, |setup, cx| {
-                    setup.check = match answer {
-                        Ok(parts) if merge_updates(setup.parts.as_deref_mut().unwrap_or_default(), &parts) => Check::Done,
-                        Ok(_) => {
-                            setup.refresh(cx);
-                            Check::Idle
-                        }
-                        Err(failure) => {
-                            log::warn!("setup check: {failure}");
-                            Check::Failed(failure)
-                        }
-                    };
+                    setup.checks.retain(|(known, _)| *known != id);
+                    setup.checks.push((id, answer.map_or_else(Check::Failed, |()| Check::Done)));
+                    setup.read(cx);
                     cx.notify();
                 })
                 .ok();
         });
+        self.checks.retain(|(known, _)| known != source);
+        self.checks.push((source.clone(), Check::Running { _task: task }));
+        cx.notify();
     }
 
     /// Only local probes publish installed versions and report a manual installation.
@@ -203,12 +226,9 @@ impl Setup {
         let parts = self.registry.parts();
         self.reading = true;
         self._read = cx.spawn(async move |setup, cx| {
-            let mut parts = parts.await;
+            let parts = parts.await;
             setup
                 .update(cx, |setup, cx| {
-                    if !merge_updates(&mut parts, setup.parts()) && matches!(setup.check, Check::Done) {
-                        setup.check = Check::Idle;
-                    }
                     for part in &parts {
                         if part.found.is_some() && setup.parts().iter().any(|old| old.id == part.id && old.found.is_none()) {
                             cx.emit(SetupEvent::Got(part.id.clone()));
@@ -217,7 +237,7 @@ impl Setup {
                     // A source gone took its parts: their downloads stop, their failures go.
                     let listed = |id: &Ref| parts.iter().any(|part| part.id == *id);
                     setup.gets.retain(|get| listed(&get.part));
-                    setup.failures.retain(|(id, _)| listed(id));
+                    setup.failures.retain(|(id, ..)| listed(id));
                     (setup.parts, setup.reading) = (Some(parts), false);
                     cx.notify();
                 })
@@ -225,22 +245,22 @@ impl Setup {
         });
     }
 
-    fn step(&mut self, part: &Ref, step: Step, cx: &mut Context<Self>) {
+    fn step(&mut self, part: &Ref, version: &Option<String>, step: Step, cx: &mut Context<Self>) {
         let Some(get) = self.gets.iter_mut().find(|get| get.part == *part) else { return };
         let before = get.now.shown();
         match step {
             Step::Progress { done, total } => (get.now.done, get.now.total) = (done, total),
             Step::Installing => get.now.installing = true,
-            Step::Done(result) => return self.finish(part, result, cx),
+            Step::Done(result) => return self.finish(part, version.clone(), result, cx),
         }
         if get.now.shown() != before {
             cx.notify();
         }
     }
 
-    fn finish(&mut self, part: &Ref, result: Result<(), Failure>, cx: &mut Context<Self>) {
+    fn finish(&mut self, part: &Ref, version: Option<String>, result: Result<(), Failure>, cx: &mut Context<Self>) {
         self.gets.retain(|get| get.part != *part);
-        self.failures.retain(|(id, _)| id != part);
+        self.failures.retain(|(id, ..)| id != part);
         match result {
             Ok(()) => {
                 if let Some(done) = self.parts.iter_mut().flatten().find(|known| known.id == *part) {
@@ -250,7 +270,7 @@ impl Setup {
             }
             Err(failure) => {
                 log::warn!("setup get: {failure}");
-                self.failures.push((part.clone(), failure));
+                self.failures.push((part.clone(), version, failure));
             }
         }
         self.read(cx);
@@ -258,45 +278,9 @@ impl Setup {
     }
 }
 
-/// A folder edit and a network check can finish in either order. Only matching installations share an update.
-fn merge_updates(local: &mut [Part], checked: &[Part]) -> bool {
-    let mut current = local.len() == checked.len();
-    for part in local {
-        if let Some(same) = checked.iter().find(|other| other.id == part.id && other.found == part.found) {
-            part.newer.clone_from(&same.newer);
-        } else {
-            current = false;
-        }
-    }
-    current
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_late_check_keeps_the_chosen_folder_and_updates_only_matching_parts() {
-        let part = |id: &str, version: &str| Part {
-            id: Ref::new(&model::SourceId::app(), id),
-            name: model::Text::Plain(id.into()),
-            about: model::Text::Plain(String::new()),
-            found: Some(model::Text::Plain(version.into())),
-            newer: None,
-            elsewhere: None,
-            get: true,
-            optional: false,
-        };
-        let mut local = [part("a", "3"), part("b", "1")];
-        let mut checked = [part("b", "1"), part("a", "1")];
-        for part in &mut checked {
-            part.newer = Some(model::Text::Plain("2".into()));
-        }
-        assert!(!merge_updates(&mut local, &checked));
-        assert_eq!(local[0].found, Some(model::Text::Plain("3".into())));
-        assert!(local[0].newer.is_none());
-        assert_eq!(local[1].newer, checked[0].newer);
-    }
 
     #[test]
     fn a_progress_shows_whole_megabytes_and_its_share_once_the_total_is_known() {

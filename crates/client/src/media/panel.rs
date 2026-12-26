@@ -89,19 +89,17 @@ mod tests {
 
     #[test]
     fn the_panel_gets_a_square_but_not_its_source_or_another_file_of_the_cache() {
-        let cache = std::env::temp_dir().join(format!("impulse-media-panel-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&cache);
-        fs::create_dir_all(&cache).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let cache = temp.path();
         let source = cache.join("icon.png");
         image::RgbaImage::new(8, 8).save_with_format(&source, image::ImageFormat::Png).unwrap();
         let game = model::Art { icon: Some(Image::File(source.clone())), ..model::Art::default() };
-        let square = thumbnail(&cache, &game, Squares::Make).unwrap();
-        assert_eq!(art(&cache, &Image::File(square.clone())), fs::read(&square).ok());
-        assert_eq!(art(&cache, &Image::File(source)), None, "the source is another file of this PC");
+        let square = thumbnail(cache, &game, Squares::Make).unwrap();
+        assert_eq!(art(cache, &Image::File(square.clone())), fs::read(&square).ok());
+        assert_eq!(art(cache, &Image::File(source)), None, "the source is another file of this PC");
         let other = cache.join("other.png");
         fs::write(&other, b"not a square").unwrap();
-        assert_eq!(art(&cache, &Image::File(other)), None);
-        let _ = fs::remove_dir_all(cache);
+        assert_eq!(art(cache, &Image::File(other)), None);
     }
 
     #[test]
@@ -118,14 +116,14 @@ mod tests {
 
     #[test]
     fn a_panel_tile_obeys_the_limit_on_cold_and_cached_reads() {
-        let (cache, registry, server) = served("panel-tile");
+        let (paths, registry, server) = served();
+        let cache = paths.root();
         let url = "server://cdn/tile";
-        assert!(matches!(tile(&cache, url, &registry, 5), Fetched::Absent));
-        assert!(!file(&cache, url).exists());
-        assert!(matches!(tile(&cache, url, &registry, url.len()), Fetched::Ready(bytes) if bytes == url.as_bytes()));
-        assert!(matches!(tile(&cache, url, &registry, 5), Fetched::Absent));
-        assert!(matches!(super::super::tile(&cache, url, &registry), Fetched::Ready(bytes) if bytes == url.as_bytes()));
+        assert!(matches!(tile(cache, url, &registry, 5), Fetched::Absent));
+        assert!(!file(cache, url).exists());
+        assert!(matches!(tile(cache, url, &registry, url.len()), Fetched::Ready(bytes) if bytes == url.as_bytes()));
+        assert!(matches!(tile(cache, url, &registry, 5), Fetched::Absent));
+        assert!(matches!(super::super::tile(cache, url, &registry), Fetched::Ready(bytes) if bytes == url.as_bytes()));
         assert_eq!(asked(&server), 2);
-        let _ = fs::remove_dir_all(cache);
     }
 }

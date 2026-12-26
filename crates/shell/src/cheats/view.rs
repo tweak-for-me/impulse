@@ -9,7 +9,7 @@ use tweak_ui::{
     widgets::{Press, Size, WithTip, clipped, icon, icon_button, segmented, text},
 };
 
-use super::{CheatList, Printed, controls::column, shown::Shown};
+use super::{CheatList, Printed, row::column, shown::Shown};
 use crate::ui::{
     assets::Icon,
     key,
@@ -33,6 +33,8 @@ pub(super) struct View {
 }
 
 const MAX_DEPTH: usize = 7;
+/// The levels of a list with no room for its toolbar's words, under some 520 px.
+const WORDLESS: usize = 5;
 
 /// Keep room for the name, its actions and the value as the dock narrows.
 pub(super) fn narrow_depth(width: gpui_kit::Pixels, cx: &App) -> Option<usize> {
@@ -103,6 +105,10 @@ impl CheatList {
         }
     }
 
+    pub(super) fn wordless(&self) -> bool {
+        self.narrow_depth.is_some_and(|levels| levels <= WORDLESS)
+    }
+
     /// Goes to a tab; a collection is `choose_collection`'s.
     pub(super) fn set_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
         self.choose_collection(None, cx);
@@ -154,7 +160,7 @@ impl CheatList {
         let numbers = icon_button("row-numbers", t(cx, key::OVERLAY_MODS_NUMBERS), icon(Icon::Numbers.path(), 15., ink), 26., cx)
             .when(numbers, |b| b.bg(tk.color.accent.soft))
             .on_press(self.action(cx, move |list, _, _, cx| {
-                list.to_trainer(cx, |trainers, game, cx| trainers.set_numbers(game, !numbers, cx));
+                list.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.mods.numbers = !numbers, cx));
             }))
             .tipped();
         let fold = |folded, label, glyph: Icon| {
@@ -165,12 +171,11 @@ impl CheatList {
                 }))
                 .tipped()
         };
-        h_flex()
-            .flex_none()
-            .gap(tk.u(1.5))
-            .when(self.docked.is_none(), |bar| bar.child(numbers))
-            .child(fold(true, key::MAP_FOLD_ALL, Icon::Shrink))
-            .child(fold(false, key::MAP_UNFOLD_ALL, Icon::Expand))
+        h_flex().flex_none().gap(tk.u(1.5)).child(numbers).child(fold(true, key::MAP_FOLD_ALL, Icon::Shrink)).child(fold(
+            false,
+            key::MAP_UNFOLD_ALL,
+            Icon::Expand,
+        ))
     }
 
     pub(super) fn columns(&self, printed: &Printed, shown: &Shown, count: SharedString, cx: &Context<Self>) -> Div {

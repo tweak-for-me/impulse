@@ -7,7 +7,7 @@ use gpui_kit::{Context, Entity, EventEmitter, RenderImage, SharedString};
 use model::Failure;
 
 use super::{
-    super::board::{Board, BoardEvent, Found},
+    super::board::{Board, BoardEvent, Found, MapChange},
     Maps,
     route::Tracked,
 };
@@ -38,41 +38,41 @@ pub enum Went {
 }
 
 impl EventEmitter<MapsEvent> for Maps {}
-impl EventEmitter<crate::map::MapChange> for Maps {}
+impl EventEmitter<MapChange> for Maps {}
 
 impl Maps {
-    /// Only TELEPORT moves the player through the live board; only MARK FOUND marks through `Then::Found`. Either board's
-    /// teleport is the one TELEPORT BACK undoes.
-    pub(super) fn hear_boards(board: &Entity<Board>, live: &Entity<Board>, cx: &mut Context<Self>) {
-        cx.subscribe(live, |maps, _, event: &BoardEvent, cx| match event {
+    /// Only TELEPORT moves the player through the live board.
+    pub(super) fn live_board_event(&mut self, _: Entity<Board>, event: &BoardEvent, cx: &mut Context<Self>) {
+        match event {
             BoardEvent::Teleported { to, from } => {
-                maps.landed(*from, *to, cx);
-                if let Some(name) = maps.teleporting.take() {
-                    cx.emit(MapsEvent::Teleported { went: Went::Pin(name), back: maps.back.is_some() });
+                self.landed(*from, *to, cx);
+                if let Some(name) = self.teleporting.take() {
+                    cx.emit(MapsEvent::Teleported { went: Went::Pin(name), back: self.back.is_some() });
                 }
             }
             // A pin another PC found or deleted may be the tracked one.
-            BoardEvent::Installed { .. } | BoardEvent::Filtered => maps.reconcile(cx),
+            BoardEvent::Installed { .. } | BoardEvent::Filtered => self.reconcile(cx),
             _ => {}
-        })
-        .detach();
-        cx.subscribe(board, |_, _, change: &crate::map::MapChange, cx| cx.emit(change.clone())).detach();
-        cx.subscribe(board, |maps, board, event: &BoardEvent, cx| match event {
-            BoardEvent::Moved { .. } if board.read(cx).presenting => cx.emit(crate::map::MapChange::Player),
+        }
+    }
+
+    /// Only MARK FOUND marks through `Then::Found`. TELEPORT BACK undoes either board's teleport.
+    pub(super) fn board_event(&mut self, board: Entity<Board>, event: &BoardEvent, cx: &mut Context<Self>) {
+        match event {
+            BoardEvent::Moved { .. } if board.read(cx).presenting => cx.emit(MapChange::Player),
             BoardEvent::Edited => cx.emit(MapsEvent::Edited),
             BoardEvent::Found(found) => cx.emit(MapsEvent::Found(found.clone())),
-            BoardEvent::Teleported { to, from } => maps.landed(*from, *to, cx),
+            BoardEvent::Teleported { to, from } => self.landed(*from, *to, cx),
             BoardEvent::Track(Some(place)) => {
                 if let Some(tracked) = Tracked::at(board.read(cx), place) {
-                    maps.track(tracked, cx);
+                    self.track(tracked, cx);
                 }
             }
-            BoardEvent::Track(None) => maps.stop_tracking(cx),
-            BoardEvent::TrackNext => maps.track_next(cx),
+            BoardEvent::Track(None) => self.stop_tracking(cx),
+            BoardEvent::TrackNext => self.track_next(cx),
             // What was found or deleted, or a map that came in, may be the tracked pin's.
-            BoardEvent::Filtered | BoardEvent::Installed { .. } => maps.reconcile(cx),
+            BoardEvent::Filtered | BoardEvent::Installed { .. } => self.reconcile(cx),
             _ => {}
-        })
-        .detach();
+        }
     }
 }

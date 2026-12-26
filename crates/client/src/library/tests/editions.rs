@@ -1,7 +1,7 @@
 //! Several games of one title in an install: one row, each with its own trainer and tables once picked.
 
 use super::*;
-use crate::library::sources;
+use crate::{library::sources, storage::TempPaths};
 
 const ONE: &str = r"game\me1\one.exe";
 const TWO: &str = r"game\me2\two.exe";
@@ -32,13 +32,13 @@ struct Case {
     all: Arc<Vec<model::Game>>,
     library: Library,
     selections: Selections,
-    paths: Paths,
+    paths: TempPaths,
     imports: Vec<Imported>,
 }
 
 impl Case {
-    fn new(tag: &str, all: Arc<Vec<model::Game>>, found: Vec<Found>) -> Self {
-        let paths = temp_paths(tag);
+    fn new(all: Arc<Vec<model::Game>>, found: Vec<Found>) -> Self {
+        let paths = temp_paths();
         let imports = ["ce:one", "ce:two"].map(|id| imports::table(id, id)).into();
         let library = list(&all, found, Vec::new(), Vec::new(), &paths);
         let mut case = Self { all, library, selections: Selections::load(&paths), paths, imports };
@@ -88,12 +88,6 @@ impl Case {
     }
 }
 
-impl Drop for Case {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(self.paths.installs().parent().unwrap());
-    }
-}
-
 fn state(record: &str, build: u32, table: Option<&str>, kept: &[&str]) -> (String, Option<u32>, Option<String>, Vec<String>) {
     (record.into(), Some(build), table.map(str::to_owned), kept.iter().map(|&id| id.to_owned()).collect())
 }
@@ -111,7 +105,7 @@ fn rows(case: &Case) -> (Vec<Row>, usize) {
 #[test]
 fn an_edition_picked_brings_its_own_trainer_and_table_and_the_other_ones_come_back() {
     let all = trilogy();
-    let mut case = Case::new("editions", all.clone(), vec![steam(&all, &[1, 0])]);
+    let mut case = Case::new(all.clone(), vec![steam(&all, &[1, 0])]);
     assert_eq!(case.state(), state("wand:2", 6, None, &[]), "until one is picked, the scan's first");
     assert!(case.game().target().unwrap().except.is_empty() && !case.paths.selection().exists());
     case.choose(&table_choice("ce:two"));
@@ -138,7 +132,7 @@ fn an_edition_picked_brings_its_own_trainer_and_table_and_the_other_ones_come_ba
 #[test]
 fn a_table_taken_off_leaves_every_edition_and_comes_back_to_the_ones_that_had_it() {
     let all = trilogy();
-    let mut case = Case::new("editions-removed", all.clone(), vec![steam(&all, &[1, 0])]);
+    let mut case = Case::new(all.clone(), vec![steam(&all, &[1, 0])]);
     case.choose(&table_choice("ce:two"));
     case.pick(ONE);
     case.choose(&table_choice("ce:one"));
@@ -163,7 +157,7 @@ fn a_table_taken_off_leaves_every_edition_and_comes_back_to_the_ones_that_had_it
 #[test]
 fn an_edition_gone_from_the_install_leaves_the_one_there_with_its_own_table_and_comes_back() {
     let all = trilogy();
-    let mut case = Case::new("editions-gone", all.clone(), vec![steam(&all, &[1, 0])]);
+    let mut case = Case::new(all.clone(), vec![steam(&all, &[1, 0])]);
     case.choose(&table_choice("ce:two"));
     case.pick(ONE);
     case.choose(&table_choice("ce:one"));
@@ -177,7 +171,7 @@ fn an_edition_gone_from_the_install_leaves_the_one_there_with_its_own_table_and_
 #[test]
 fn a_trainer_of_another_edition_chosen_before_editions_is_that_ones() {
     let all = trilogy();
-    let mut case = Case::new("editions-before", all.clone(), vec![steam(&all, &[1, 0])]);
+    let mut case = Case::new(all.clone(), vec![steam(&all, &[1, 0])]);
     case.choose(&Choice::record(&all[0]).unwrap());
     assert_eq!(case.game().edition_used().as_deref(), Some(ONE));
     assert_eq!(case.game().edition_of(&all[0].id).unwrap().record.id, all[0].id);
@@ -193,7 +187,7 @@ fn the_menu_lists_each_edition_once_and_a_picked_executable_names_the_file_that_
     let mut all = trilogy();
     // The same file again: no row of its own.
     Arc::make_mut(&mut all).push(part("wand:3", Some("ME1, old"), r"Game\ME1\One.exe", &[]));
-    let mut case = Case::new("editions-menu", all.clone(), vec![steam(&all, &[1, 0, 2])]);
+    let mut case = Case::new(all.clone(), vec![steam(&all, &[1, 0, 2])]);
     let store = |edition: &str, label: &str| (false, Some(edition.to_owned()), label.to_owned());
     assert!(rows(&case) == (vec![store(ONE, "STEAM ME1"), store(TWO, "STEAM ME2")], 1));
 
@@ -226,7 +220,7 @@ fn the_menu_lists_each_edition_once_and_a_picked_executable_names_the_file_that_
 fn only_a_program_inside_the_install_starts_in_place_of_a_picked_one() {
     for (exe, starts) in [(r"Two.exe", true), (r"..\Two.exe", false), (r"C:\Windows\Two.exe", false), ("two.dll", false)] {
         let all = Arc::new(vec![part("wand:1", None, "One.exe", &[5]), part("wand:2", Some("2"), exe, &[6])]);
-        let case = Case::new("editions-inside", all.clone(), vec![picked(&all, r"D:\copy\One.exe", &[0, 1])]);
+        let case = Case::new(all.clone(), vec![picked(&all, r"D:\copy\One.exe", &[0, 1])]);
         let game = case.game();
         let file = model::normalize_folder(Path::new(exe));
         assert_eq!(game.edition_exe(game.install.as_ref().unwrap(), &file).is_some(), starts, "{exe}");
@@ -235,10 +229,10 @@ fn only_a_program_inside_the_install_starts_in_place_of_a_picked_one() {
     // Its record's own file is gone: one game, as before.
     let mut alone = picked(&all, r"D:\copy\Game\ME1\One.exe", &[1, 0]);
     alone.matches[0].build = None;
-    let case = Case::new("editions-alone", all.clone(), vec![alone]);
+    let case = Case::new(all.clone(), vec![alone]);
     assert!(rows(&case) == (vec![(false, None, "One.exe".into())], 0));
     // A launcher picked by hand starts whichever is in use.
-    let case = Case::new("editions-launcher", all.clone(), vec![picked(&all, r"D:\copy\Launcher.exe", &[1, 0])]);
+    let case = Case::new(all.clone(), vec![picked(&all, r"D:\copy\Launcher.exe", &[1, 0])]);
     assert!(case.game().edition_exe(case.game().install.as_ref().unwrap(), ONE).is_none());
 }
 
@@ -248,7 +242,7 @@ fn the_file_a_launcher_starts_by_default_is_an_edition_too_and_a_record_finds_th
     let mut launcher = steam(&all, &[1, 0]);
     launcher.install.exe = Some(r"Game\ME2\Two.exe".into());
     let copy = Found { install: Install::new(Origin::Picked(r"D:\copy\Two.exe".into()), r"D:\copy".into()), ..steam(&all, &[1]) };
-    let mut case = Case::new("editions-default", all.clone(), vec![launcher, copy]);
+    let mut case = Case::new(all.clone(), vec![launcher, copy]);
     let [trilogy, alone] = [0, 1].map(|at| case.library.games()[at].id.clone());
     assert_eq!(case.library.games()[0].edition_at(Path::new(r"C:\games\trilogy\Game\ME2\Two.exe")).as_deref(), Some(TWO));
     assert_eq!(case.library.row_of(&all[1].id), Some(&trilogy));
@@ -266,7 +260,7 @@ fn a_games_files_told_apart_by_nothing_and_another_stores_are_one_game() {
         model::Game { store_ids: vec![StoreId::parse("epic:1").unwrap()], ..part("wand:2", Some("B"), "b.exe", &[6]) },
     ];
     for all in [Arc::new(same.to_vec()), Arc::new(stores.to_vec())] {
-        let mut case = Case::new("editions-one", all.clone(), vec![steam(&all, &[1, 0])]);
+        let mut case = Case::new(all.clone(), vec![steam(&all, &[1, 0])]);
         assert!(rows(&case) == (vec![(false, None, "STEAM".into())], 0));
         assert!(case.game().edition_name().is_none() && case.game().edition_of(&all[0].id).is_none());
         case.choose(&table_choice("ce:one"));
@@ -278,7 +272,7 @@ fn a_games_files_told_apart_by_nothing_and_another_stores_are_one_game() {
 #[test]
 fn an_install_split_by_title_later_keeps_the_edition_picked_with_its_own_title() {
     let all = trilogy();
-    let mut case = Case::new("editions-split", all.clone(), vec![steam(&all, &[1, 0])]);
+    let mut case = Case::new(all.clone(), vec![steam(&all, &[1, 0])]);
     let base = case.game().id.clone();
     case.pick(ONE);
     let mut split = all.as_ref().clone();
@@ -289,7 +283,7 @@ fn an_install_split_by_title_later_keeps_the_edition_picked_with_its_own_title()
     assert_eq!(library.moved_to(&base), Some(&base.member(title(&split[0]))));
 
     // Gone from the folder meanwhile, its title still has it.
-    let mut case = Case::new("editions-split-gone", all.clone(), vec![steam(&all, &[1, 0])]);
+    let mut case = Case::new(all.clone(), vec![steam(&all, &[1, 0])]);
     case.pick(ONE);
     let mut split = split.as_ref().clone();
     split.push(model::Game { title_id: "v".into(), ..part("wand:3", Some("ME3"), "three.exe", &[7]) });
@@ -303,7 +297,7 @@ fn an_install_split_by_title_later_keeps_the_edition_picked_with_its_own_title()
 fn while_the_one_picked_is_gone_the_one_shown_still_keeps_off_its_neighbours() {
     let mut all = trilogy();
     Arc::make_mut(&mut all).push(part("wand:3", Some("ME3"), r"Game\ME3\Three.exe", &[7]));
-    let mut case = Case::new("editions-fallback", all.clone(), vec![steam(&all, &[1, 0, 2])]);
+    let mut case = Case::new(all.clone(), vec![steam(&all, &[1, 0, 2])]);
     case.pick(ONE);
     case.rescan(vec![steam(&all, &[1, 2])]);
     assert_eq!(case.game().record_id(), Some(&all[1].id));
@@ -316,7 +310,7 @@ fn while_the_one_picked_is_gone_the_one_shown_still_keeps_off_its_neighbours() {
 #[test]
 fn a_picked_launchers_record_gone_from_the_folder_gives_way_to_the_edition_there() {
     let all = trilogy();
-    let mut case = Case::new("editions-launcher-gone", all.clone(), vec![picked(&all, r"D:\copy\Launcher.exe", &[0, 1])]);
+    let mut case = Case::new(all.clone(), vec![picked(&all, r"D:\copy\Launcher.exe", &[0, 1])]);
     case.choose(&table_choice("ce:one"));
     case.pick(TWO);
     case.pick(ONE);
@@ -331,7 +325,7 @@ fn a_picked_launchers_record_gone_from_the_folder_gives_way_to_the_edition_there
 #[test]
 fn an_executable_of_a_copy_with_one_edition_brings_its_record_and_outlives_another_preference() {
     let all = trilogy();
-    let mut case = Case::new("editions-copy", all.clone(), vec![picked(&all, r"D:\copy\Game\ME2\Two.exe", &[1])]);
+    let mut case = Case::new(all.clone(), vec![picked(&all, r"D:\copy\Game\ME2\Two.exe", &[1])]);
     case.choose(&table_choice("ce:two"));
     let id = case.game().id.clone();
     let mut picks = Picked::load(&case.paths);
@@ -345,7 +339,7 @@ fn an_executable_of_a_copy_with_one_edition_brings_its_record_and_outlives_anoth
     assert_eq!(case.state(), state("wand:1", 5, None, &["ce:two"]));
 
     // The launcher's row was used as another edition since: the user's executable still runs its own.
-    let mut case = Case::new("editions-exe-first", all.clone(), vec![picked(&all, r"D:\copy\Game\ME1\One.exe", &[0, 1])]);
+    let mut case = Case::new(all.clone(), vec![picked(&all, r"D:\copy\Game\ME1\One.exe", &[0, 1])]);
     case.pick(TWO);
     assert_eq!(case.state(), state("wand:1", 5, None, &[]));
     assert_eq!(case.game().target().unwrap().except, [TWO]);
@@ -368,7 +362,7 @@ fn a_game_added_again_by_another_edition_is_the_same_one_with_each_ones_table() 
         assert!(case.library.added(&id, &mut case.selections));
         case.select();
     };
-    let mut case = Case::new("editions-again", all.clone(), Vec::new());
+    let mut case = Case::new(all.clone(), Vec::new());
     add(&mut case, two, &[1, 0]);
     assert_eq!(case.game().target().unwrap().except, [ONE], "the one added is the one picked");
     case.choose(&table_choice("ce:two"));
@@ -378,7 +372,8 @@ fn a_game_added_again_by_another_edition_is_the_same_one_with_each_ones_table() 
     assert_eq!(case.state(), state("wand:2", 6, Some("ce:two"), &[]));
 
     // From before editions: its table is of the executable that names it.
-    case.selections = Selections::load(&temp_paths("editions-again"));
+    let before = temp_paths();
+    case.selections = Selections::load(&before);
     case.selections.choose(&id, None, &table_choice("ce:one"));
     add(&mut case, two, &[1, 0]);
     assert_eq!(case.state(), state("wand:2", 6, None, &["ce:one"]));
@@ -391,7 +386,7 @@ fn an_ordinary_game_added_keeps_its_own_key_and_saves_no_edition() {
     let all = Arc::new(vec![part("wand:1", None, "a.exe", &[5]), part("wand:2", None, "b.exe", &[6])]);
     let exe = r"D:\copy\b.exe";
     assert_eq!(sources::added(&all, 1, Path::new(exe)), GameId::exe(Path::new(exe)));
-    let mut case = Case::new("editions-ordinary", all.clone(), vec![picked(&all, exe, &[1])]);
+    let mut case = Case::new(all.clone(), vec![picked(&all, exe, &[1])]);
     let id = case.game().id.clone();
     assert!(!case.library.added(&id, &mut case.selections) && !case.paths.selection().exists());
 }

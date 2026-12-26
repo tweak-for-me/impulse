@@ -9,7 +9,7 @@ use gpui_kit::{AppContext as _, AsyncApp, Context, Entity, WeakEntity};
 use model::{Failure, Locale, Map, MapOffer, Snapshot};
 
 use super::{Board, BoardEvent};
-use crate::{Load, map::icons::Icons};
+use crate::{Load, map::pictures::icons::Icons};
 
 /// A board's copy of a map, as another board takes it.
 pub struct Shared {
@@ -37,7 +37,7 @@ impl Board {
     }
 
     pub(in crate::map) fn content(&self, map: &Rc<Map>) -> Content {
-        Content::with(map.clone(), self.saved.clone(), self.search.haystacks().clone())
+        Content::new(map.clone(), self.saved.clone(), self.search.haystacks().clone())
     }
 
     /// Shows another board's copy, if any; true when it is settled and needs no load of its own.
@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn even_a_settled_board_needs_the_same_map_revision_and_locale() {
-        let mut board = Board::new(Paths::new(PathBuf::new()), PathBuf::new());
+        let mut board = Board::new(Paths::new(""), PathBuf::new());
         let mut offer =
             MapOffer { id: model::Ref::parse("test:bay").unwrap(), name: "Bay".into(), revision: Some("a".into()), thumbnail: None };
         let locale = Locale::new("en");

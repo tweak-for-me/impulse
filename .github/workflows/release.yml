@@ -25,6 +25,8 @@ jobs:
         with:
           token: ${{ secrets.TWEAK_UI_TOKEN || github.token }}
 
+      - uses: ./impulse/.github/actions/impulse-overlay
+
       - name: Check the tag and take its notes
         shell: pwsh
         run: ./scripts/release-notes.ps1 -Tag $env:GITHUB_REF_NAME -Output release-notes.md

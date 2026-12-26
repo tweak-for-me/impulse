@@ -19,7 +19,7 @@ use crate::{
     Load,
     map::board::Board,
     ui::{
-        dialog::{Kept, captioned, form, form_buttons, show, titled},
+        dialog::{Kept, captioned, form, form_buttons, show_at, titled},
         input::{form_input, trimmed},
         key,
         text::t,
@@ -55,9 +55,7 @@ impl ViewEditor {
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let title = if self.rename.is_some() { key::MAP_VIEW_RENAME_TITLE } else { key::MAP_VIEW_SAVE };
-        self.dialog = show(titled(title, Some(WIDTH), cx.entity(), cx), window, cx);
-        // After the dialog took the focus for its card.
-        self.name.update(cx, |name, cx| name.focus(window, cx));
+        self.dialog = show_at(&self.name, titled(title, Some(WIDTH), cx.entity(), cx), window, cx);
     }
 
     /// Saves or renames on the map it opened on; while that map loads again, it waits open.

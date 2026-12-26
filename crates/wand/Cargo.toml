@@ -22,6 +22,7 @@ futures.workspace = true
 h2.workspace = true
 http.workspace = true
 log.workspace = true
+parking_lot.workspace = true
 rusty-leveldb.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["raw_value"] }
@@ -34,16 +35,11 @@ uuid = { workspace = true, features = ["v4"] }
 webview2-com.workspace = true
 windows.workspace = true
 windows-registry.workspace = true
-windows-sys = { workspace = true, features = [
-    "Win32_Foundation",
-    "Win32_System_DataExchange",
-    "Win32_System_Memory",
-    "Win32_System_Threading",
-    "Win32_UI_WindowsAndMessaging",
-] }
+windows-sys = { workspace = true, features = ["Win32_System_Threading"] }
 wry.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
 agent = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

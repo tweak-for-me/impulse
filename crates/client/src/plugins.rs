@@ -88,9 +88,8 @@ impl Plugins {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
-
     use model::{FailureKind, Maps, Source};
+    use parking_lot::Mutex;
 
     use super::*;
 
@@ -131,13 +130,13 @@ mod tests {
                 bytes: 0,
                 failure: None,
             };
-            self.plugins.lock().unwrap().iter().map(installed).collect()
+            self.plugins.lock().iter().map(installed).collect()
         }
         fn inspect(&self, _: &Path) -> Result<Approval, Failure> {
             Err(Failure::new(FailureKind::Unsupported))
         }
         fn install(&self, _: &Path, approval: &Approval) -> Result<(), Failure> {
-            self.plugins.lock().unwrap().push((approval.id.clone(), true));
+            self.plugins.lock().push((approval.id.clone(), true));
             Ok(())
         }
         fn open(&self, id: &SourceId) -> Result<Capabilities, Failure> {
@@ -147,13 +146,13 @@ mod tests {
             Ok(Capabilities { maps: Some(Arc::new(Source1(id.clone()))), ..Capabilities::default() })
         }
         fn set_enabled(&self, id: &SourceId, on: bool) {
-            self.plugins.lock().unwrap().iter_mut().filter(|(known, _)| known == id).for_each(|(_, enabled)| *enabled = on);
+            self.plugins.lock().iter_mut().filter(|(known, _)| known == id).for_each(|(_, enabled)| *enabled = on);
         }
         fn remove(&self, id: &SourceId) -> Result<(), Failure> {
             if self.stuck {
                 return Err(Failure::new(FailureKind::Internal));
             }
-            self.plugins.lock().unwrap().retain(|(known, _)| known != id);
+            self.plugins.lock().retain(|(known, _)| known != id);
             Ok(())
         }
         fn set_value(&self, _: &SourceId, _: &str, _: Value) -> Result<(), Failure> {

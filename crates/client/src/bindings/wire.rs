@@ -1,7 +1,7 @@
 //! The keys as the sync carries them between the user's PCs: the app's and the trainers' layers, not the switches, which
 //! are each PC's. Taking another PC's in only adds: per layer the later reset or unset, per slot the later choice.
 
-use std::collections::BTreeMap;
+use std::{cmp::Ordering, collections::BTreeMap};
 
 use model::Ref;
 use serde::{Deserialize, Serialize};
@@ -88,9 +88,9 @@ impl Layer {
     /// tombstone at the same stamp); what a reset covers goes.
     fn merge(&mut self, other: Layer) {
         match other.since.cmp(&self.since) {
-            std::cmp::Ordering::Greater => (self.since, self.blank) = (other.since, other.blank),
-            std::cmp::Ordering::Equal => self.blank |= other.blank,
-            std::cmp::Ordering::Less => {}
+            Ordering::Greater => (self.since, self.blank) = (other.since, other.blank),
+            Ordering::Equal => self.blank |= other.blank,
+            Ordering::Less => {}
         }
         for (slot, record) in other.slots {
             if self.slots.get(&slot).is_none_or(|ours| (record.at, &record.keys) > (ours.at, &ours.keys)) {

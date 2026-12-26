@@ -1,16 +1,11 @@
-use std::{fs, path::PathBuf};
+use std::fs;
 
-use model::{Category, Glyph, Group, Icon, Pin, Region, Text, TileSet, Tiles};
+use model::{Category, Frame, Glyph, Group, Icon, Pin, Point, Region, Text, TileSet, Tiles};
 use rustc_hash::FxHashSet as HashSet;
 use serde_json::json;
 
 use super::*;
-
-fn data(name: &str) -> (PathBuf, Paths) {
-    let dir = std::env::temp_dir().join(format!("impulse-map-state-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    (dir.clone(), Paths::new(dir))
-}
+use crate::storage::temp_paths;
 
 pub(crate) fn map() -> Map {
     let tiles = Tiles { template: String::new(), flipped: false, size: 256, min_zoom: 0, max_zoom: 0, bounds: None };
@@ -74,7 +69,7 @@ fn a_saved_region_title_hides_every_region_of_that_name() {
 
 #[test]
 fn state_survives_a_round_trip_and_a_delete_leaves_a_tombstone() {
-    let (dir, paths) = data("trip");
+    let paths = temp_paths();
     let mut saved = Saved::load(&paths, &id("../aB"), &map());
     assert!(saved.view().filters.hidden_groups.contains("g"), "a new map hides what its source hides");
     saved.toggle_found("p1");
@@ -93,14 +88,13 @@ fn state_survives_a_round_trip_and_a_delete_leaves_a_tombstone() {
     let pins: Vec<_> = back.pins().map(|pin| (pin.name.as_str(), pin.position)).collect();
     assert_eq!(pins, [("Camp", Some([1., 2., 3.]))]);
     assert!(back.mine.pins.iter().any(|pin| pin.id == gone && pin.deleted && pin.updated > pin.created));
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn an_older_file_is_taken_over_once_with_the_same_ids_anywhere() {
     let mark = json!({"at": [0.5, 0.5], "position": [1., 2., 3.], "name": "Camp", "note": "fire", "color": 7});
     let old = json!({"found": ["x"], "hidden": [], "view": [0.5, 0.25, 64.], "marks": [mark, mark], "marks_shown": false});
-    let (dir, paths) = data("older");
+    let paths = temp_paths();
     older(&paths, "old-map.json", old.clone());
     let saved = Saved::load(&paths, &id("old-map"), &map());
     assert!(saved.found("x") && !saved.view().pins_shown() && saved.view().filters.hidden_groups.is_empty());
@@ -114,17 +108,15 @@ fn an_older_file_is_taken_over_once_with_the_same_ids_anywhere() {
     older(&paths, "old-map.json", json!({"found": ["y"]}));
     assert!(Saved::load(&paths, &id("old-map"), &map()).found("x"));
 
-    let (elsewhere, other) = data("elsewhere");
+    let other = temp_paths();
     older(&other, "old-map.json", old);
     let again: Vec<_> = Saved::load(&other, &id("old-map"), &map()).pins().map(|pin| pin.id.clone()).collect();
     assert_eq!(again, [pins[0].0.clone(), pins[1].0.clone()]);
-    fs::remove_dir_all(dir).unwrap();
-    fs::remove_dir_all(elsewhere).unwrap();
 }
 
 #[test]
 fn the_older_file_wins_over_the_v1_one_unless_it_is_no_map_state() {
-    let (dir, paths) = data("v1");
+    let paths = temp_paths();
     for (name, v2) in [("oldmap", json!({"found": ["v2"]})), ("badmap", json!({"found": 7}))] {
         older(&paths, &format!("{name}.json"), v2);
         older(&paths, &format!("v1/{name}.json"), json!({"found": ["v1"]}));
@@ -135,12 +127,11 @@ fn the_older_file_wins_over_the_v1_one_unless_it_is_no_map_state() {
     older(&paths, "v1/OldMap.json", json!({"found": ["v"]}));
     assert!(Saved::load(&paths, &id("OldMap"), &map()).found("v"));
     assert!(!Saved::load(&paths, &id("Old-Map"), &map()).found("v"));
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn an_older_file_not_taken_over_shows_from_memory_and_nothing_is_written() {
-    let (dir, paths) = data("blocked");
+    let paths = temp_paths();
     older(&paths, "m.json", json!({"found": ["x"]}));
     // A file where the staged folder goes.
     let staged = paths.map_files(&id("m")).staged();
@@ -162,12 +153,11 @@ fn an_older_file_not_taken_over_shows_from_memory_and_nothing_is_written() {
     locked.toggle_found("y");
     locked.flush();
     assert!(!paths.map_files(&id("locked")).dir().exists());
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_copy_hides_its_original_and_a_move_keeps_the_height() {
-    let (dir, paths) = data("copy");
+    let paths = temp_paths();
     let mut saved = Saved::load(&paths, &id("m"), &map());
     let pin = |id: &str| Pin {
         id: id.to_owned(),
@@ -188,9 +178,10 @@ fn a_copy_hides_its_original_and_a_move_keeps_the_height() {
     saved.toggle_hidden("gone");
     saved.toggle_found_mine(&copy);
     assert!(saved.found("chest"), "a copy's found is its original's");
-    assert_eq!(Layers::new(&map, &saved).total(), Tally { found: 1, total: 2 }, "the copy counts in its group, the hidden one not");
+    let total = |saved: &Saved| -> Tally { Layers::new(&map, saved).groups().map(|group| &group.tally).sum() };
+    assert_eq!(total(&saved), Tally { found: 1, total: 2 }, "the copy counts in its group, the hidden one not");
     saved.toggle_hidden("chest");
-    assert_eq!(Layers::new(&map, &saved).total(), Tally { found: 1, total: 2 }, "the original shown again: one place still");
+    assert_eq!(total(&saved), Tally { found: 1, total: 2 }, "the original shown again: one place still");
     saved.toggle_hidden("chest");
     let pin = saved.pin(&copy).unwrap();
     let group = Some(Link::Map("g".to_owned()));
@@ -208,13 +199,12 @@ fn a_copy_hides_its_original_and_a_move_keeps_the_height() {
     let mut back = Saved::load(&paths, &id("m"), &map);
     assert!(back.hidden("chest") && back.hidden("gone") && back.pin(&copy).unwrap().stands_for() == Some("chest"));
     back.delete_pin(&copy);
-    assert_eq!(Layers::new(&map, &back).total(), Tally { found: 0, total: 1 }, "with its copy gone, the original stays hidden");
-    fs::remove_dir_all(dir).unwrap();
+    assert_eq!(total(&back), Tally { found: 0, total: 1 }, "with its copy gone, the original stays hidden");
 }
 
 #[test]
 fn a_long_ids_folder_from_0_7_moves_to_its_bounded_name() {
-    let (dir, paths) = data("long");
+    let paths = temp_paths();
     let long = id(&"A".repeat(61));
     let full = paths.unbounded_map_dir(&long).expect("61 capitals escape past the bound");
     let mut saved = Saved::load(&paths, &long, &map());
@@ -224,7 +214,6 @@ fn a_long_ids_folder_from_0_7_moves_to_its_bounded_name() {
     fs::rename(paths.map_files(&long).dir(), &full).unwrap();
     let back = Saved::load(&paths, &long, &map());
     assert!(paths.map_files(&long).dir().is_dir() && !full.exists() && back.found("p1"));
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -254,7 +243,7 @@ fn a_builtin_view_sets_the_filters_it_is_told_by() {
 
 #[test]
 fn a_kept_view_comes_back_tells_a_change_and_survives_a_round_trip() {
-    let ((dir, paths), map) = (data("views"), map());
+    let (paths, map) = (temp_paths(), map());
     let layers = Layers::new(&map, &Saved::default());
     let mut saved = Saved::load(&paths, &id("v"), &map);
     let current = |saved: &Saved| saved.current(&map, &layers, false);
@@ -284,7 +273,6 @@ fn a_kept_view_comes_back_tells_a_change_and_survives_a_round_trip() {
     back.apply_view(0);
     back.delete_view();
     assert!(back.views().is_empty() && back.view().active.is_none() && back.view().filters.teleport_only, "the filters stay");
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -300,7 +288,7 @@ fn setting_found_twice_keeps_the_first_stamp() {
 
 #[test]
 fn the_users_groups_sit_in_the_maps_categories_and_their_own_and_count_their_pins() {
-    let (dir, paths) = data("groups");
+    let paths = temp_paths();
     let map = map();
     let mut saved = Saved::load(&paths, &id("m"), &map);
     let camp = saved.add_category("Camp".to_owned(), 0x00FF00);
@@ -331,12 +319,11 @@ fn the_users_groups_sit_in_the_maps_categories_and_their_own_and_count_their_pin
     assert_eq!(view.builtin(&map, &layers, false), Some(Builtin::Nothing));
     view.hide(&tents, false);
     assert_eq!(view.builtin(&map, &layers, false), None);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_deleted_category_takes_its_groups_and_leaves_their_pins_of_no_group() {
-    let (dir, paths) = data("delete-groups");
+    let paths = temp_paths();
     let map = map();
     let mut saved = Saved::load(&paths, &id("m"), &map);
     let camp = saved.add_category("Camp".to_owned(), 0x00FF00);
@@ -352,7 +339,6 @@ fn a_deleted_category_takes_its_groups_and_leaves_their_pins_of_no_group() {
     assert!(saved.categories().next().is_none() && saved.groups().next().is_none(), "its groups go with it");
     assert_eq!(saved.pin(&pin).unwrap().group, None, "the pin stays");
     saved.flush();
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -442,7 +428,7 @@ fn an_import_adds_found_and_the_accounts_pins_once_and_never_unmarks() {
 
 #[test]
 fn a_maps_folder_names_its_map_and_a_folder_from_before_is_named_at_load() {
-    let (dir, paths) = data("ident");
+    let paths = temp_paths();
     let (first, second) = (id("a-long-id-".repeat(30).as_str()), id("b"));
     let mut saved = Saved::load(&paths, &first, &map());
     saved.toggle_found("p");
@@ -464,12 +450,11 @@ fn a_maps_folder_names_its_map_and_a_folder_from_before_is_named_at_load() {
     assert!(older.ident().exists());
     let ids: Vec<_> = listed(&paths).into_iter().map(|(id, _)| id).collect();
     assert_eq!(ids, [first.to_string(), second.to_string()]);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn deleting_a_maps_data_turns_marks_off_and_records_into_tombstones_and_leaves_other_maps() {
-    let (dir, paths) = data("erase");
+    let paths = temp_paths();
     let (gone, kept_map) = (id("gone"), id("kept"));
     let mut saved = Saved::load(&paths, &gone, &map());
     saved.toggle_found("p");
@@ -481,7 +466,7 @@ fn deleting_a_maps_data_turns_marks_off_and_records_into_tombstones_and_leaves_o
     other.flush();
     assert!(kept(&paths, &gone));
 
-    super::erase::erase(&paths, &gone).unwrap();
+    claim(&gone).unwrap().erase(&paths).unwrap();
     assert!(!kept(&paths, &gone) && kept(&paths, &kept_map));
     assert!(!paths.map_files(&gone).view().exists());
     let written: serde_json::Value = serde_json::from_slice(&fs::read(paths.map_files(&gone).preset("mine")).unwrap()).unwrap();
@@ -491,5 +476,4 @@ fn deleting_a_maps_data_turns_marks_off_and_records_into_tombstones_and_leaves_o
     let back = Saved::load(&paths, &gone, &map());
     assert!(!back.found("p") && back.pins().next().is_none());
     assert!(Saved::load(&paths, &kept_map, &map()).found("q"));
-    fs::remove_dir_all(dir).unwrap();
 }

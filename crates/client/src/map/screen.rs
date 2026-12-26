@@ -35,15 +35,17 @@ mod tests {
     };
 
     use super::*;
-    use crate::map::state::{
-        Saved,
-        tests::{id, map},
+    use crate::{
+        map::state::{
+            Saved,
+            tests::{id, map},
+        },
+        storage::temp_paths,
     };
 
     #[test]
     fn the_map_saved_last_under_no_view_gives_the_layers_once() {
-        let dir = std::env::temp_dir().join(format!("impulse-screen-{}", std::process::id()));
-        let paths = Paths::new(dir.clone());
+        let paths = temp_paths();
         assert!(Screen::open(&paths).look == Look::default());
         let keep = |name: &str, age: u64, change: fn(&mut Saved)| {
             let mut saved = Saved::load(&paths, &id(name), &map());
@@ -63,6 +65,5 @@ mod tests {
         assert!(Screen::open(&paths).look == Look { clusters: false, ..Look::default() });
         keep("old", 0, |_| {});
         assert!(Screen::open(&paths).look == Look { clusters: false, ..Look::default() });
-        fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -4,7 +4,7 @@ import { computed } from 'vue';
 
 import { hapticTap } from '@/shared/haptics';
 
-import { useDraft } from './use-draft';
+import { useDraft } from './useDraft';
 
 const props = defineProps<{ name: string; value: number | undefined; disabled: boolean }>();
 const emit = defineEmits<{ set: [value: number] }>();

@@ -104,30 +104,15 @@ fn walk(tokens: TokenStream, call: Option<&str>, place: Option<Place>, found: &m
     let tokens: Vec<TokenTree> = tokens.into_iter().collect();
     let comma = |token: &TokenTree| matches!(token, TokenTree::Punct(punct) if punct.as_char() == ',');
     let (mut arg, args) = (0, 1 + tokens.iter().filter(|token| comma(token)).count());
-    let punct = |at: usize, char| matches!(tokens.get(at), Some(TokenTree::Punct(punct)) if punct.as_char() == char);
     let mut i = 0;
     while i < tokens.len() {
-        // An attribute (`#[..]`, `#![..]`) holds no caption; a test one hides the item after it, up to its block or the
-        // `;` or `,` that ends it.
-        let inner = usize::from(punct(i + 1, '!'));
-        if let (true, Some(TokenTree::Group(attribute))) = (punct(i, '#'), tokens.get(i + 1 + inner)) {
-            let body = attribute.stream().to_string().replace(' ', "");
-            i += 2 + inner;
-            if body == "test" || body.starts_with("cfg(test") {
-                while let Some(token) = tokens.get(i) {
-                    i += 1;
-                    match token {
-                        TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => break,
-                        TokenTree::Punct(punct) if matches!(punct.as_char(), ';' | ',') => break,
-                        _ => {}
-                    }
-                }
-            }
+        if let Some(after) = after_attribute(&tokens, i) {
+            i = after;
             continue;
         }
         match &tokens[i] {
             TokenTree::Group(group) => {
-                let bang = i > 0 && punct(i - 1, '!');
+                let bang = i > 0 && punct(&tokens, i - 1, '!');
                 let named = match i.checked_sub(1 + usize::from(bang)).map(|at| &tokens[at]) {
                     Some(TokenTree::Ident(ident)) if bang || group.delimiter() == Delimiter::Parenthesis => Some(ident.to_string()),
                     _ => None,
@@ -148,6 +133,31 @@ fn walk(tokens: TokenStream, call: Option<&str>, place: Option<Place>, found: &m
         }
         i += 1;
     }
+}
+
+/// Past the attribute (`#[..]`, `#![..]`) at `at`: it holds no caption. A test one hides the item after it too, up to its
+/// block or the `;` or `,` that ends it. `None` when no attribute is there.
+fn after_attribute(tokens: &[TokenTree], at: usize) -> Option<usize> {
+    if !punct(tokens, at, '#') {
+        return None;
+    }
+    let group = at + 1 + usize::from(punct(tokens, at + 1, '!'));
+    let Some(TokenTree::Group(attribute)) = tokens.get(group) else { return None };
+    let body = attribute.stream().to_string().replace(' ', "");
+    let after = group + 1;
+    if body != "test" && !body.starts_with("cfg(test") {
+        return Some(after);
+    }
+    let ends = |token: &TokenTree| match token {
+        TokenTree::Group(group) => group.delimiter() == Delimiter::Brace,
+        TokenTree::Punct(punct) => matches!(punct.as_char(), ';' | ','),
+        _ => false,
+    };
+    Some(tokens[after..].iter().position(ends).map_or(tokens.len(), |end| after + end + 1))
+}
+
+fn punct(tokens: &[TokenTree], at: usize, char: char) -> bool {
+    matches!(tokens.get(at), Some(TokenTree::Punct(punct)) if punct.as_char() == char)
 }
 
 /// A string literal's text as written; `None` for bytes, chars and numbers.

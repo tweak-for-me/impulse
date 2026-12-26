@@ -29,7 +29,7 @@ use crate::{
         kind,
         markers::HEAD_ABOVE,
         more::{More, WIDTH as MORE_WIDTH},
-        picture::{fill, picture, stand_in},
+        pictures::{fill, picture, stand_in},
         plain,
     },
     ui::{

@@ -11,6 +11,7 @@ workspace = true
 anyhow.workspace = true
 log.workspace = true
 model.workspace = true
+parking_lot.workspace = true
 ureq = { workspace = true, features = ["socks-proxy"] }
 url.workspace = true
 windows-registry.workspace = true

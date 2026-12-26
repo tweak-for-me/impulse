@@ -1,6 +1,6 @@
 ---
 paths:
-  - "crates/{keyhook,logo,topmost,tray,video,sound,capture,firewall,hidden,journal,disk,drive,fetch,pe,updater}/**"
+  - "crates/{keyhook,logo,foreground,tray,video,sound,capture,firewall,hidden,journal,disk,drive,fetch,pe,updater}/**"
 ---
 
 # Platform leaves
@@ -9,7 +9,7 @@ Small Windows and I/O crates; what each may name is `GRAPH`'s. Each is data in, 
 
 ## Invariants
 - `keyhook`: the hook runs on its own time-critical thread, never the tao/WebView2 one, and its handler returns at once: Windows removes a hook that stalls, and every app's keys wait for it. The mouse hook is on only while asked (`set_mouse`): it runs on every move.
-- `topmost`: raw-HWND calls are made outside GPUI updates.
+- `foreground`: raw-HWND calls are made outside GPUI updates.
 - `disk`: every app file is written through `replace` (a temp file, then a rename) or `stage`. A `Stored<T>` of another `VERSION` is never written; missing means the defaults. `write_sealed` files open for this Windows user only (DPAPI).
 - `fetch`: public CDNs only, https only (plain http to this machine for a test feed, never after an https hop), buffered bodies capped at `MAX_BODY`, a stream (`open`, `save`) by its caller; an error names the host, never the URL. `guarded` (plugins): every hop `allowed`, public addresses only, no proxy, no headers but the user agent. Every other agent, `drive`'s too, is a `Proxied`: the proxy in force (the user's, the environment's, Windows'), this machine direct; an error never quotes a proxy address (it may hold a password).
 - `drive`: scope `drive.appdata` (no file of the user's in reach); only the refresh token is kept, sealed. The client secret comes with a release build (`IMPULSE_GOOGLE_CLIENT_SECRET`) and never lives in Git. An error's detail is the status and Google's reason code, never a body. `shell` never names `drive`; `app` composes it.
@@ -23,7 +23,6 @@ Small Windows and I/O crates; what each may name is `GRAPH`'s. Each is data in, 
 - `keyhook`: a key the hook hides is gone from raw input too, a button or a notch is not (measured on Windows 11): a game reading raw input still gets a click we hide.
 - `tray::claim` is the single-instance mutex, skipped by `app` in a debug build; an update's restart is waited for, not woken.
 - A `WindowIcon` lives while its window shows it: the next is set before the old drops. The tray keeps its own copy of the picture.
-- `topmost::exclusive` is the session's state and lags; `cloak` falls back to a layered window where DWM cannot be read (Wine).
 - `capture::window` misses a topmost window over the target; a layer drawn into its frame is in it.
 - `firewall::reach`: a rule scoped to a service, package, user, interface or another address than the served one counts for nothing (a VPN's allow-all must not read as open).
 - `fetch`: a 304 from GitHub names an encoding with no body, so a 304's body is left unread; WSAEACCES (10013) is a firewall's or antivirus's block (`Trouble::NetworkBlocked`). ureq's own Windows proxy (`win-system-proxy`) is read once and fails on `http=...;https=...`: the registry is read per request instead. A setup script (PAC) is not read.
@@ -33,5 +32,6 @@ Small Windows and I/O crates; what each may name is `GRAPH`'s. Each is data in, 
 
 ## Decisions
 - `keyhook` chords match as Wand's: the longest active chord wins, a chord bound twice fires both.
+- Under Proton `impulse-proton` ends Impulse with its game through `tray::quit` (`--quit`), a kill only if that fails: an update is put in place, and the last edits are saved, at a quit alone.
 - The update feed is the publisher: the digest vouches for the transport, not the feed; another feed is the user's choice.
 - `sound` ships no files: its WAVs are made in memory once.

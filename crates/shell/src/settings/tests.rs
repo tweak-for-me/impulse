@@ -79,6 +79,16 @@ fn smooth_scrolling_defaults_to_35_and_respects_saved_values() {
 }
 
 #[test]
+fn the_scroll_speed_is_windows_own_until_set_and_stays_within_its_bounds() {
+    assert_eq!(Prefs::default().scroll_speed(), 100);
+    assert!(!serde_json::to_string(&Prefs::default()).unwrap().contains("scroll_speed"));
+    for (saved, speed) in [(0, 50), (250, 250), (9000, 400)] {
+        let prefs: Prefs = serde_json::from_str(&format!(r#"{{"scroll_speed":{saved}}}"#)).unwrap();
+        assert_eq!(prefs.scroll_speed(), speed);
+    }
+}
+
+#[test]
 fn the_array_an_older_build_saved_as_sounds_is_ignored() {
     let prefs: Prefs = serde_json::from_str(r#"{"sounds":["toggle"]}"#).unwrap();
     assert!(prefs.cues.plays(Cue::Button));
@@ -86,13 +96,10 @@ fn the_array_an_older_build_saved_as_sounds_is_ignored() {
 
 #[test]
 fn load_language_picks_only_the_active_shipped_override() {
-    let dir = std::env::temp_dir().join(format!("impulse-settings-locale-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
     std::fs::write(dir.join("fr.ftl"), "off = Arrêt\n").unwrap();
 
-    assert_eq!(load_language(&dir, Language::find("fr").unwrap()).as_deref(), Some("off = Arrêt\n"));
-    assert!(load_language(&dir, Language::find("de").unwrap()).is_none());
-
-    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(load_language(dir, Language::find("fr").unwrap()).as_deref(), Some("off = Arrêt\n"));
+    assert!(load_language(dir, Language::find("de").unwrap()).is_none());
 }

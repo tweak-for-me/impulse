@@ -7,7 +7,7 @@ use tweak_ui::{
     widgets::{Anchor, Anchored, anchor, eyebrow},
 };
 
-use super::view::row;
+use super::row;
 use crate::ui::text::t;
 
 /// A fold of Appearance: one a setting sits in is opened before the setting is shown.

@@ -72,7 +72,7 @@ impl FirstRunView {
         let browse = button(("first-folder", at), t(cx, pick), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(cx.listener(
             move |_, _, window, cx| {
                 choose_folder(window, cx, move |view: &mut Self, path, _, cx| {
-                    view.folders.update(cx, |folders, cx| folders.set(at, &path.to_string_lossy(), cx));
+                    view.folders.update(cx, |folders, cx| folders.choose(at, path, cx));
                 });
             },
         ));

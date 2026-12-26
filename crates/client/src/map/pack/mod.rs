@@ -1,6 +1,9 @@
 //! The `.impack` file: a zip of `pack.json` (`state::Pack`), `progress.json` when asked for, and `media/<name>`, the
 //! files its pins and icons show, stored as they are. Blocking; read in place, never extracted.
 
+#[cfg(test)]
+mod tests;
+
 use std::{
     fs::File,
     io::{self, BufReader, Read, Write},
@@ -128,6 +131,3 @@ impl Archive {
         Some(self.0.by_index_data(self.0.index_for_name(name)?).ok()?.size())
     }
 }
-
-#[cfg(test)]
-mod tests;

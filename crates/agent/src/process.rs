@@ -1,7 +1,7 @@
 //! Finding the game's process by its `Rule`, taking the one its `Pick` names if several match.
 
 use std::{
-    io, mem,
+    io,
     path::{Path, PathBuf},
     ptr, thread,
     time::{Duration, Instant},
@@ -116,7 +116,11 @@ async fn poll(rule: &Rule, within: Option<Duration>) -> Result<Option<Process>> 
 
 /// The matching process the rule's `Pick` names, at any age (blocking).
 pub(crate) fn find(rule: &Rule) -> Result<Option<Candidate>> {
-    Ok(pick(running()?, rule, |process| takes(process, &rule.target)))
+    Ok(named(running()?, rule))
+}
+
+pub(crate) fn named(running: Vec<Candidate>, rule: &Rule) -> Option<Candidate> {
+    pick(running, rule, |process| takes(process, &rule.target))
 }
 
 // Ranked before the age is checked: a small old helper in the game's folder is not the game starting up.
@@ -162,7 +166,7 @@ fn command_line(target: &Process) -> Result<String> {
 }
 
 /// Every process we may look at (blocking). Protected ones are skipped.
-fn running() -> Result<Vec<Candidate>> {
+pub(crate) fn running() -> Result<Vec<Candidate>> {
     Ok(pids()?.into_iter().filter_map(candidate).collect())
 }
 
@@ -294,9 +298,7 @@ fn candidate(pid: u32) -> Option<Candidate> {
     }
     let age = Duration::from_nanos(now().saturating_sub(process.created) * 100);
 
-    // SAFETY: zeroed counters of the declared size.
-    let mut memory: PROCESS_MEMORY_COUNTERS = unsafe { mem::zeroed() };
-    memory.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    let mut memory = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
     // SAFETY: the guard holds a live process handle and `memory` is a valid output of size `cb`.
     let known = unsafe { GetProcessMemoryInfo(handle.0, &mut memory, memory.cb) } != 0;
     let working_set = if known { memory.WorkingSetSize } else { 0 };

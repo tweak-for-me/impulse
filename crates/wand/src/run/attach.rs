@@ -1,13 +1,13 @@
 //! The one call from "this game process" to "a trainer running in it".
 
-use std::{path::Path, time::Duration};
+use std::{iter, path::Path, time::Duration};
 
 use agent::Image;
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use blocking::unblock;
 use futures::{
     TryFutureExt,
-    channel::mpsc::Receiver,
+    channel::{mpsc::Receiver, oneshot},
     future::{self, BoxFuture, Either, FutureExt},
 };
 use model::{Failure, FailureKind, Process};
@@ -21,7 +21,7 @@ use crate::{
     binary,
     install::{PUBLISHERS, binaries, trainer_host},
     texts::{SERVICE_SILENT, SERVICE_TAKEN, text},
-    tophat::{Event, Outcome, Run, Server, Session, within},
+    tophat::{Channel, Event, Outcome, Run, Server, Session, within},
     trainer::Activate,
 };
 
@@ -84,37 +84,18 @@ impl model::Session for Attached {
 /// `trainerlib` is the directory of Wand's service and plugin DLLs. Every DLL is checked before
 /// it enters the game. Dropping the returned session ends it; `stop` is the clean way.
 pub async fn attach(server: &Server, trainerlib: &Path, game: Game<'_>) -> Result<(Attached, Receiver<Event>)> {
-    let Game { process, version, activate, .. } = &game;
+    let Game { process, version, variables, activate, .. } = game;
     log::debug!("attach: {} (pid {}), game version {version}, activate.flags {}", process.path.display(), process.pid, activate.0);
-    let (service, plugin, trainer, host) = {
-        let (trainerlib, trainer, process) = (trainerlib.to_owned(), game.trainer.to_owned(), game.process.clone());
-        let (hash, external) = (game.trainer_hash.to_owned(), game.activate.external_host());
-        unblock(move || {
-            let (service, plugin, trainer) = (|| -> Result<_> {
-                let trainer = Image::open(&trainer, PUBLISHERS)?;
-                // The download was checked earlier; the file may have been swapped before it was locked.
-                let found = binary::hash_of(trainer.path()).context("cannot read the trainer")?;
-                ensure!(found.eq_ignore_ascii_case(&hash), "the trainer on disk does not match its hash");
-                // Of the trainer's architecture; the injection checks it against the game's.
-                let [service, plugin] = binaries(&trainerlib, trainer.x64());
-                let (service, plugin) = (Image::open(&service, PUBLISHERS)?, Image::open(&plugin, PUBLISHERS)?);
-                Ok((service, plugin, trainer))
-            })()
-            .map_err(unless_marked(FailureKind::LoadFailed))?;
-            let host = external.then(|| TrainerHost::start(&trainer_host(&trainerlib, trainer.x64()), &process)).transpose()?;
-            Ok::<_, anyhow::Error>((service, plugin, trainer, host))
-        })
-        .await?
-    };
+    let (Files { service, plugin, trainer }, host) = open(trainerlib, &game).await?;
     // The service goes into the host when there is one; the trainer always works on the game.
-    let target = host.as_ref().map_or(game.process, |host| &host.process).clone();
+    let target = host.as_ref().map_or(process, |host| &host.process).clone();
 
     // A trainer stopped a moment ago may still be tearing its service down in this process. Apart from the
     // injection: a run dropped while it waits injects nothing. One still there goes on anyway: a service that never
     // dialed in does not keep ours out, one with a live session (another app's) does.
     let torn_down = format!(r"Local\TophatService_TeardownComplete_{}", target.pid);
     let taken = unblock(move || agent::signaled(&torn_down, TEARDOWN_WITHIN)).await.inspect_err(|e| log::warn!("{e:#}")).is_err();
-    let held = hold(game.process, game.activate).await?;
+    let held = hold(process, activate).await?;
 
     let client_id = Uuid::new_v4().to_string();
     // Before the injection: the service dials in as soon as it starts.
@@ -128,32 +109,73 @@ pub async fn attach(server: &Server, trainerlib: &Path, game: Game<'_>) -> Resul
     .await
     .map_err(unless_marked(FailureKind::LoadFailed))?;
 
-    // The game or the host gone ends the wait for the service; the game first, as the host goes with it.
-    let watched: Vec<Process> = [Some(game.process), host.as_ref().map(|host| &host.process)].into_iter().flatten().cloned().collect();
-    let exit = unblock(move || agent::exit(&watched)).await?;
-    let channel = match within(&server.runtime, DIAL_IN_WITHIN, future::select(waiting, exit)).await {
-        Some(Either::Left((channel, _))) => channel.context("the server dropped the service")?,
-        Some(Either::Right((process, _))) => {
-            let gone = anyhow!("{} exited before the trainer's service dialed in", process.path.display());
-            return Err(if process == *game.process { gone.context(Failure::new(FailureKind::GameExited)) } else { gone });
-        }
-        None => {
-            let silent = if taken {
-                Failure::new(FailureKind::LoadFailed).saying(text(SERVICE_TAKEN))
-            } else {
-                // Seen with an outdated Wand.
-                Failure::new(FailureKind::SetupNeeded).saying(text(SERVICE_SILENT))
-            };
-            return Err(anyhow!("the service from {} did not dial in", trainerlib.display()).context(silent));
-        }
+    let Some(channel) = dial_in(server, waiting, process, host.as_ref()).await? else {
+        let silent = if taken {
+            Failure::new(FailureKind::LoadFailed).saying(text(SERVICE_TAKEN))
+        } else {
+            // Seen with an outdated Wand.
+            Failure::new(FailureKind::SetupNeeded).saying(text(SERVICE_SILENT))
+        };
+        bail!(anyhow!("the service from {} did not dial in", trainerlib.display()).context(silent));
     };
     let (session, events) = Session::open(server.runtime.clone(), channel, &client_id);
-    let run = Run { process_id: game.process.pid, game_version: game.version, trainer, variables: game.variables };
+    let run = Run { process_id: process.pid, game_version: version, trainer, variables };
     session.start(plugin, run).await.map_err(unless_marked(FailureKind::TrainerFailed))?;
     if let Some(held) = held {
-        held.ready(game.activate.resume()).await.context("cannot let the game go after the trainer's setup")?;
+        held.ready(activate.resume()).await.context("cannot let the game go after the trainer's setup")?;
     }
     Ok((Attached { session, _service: service, _host: host }, events))
+}
+
+/// What goes into the game, each file checked and locked against a swap.
+struct Files {
+    service: Image,
+    plugin: Image,
+    trainer: Image,
+}
+
+impl Files {
+    fn open(trainerlib: &Path, trainer: &Path, hash: &str) -> Result<Self> {
+        let trainer = Image::open(trainer, PUBLISHERS)?;
+        // The download was checked earlier; the file may have been swapped before it was locked.
+        let found = binary::hash_of(trainer.path()).context("cannot read the trainer")?;
+        ensure!(found.eq_ignore_ascii_case(hash), "the trainer on disk does not match its hash");
+        // Of the trainer's architecture; the injection checks it against the game's.
+        let [service, plugin] = binaries(trainerlib, trainer.x64());
+        Ok(Self { service: Image::open(&service, PUBLISHERS)?, plugin: Image::open(&plugin, PUBLISHERS)?, trainer })
+    }
+}
+
+/// The run's files, and the external host when the trainer asks for one.
+async fn open(trainerlib: &Path, game: &Game<'_>) -> Result<(Files, Option<TrainerHost>)> {
+    let (trainerlib, trainer, hash) = (trainerlib.to_owned(), game.trainer.to_owned(), game.trainer_hash.to_owned());
+    let (process, external) = (game.process.clone(), game.activate.external_host());
+    unblock(move || {
+        let files = Files::open(&trainerlib, &trainer, &hash).map_err(unless_marked(FailureKind::LoadFailed))?;
+        let host = external.then(|| TrainerHost::start(&trainer_host(&trainerlib, files.trainer.x64()), &process)).transpose()?;
+        Ok((files, host))
+    })
+    .await
+}
+
+/// The service's stream once it dials in; `None` when it stays silent. The game or the host gone ends the wait.
+async fn dial_in(
+    server: &Server,
+    waiting: oneshot::Receiver<Channel>,
+    game: &Process,
+    host: Option<&TrainerHost>,
+) -> Result<Option<Channel>> {
+    // The game first, as the host goes with it.
+    let watched: Vec<Process> = iter::once(game).chain(host.map(|host| &host.process)).cloned().collect();
+    let exit = unblock(move || agent::exit(&watched)).await?;
+    match within(&server.runtime, DIAL_IN_WITHIN, future::select(waiting, exit)).await {
+        None => Ok(None),
+        Some(Either::Left((channel, _))) => Ok(Some(channel.context("the server dropped the service")?)),
+        Some(Either::Right((process, _))) => {
+            let gone = anyhow!("{} exited before the trainer's service dialed in", process.path.display());
+            Err(if process == *game { gone.context(Failure::new(FailureKind::GameExited)) } else { gone })
+        }
+    }
 }
 
 /// Marks an error `kind` unless a step inside marked it already.

@@ -6,20 +6,21 @@ mod inject;
 mod trainer_host;
 
 use std::{
+    future::ready,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::Arc,
 };
 
 use anyhow::{Context, Result, anyhow};
 use blocking::unblock;
 use futures::{FutureExt, StreamExt, future::BoxFuture};
 use model::{Attach, Failure, FailureKind, Live, Origin, Process};
+use parking_lot::Mutex;
 
 use self::attach::{Game, attach};
 use crate::{
     binary,
-    install::{PUBLISHERS, folder::Setting},
-    lock,
+    install::{PUBLISHERS, folder::Setting, trainer_caches},
     proxy::{self, Proxy},
     texts::{ACTIVATE_UNSUPPORTED, FOLDER_UNSET, PROXY_FAILED, PROXY_MISSING, PROXY_RESTART, text},
     tophat::{Event, Server},
@@ -45,8 +46,31 @@ impl Host {
         Arc::new(Runner { host: self.clone(), load })
     }
 
+    /// What a run needs before the game is up (blocking). Refused before anything is downloaded.
+    fn prepare(&self, load: Load) -> Result<Prepared> {
+        let Load { variables, binary, proxy, activate } = load;
+        let unsupported = |why: String| anyhow!(why).context(Failure::new(FailureKind::Unsupported));
+        let Binary { url, hash } = binary.map_err(unsupported)?;
+        let proxy = proxy.map_err(unsupported)?;
+        let unset = || Failure::new(FailureKind::SetupNeeded).saying(text(FOLDER_UNSET));
+        let install = self.folder.install().context("Wand's folder is not set").with_context(unset)?;
+        let server = self.server()?;
+        let trainer = binary::ensure(&self.data_dir, &trainer_caches(), &url, &hash)?;
+        dumps::prepare(&self.data_dir);
+        Ok(Prepared {
+            server,
+            trainerlib: install.trainerlib(),
+            trainer,
+            hash,
+            variables,
+            proxy: proxy.map(|proxy| (proxy, install.game_launcher())),
+            activate,
+            dump_base: self.data_dir.clone(),
+        })
+    }
+
     fn server(&self) -> Result<Arc<Server>> {
-        let mut server = lock(&self.server);
+        let mut server = self.server.lock();
         if let Some(server) = &*server {
             return Ok(server.clone());
         }
@@ -63,31 +87,9 @@ struct Runner {
 
 impl model::Runner for Runner {
     fn prepare(&self) -> BoxFuture<'_, Answer<Box<dyn Attach>>> {
+        let (host, load) = (self.host.clone(), self.load.clone());
         async move {
-            let Load { variables, binary, proxy, activate } = &self.load;
-            let unsupported = |why: &String| anyhow!("{why}").context(Failure::new(FailureKind::Unsupported));
-            let Binary { url, hash } = binary.clone().map_err(|why| unsupported(&why))?;
-            let proxy = proxy.clone().map_err(|why| unsupported(&why))?;
-            let folder = self.host.folder.clone();
-            let install = unblock(move || folder.install()).await;
-            let unset = || Failure::new(FailureKind::SetupNeeded).saying(text(FOLDER_UNSET));
-            let install = install.context("Wand's folder is not set").context(unset())?;
-            let proxy = proxy.map(|proxy| (proxy, install.game_launcher()));
-            let server = self.host.server()?;
-            let data_dir = self.host.data_dir.clone();
-            let trainer = {
-                let hash = hash.clone();
-                unblock(move || binary::ensure(&data_dir, &crate::install::trainer_caches(), &url, &hash)).await?
-            };
-            let dump_base = self.host.data_dir.clone();
-            unblock({
-                let dump_base = dump_base.clone();
-                move || dumps::prepare(&dump_base)
-            })
-            .await;
-            let trainerlib = install.trainerlib();
-            let variables = variables.clone();
-            let prepared = Prepared { server, trainerlib, trainer, hash, variables, proxy, activate: *activate, dump_base };
+            let prepared = unblock(move || host.prepare(load)).await?;
             Ok(Box::new(prepared) as Box<dyn Attach>)
         }
         .boxed()
@@ -130,35 +132,47 @@ impl Attach for Prepared {
 
     fn attach(self: Box<Self>, process: Process, build: Option<u32>) -> BoxFuture<'static, Answer<Live>> {
         async move {
-            let (trainer, trainer_hash, variables) = (&self.trainer, &self.hash, &self.variables);
-            let activate = self.activate;
-            let version = build.unwrap_or(0);
-            let game = Game { process: &process, version, trainer, trainer_hash, variables, activate, dump_base: &self.dump_base };
-            let (attached, events) = attach(&self.server, &self.trainerlib, game).await.map_err(|e| {
-                let failure = Failure::from(e);
-                match failure.kind {
-                    // Started elsewhere, the game runs the anti-cheat our start avoids.
-                    FailureKind::Protected if self.proxy.is_some() => failure.saying(text(PROXY_RESTART)),
-                    // The classic loader takes this trainer, which may be why it failed.
-                    FailureKind::Internal | FailureKind::LoadFailed | FailureKind::TrainerFailed if activate.classic() => {
-                        let detail = format!("{} (activate.flags {})", failure.detail, activate.0);
-                        Failure { detail, ..failure.saying(text(ACTIVATE_UNSUPPORTED)) }
-                    }
-                    _ => failure,
-                }
-            })?;
-            let events = events.filter_map(|event| async move {
-                match event {
-                    // The trainer logs every position asked for, a line per variable.
-                    Event::Log(text) if text.contains("wm_coord_") => None,
-                    Event::Log(text) => Some(model::Event::Log(text)),
-                    Event::Status(text) => Some(model::Event::Status(text)),
-                    Event::Value { name, value, .. } if !name.starts_with("wm_") => Some(model::Event::Value { key: name, value }),
-                    _ => None,
-                }
-            });
-            Ok(Live { session: Box::new(attached), events: events.boxed() })
+            let game = Game {
+                process: &process,
+                version: build.unwrap_or(0),
+                trainer: &self.trainer,
+                trainer_hash: &self.hash,
+                variables: &self.variables,
+                activate: self.activate,
+                dump_base: &self.dump_base,
+            };
+            let attached = attach(&self.server, &self.trainerlib, game).await;
+            let (session, events) = attached.map_err(|e| self.explained(e.into()))?;
+            Ok(Live { session: Box::new(session), events: events.filter_map(|event| ready(told(event))).boxed() })
         }
         .boxed()
+    }
+}
+
+impl Prepared {
+    /// `failure` of an attach, with what this run knows of its cause.
+    fn explained(&self, failure: Failure) -> Failure {
+        match failure.kind {
+            // Started elsewhere, the game runs the anti-cheat our start avoids.
+            FailureKind::Protected if self.proxy.is_some() => failure.saying(text(PROXY_RESTART)),
+            // The classic loader takes this trainer, which may be why it failed.
+            FailureKind::Internal | FailureKind::LoadFailed | FailureKind::TrainerFailed if self.activate.classic() => {
+                let detail = format!("{} (activate.flags {})", failure.detail, self.activate.0);
+                Failure { detail, ..failure.saying(text(ACTIVATE_UNSUPPORTED)) }
+            }
+            _ => failure,
+        }
+    }
+}
+
+/// What a run tells of the trainer's `event`.
+fn told(event: Event) -> Option<model::Event> {
+    match event {
+        // The trainer logs every position asked for, a line per variable.
+        Event::Log(text) if text.contains("wm_coord_") => None,
+        Event::Log(text) => Some(model::Event::Log(text)),
+        Event::Status(text) => Some(model::Event::Status(text)),
+        Event::Value { name, value, .. } if !name.starts_with("wm_") => Some(model::Event::Value { key: name, value }),
+        _ => None,
     }
 }

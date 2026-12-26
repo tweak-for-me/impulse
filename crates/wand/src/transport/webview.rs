@@ -43,6 +43,9 @@ const WINE_FEATURES_OFF: &str = ",ForceSWDCompWhenDCompFallbackRequired";
 // broker cannot set its sandboxed children up: each dies at once and no page loads.
 const WINE_ARGS: &str = " --no-sandbox";
 
+/// How long a busy profile is waited for.
+const BUSY: Duration = Duration::from_secs(90);
+
 // Fields drop in order: the WebView closes before its window.
 pub(super) struct Browser {
     webview: WebView,
@@ -61,37 +64,25 @@ impl Browser {
         hear: impl Fn(&str, &[u8]) + Clone + Send + Sync + 'static,
         died: impl Fn() + Clone + 'static,
     ) -> Result<Self> {
-        const ERROR_BUSY: i32 = 0x800700AA_u32 as i32;
-        let deadline = Instant::now() + Duration::from_secs(90);
-        let mut busy = false;
+        let deadline = Instant::now() + BUSY;
+        let mut waiting = false;
         loop {
-            match build(data_dir, target, hear.clone(), died.clone()) {
-                Err(e)
-                    if Instant::now() < deadline
-                        && matches!(e.downcast_ref(), Some(wry::Error::WebView2Error(WindowsError(w))) if w.code().0 == ERROR_BUSY) =>
-                {
-                    if !busy {
-                        log::warn!("WebView2 profile is busy, retrying for up to 90 s");
-                        busy = true;
-                    }
-                    thread::sleep(Duration::from_secs(1));
-                }
-                Err(e) => {
-                    log::error!("WebView2 failed to start: {e:#}");
-                    // Asked only after a failure: a start that works never needs the runtime's version.
-                    return Err(match wry::webview_version() {
-                        Ok(_) => e,
-                        Err(missing) => {
-                            log::warn!("WebView2 Runtime not found: {missing}");
-                            e.context(Failure::new(FailureKind::NoBrowser))
-                        }
-                    });
-                }
+            let e = match build(data_dir, target, hear.clone(), died.clone()) {
                 Ok(browser) => {
                     log::debug!("WebView2 started");
                     return Ok(browser);
                 }
+                Err(e) => e,
+            };
+            if !is_busy(&e) || Instant::now() >= deadline {
+                log::error!("WebView2 failed to start: {e:#}");
+                return Err(explained(e));
             }
+            if !waiting {
+                log::warn!("WebView2 profile is busy, retrying for up to {} s", BUSY.as_secs());
+                waiting = true;
+            }
+            thread::sleep(Duration::from_secs(1));
         }
     }
 
@@ -122,6 +113,20 @@ impl Browser {
     pub fn hide(&self) {
         self.window.set_visible(false);
     }
+}
+
+/// Whether another browser still holds the profile.
+fn is_busy(e: &anyhow::Error) -> bool {
+    const ERROR_BUSY: i32 = 0x800700AA_u32 as i32;
+    matches!(e.downcast_ref(), Some(wry::Error::WebView2Error(WindowsError(e))) if e.code().0 == ERROR_BUSY)
+}
+
+/// `e` of a start, told apart when the runtime is missing. Asked only after a failure: a start that works never needs the
+/// runtime's version.
+fn explained(e: anyhow::Error) -> anyhow::Error {
+    let Err(missing) = wry::webview_version() else { return e };
+    log::warn!("WebView2 Runtime not found: {missing}");
+    e.context(Failure::new(FailureKind::NoBrowser))
 }
 
 // COM: WebViewBuilder::build runs CoInitializeEx(STA) on this thread, and tao skips OLE with drag and drop off.
@@ -232,17 +237,15 @@ mod tests {
 
     #[test]
     fn the_bridge_page_is_named_by_its_content_and_older_pages_go() {
-        let dir = std::env::temp_dir().join(format!("impulse-bridge-page-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         for old in ["bridge.html", "bridge-0.html", "session.bin"] {
             fs::write(dir.join(old), b"old").unwrap();
         }
-        let file = bridge_file(&dir).unwrap();
-        assert_eq!((bridge_file(&dir).unwrap(), fs::read_to_string(&file).unwrap()), (file.clone(), BRIDGE.to_owned()));
-        let mut names: Vec<_> = fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        let file = bridge_file(dir).unwrap();
+        assert_eq!((bridge_file(dir).unwrap(), fs::read_to_string(&file).unwrap()), (file.clone(), BRIDGE.to_owned()));
+        let mut names: Vec<_> = fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().file_name()).collect();
         names.sort();
         assert_eq!(names, [file.file_name().unwrap().to_owned(), "session.bin".into()]);
-        fs::remove_dir_all(dir).unwrap();
     }
 }
