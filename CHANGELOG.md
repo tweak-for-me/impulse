@@ -3,56 +3,62 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
-## [Unreleased]
+## [0.16.0] - 2026-12-26
 
-### Mods and games
+### Games
 
-- Impulse waits 3 minutes for a game to start, not 45 seconds: time to press Play in a launcher of its own, like REDlauncher in Cyberpunk 2077. (#123)
-- Impulse can't find the game? Pick its process yourself: Choose process while it waits, or Process in ⋯. It is remembered for the game, and Auto takes it back. (#123)
-- Games of the new Epic Games Launcher are listed: it keeps them in another place than the old one.
-- Every installed EA game is listed, also one with no trainer yet, and Impulse starts it through the EA app.
-- Games from Amazon Games are listed too.
-- A game you installed, removed or updated while Impulse was open shows up when you come back to it.
-- Attach lights up in V Rising once your world runs: its trainer is for the server the game starts in the background. (#131)
-- Game source in ⋯ lists where the game can run from: every launcher that has it installed, then your own .exe. Point at a row to open its folder or remove your .exe.
-- Add game shows each store's icon, and GOG too without GOG Galaxy: it opens the game's search on gog.com.
-- Change trainer lists the trainer of your game's own store first. If you use another store's instead, the game's page marks it with a warning. (#123)
-- A mod with several hotkeys shows how many it has. Point at the number to see them all, and which ones clash.
-- The game with a running trainer stands out in the list: its row is tinted, with a bright edge.
-- Row numbers are one setting for all games, in the app and in the overlay: the # button above the mods, now in the overlay too.
-- Press the mouse wheel over a list to scroll it like in a browser: the farther you move the pointer, the faster it goes. Click to stop.
-- Scroll speed in the settings of Appearance: how far the mouse wheel goes, from half to four times.
-- Sources in Settings has a tab for Wand and one for Cheat Engine, each with all of its own: its switch, components, folder and your tables. The Wand tab shows your account too.
-- Pick the version of Wand's trainer files on the Wand tab: any that Wand has installed, or Impulse's own copy, which it downloads and updates without Wand. Newer files show up there by themselves.
-- Sign out of your Wand account in Impulse, on the Wand tab. Wand itself stays signed in, and Impulse does not take its sign-in again until you say so.
-- The sign-in window no longer opens by itself: a small note offers it, or to turn Wand off, and stays until you answer. The title bar no longer shows your name.
-- Scrolling the mods no longer changes a slider under the pointer. The wheel moves a slider only in the mod you selected.
-- A collection can have a hotkey: click the collection, then Hotkey next to Edit. A note over the game says whether it is on.
+- Impulse waits 3 minutes for a game to start, not 45 seconds. That leaves time to press Play in a launcher like REDlauncher. (#123)
+- If Impulse can't find the game, pick its process yourself with Choose process, or with Process in ⋯. Impulse remembers it for that game. (#123)
+- The library lists games from the new Epic Games Launcher and Amazon Games, and every installed EA game.
+- Games you install, remove or update while Impulse is open show up when you come back to it.
+- Attach lights up in V Rising once your world runs. (#131)
+- Game source in ⋯ lists every launcher that has the game installed, and your own .exe.
+- Add game shows each store's icon, and finds games on gog.com without GOG Galaxy.
+- Change trainer lists the trainer for your store first. The game's page warns you when you use another store's. (#123)
+- The game with a running trainer stands out in the list.
+
+### Mods
+
+- A collection can have a hotkey. Click the collection, then Hotkey next to Edit.
 - With Save on, right-click a mod and pick Never save to keep it out of the next start.
+- A mod with several hotkeys shows how many it has. Point at the number to see them and which ones clash.
+- Scrolling the mods no longer changes a slider under the pointer. The wheel moves a slider only in the mod you selected.
+- Row numbers are one setting for all games, in the app and in the overlay.
 
 ### Overlay
 
-- The in-game overlay is our own now, no longer Wand's. Impulse downloads it by itself, about 1.5 MB, keeps it up to date and tells you when it does. An antivirus may ask about its DLL.
-- The first start asks if you want the overlay. Without it nothing of it is downloaded.
-- Press a mod's hotkey or change it from the phone, and a small note at the edge of the screen says what it is at now: on, off, its value, or that the game did not take it. Turn it off in the settings of Notifications.
-- A narrow Mods window keeps its toolbar on one line, leaves more room for collections, and still shows which mods belong to which.
+- The in-game overlay is our own now, not Wand's. Impulse downloads it (about 1.5 MB) and keeps it up to date. Your antivirus may ask about its DLL.
+- The first start asks if you want the overlay. If you don't, its DLL is not downloaded.
+- After a mod's hotkey or a change from the phone, a small note at the edge of the screen shows what the mod is at now. You can turn it off in the settings of Notifications.
+- A narrow Mods window keeps its toolbar on one line and leaves more room for collections.
+
+### Sources
+
+- Sources in Settings has a tab for Wand and one for Cheat Engine.
+- On the Wand tab you can pick the version of Wand's trainer files. Take them from the installed Wand, or let Impulse download and update its own copy.
+- You can sign out of your Wand account in Impulse. Wand itself stays signed in.
+- The sign-in window no longer opens by itself. A small note offers it and stays until you answer.
+- The title bar no longer shows your name.
 
 ### App
 
-- The default theme is the black one with an emerald accent now. The lime one before it is Acid HUD in the settings of Appearance. Yours stays if you picked or changed one.
-- Reset in Appearance goes back to the preset you started from, not always to the default.
+- The default theme is now black with an emerald accent. The old lime one is called Acid HUD. A theme you picked or changed stays as it is.
+- Reset in Appearance goes back to the preset you started from.
+- Press the mouse wheel over a list to scroll it like in a browser.
+- Scroll speed in Appearance sets how far the mouse wheel goes.
+- All 17 languages are fully translated.
 
 ### Linux
 
-- Impulse stays when a game opens a launcher first, like the Paradox one in Hearts of Iron IV, and attaches once you press Play there.
-- Impulse is in the app menu. Open it with no game running and press Launch + Attach: Steam starts the game, and Impulse comes back beside it with the trainer attached. Run the install command again to get it.
-- Opened while a game runs, it attaches to that game: no compatibility tool needed. It closes when you quit the game. (#118)
-- Cheat Engine tables work on Linux: turn Cheat Engine on in Settings.
-- WebView2 is installed once for all games, not again for each one: it saves over a gigabyte and a minute or two per game.
-- An update installs when you quit Impulse: Restart now is not offered on Linux.
-- A game that does not run there says how to attach to it: quit Impulse, start the game, then open Impulse beside it.
-- A trainer that has to launch the game itself says that this does not work on Linux. Its launch failed there and asked to close the game first.
-- Clips on maps play instead of showing colour bars: the installer asks Steam to turn on H.264 video. Installed before? Run it again, or `steam steam://unlockh264/`, then restart Steam.
+- Impulse stays open when a game starts a launcher first, like Hearts of Iron IV, and attaches once you press Play there.
+- Impulse is in the app menu. Press Launch + Attach there, Steam starts the game, and Impulse comes back beside it with the trainer attached. Run the install command again to get it.
+- Open Impulse while a game runs and it attaches to that game, with no compatibility tool. It closes when you quit the game. (#118)
+- Cheat Engine tables work. Turn Cheat Engine on in Settings.
+- WebView2 is installed once for all games. That saves over a gigabyte and a minute or two per game.
+- Updates install when you quit Impulse.
+- If a game can't be started from Impulse, its page says how to attach to it.
+- A trainer that has to launch the game itself now says that this does not work on Linux.
+- Clips on maps play. If you installed Impulse before, run the install command again and restart Steam.
 
 ## [0.15.0] - 2026-12-24
 
