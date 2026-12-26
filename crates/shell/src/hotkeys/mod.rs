@@ -30,7 +30,6 @@ use futures::channel::mpsc;
 use gpui_kit::{App, Context, Entity, EventEmitter, Task, Window};
 use i18n::Arg;
 use model::{Key, Ref};
-use tweak_ui::widgets::toast;
 
 use crate::{
     input::Input,
@@ -38,8 +37,9 @@ use crate::{
     run::{RunEvent, Runs},
     trainer::{TrainerEvent, Trainers},
     ui::{
-        key, say,
-        text::{Texts, t, tf},
+        assets::Icon,
+        key, say_undo,
+        text::{Texts, tf},
     },
 };
 
@@ -356,7 +356,7 @@ impl Hotkeys {
         let Some(adapted) = adapted else { return };
         let said = tf(cx, key::CHEATS_NUMPAD_MOVED, &[("count", Arg::Num(adapted.moved as f64))]);
         let (hotkeys, adapted) = (cx.weak_entity(), Cell::new(Some(adapted)));
-        let note = toast(said).action(t(cx, key::PAGE_UNDO), move |_, cx| {
+        say_undo(said, Icon::Keyboard, window, cx, move |cx| {
             let Some(adapted) = adapted.take() else { return };
             hotkeys
                 .update(cx, |hotkeys, cx| {
@@ -366,7 +366,6 @@ impl Hotkeys {
                 })
                 .ok();
         });
-        say(note, window, cx);
     }
 
     /// Lays the store's choices over the sheets of `held`, then `refire`.

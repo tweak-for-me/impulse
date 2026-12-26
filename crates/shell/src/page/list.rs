@@ -3,7 +3,6 @@
 use client::library::GameId;
 use gpui_kit::{App, Entity, Window, prelude::*};
 use i18n::Arg;
-use tweak_ui::widgets::toast;
 
 use super::owners::Owners;
 use crate::{
@@ -11,10 +10,7 @@ use crate::{
     library::{Actions, Library, Marks, Played, Sidebar},
     run::{RunEvent, Runs},
     trainer::{GameMarksChanged, Trainers},
-    ui::{
-        key, say,
-        text::{t, tf},
-    },
+    ui::{assets::Icon, key, say_undo, text::tf},
 };
 
 pub(super) fn sidebar(owners: &Owners, help: &Entity<Help>, actions: Actions, window: &mut Window, cx: &mut App) -> Entity<Sidebar> {
@@ -66,8 +62,8 @@ pub(super) fn toggle_hidden(library: &Entity<Library>, trainers: &Entity<Trainer
     trainers.update(cx, |trainers, cx| trainers.set_hidden(id, hide, cx));
     let Some(name) = library.read(cx).game(id).filter(|_| hide).map(|game| game.name.clone()) else { return };
     let (trainers, id) = (trainers.clone(), id.clone());
-    let note = toast(tf(cx, key::PAGE_HIDDEN, &[("name", Arg::Str(&name))])).action(t(cx, key::PAGE_UNDO), move |_, cx| {
+    let title = tf(cx, key::PAGE_HIDDEN, &[("name", Arg::Str(&name))]);
+    say_undo(title, Icon::EyeOff, window, cx, move |cx| {
         trainers.update(cx, |trainers, cx| trainers.set_hidden(&id, false, cx));
     });
-    say(note, window, cx);
 }

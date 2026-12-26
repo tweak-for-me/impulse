@@ -13,12 +13,12 @@ use futures::{
 use gpui_kit::{App, Context, Entity, Task, Window};
 use i18n::Arg;
 use model::{Draft, EngineId, Failure, FailureKind, Imported, Ref};
-use tweak_ui::widgets::toast;
 
 use super::{Library, LibraryEvent, importing::pick_file};
 use crate::ui::{
-    key, say,
-    text::{app_text, t, tf},
+    assets::Icon,
+    key, say_undo,
+    text::{app_text, tf},
 };
 
 /// Asks for a newer file of `trainer`, an import, checks it and asks before it takes the import's place.
@@ -35,12 +35,12 @@ pub fn remove_from_game(library: &Entity<Library>, game: &GameId, trainer: &Ref,
     let Some(removed) = library.update(cx, |library, cx| library.remove(game, &engine, trainer, cx)) else { return };
     let Some(name) = name else { return };
     let (library, removed, trainer) = (library.clone(), Cell::new(Some(removed)), trainer.clone());
-    let note = toast(tf(cx, key::PAGE_TABLE_REMOVED, &[("name", Arg::Str(&name))])).action(t(cx, key::PAGE_UNDO), move |_, cx| {
+    let title = tf(cx, key::PAGE_TABLE_REMOVED, &[("name", Arg::Str(&name))]);
+    say_undo(title, Icon::Unlink, window, cx, move |cx| {
         // One deleted meanwhile stays gone.
         let Some(removed) = removed.take().filter(|_| library.read(cx).imported(&trainer).is_some()) else { return };
         library.update(cx, |library, cx| library.restore(removed, cx));
     });
-    say(note, window, cx);
 }
 
 impl Library {

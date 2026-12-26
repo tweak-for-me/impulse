@@ -20,7 +20,7 @@ use gpui_kit::{App, Context, Div, ElementId, Entity, Global, ParentElement, Pixe
 use model::Failure;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Size, Toast, Toasts, Variant, badge, eyebrow, note, panel, pop, pressable, text},
+    widgets::{Size, Toast, Toasts, Variant, badge, eyebrow, note, panel, pop, pressable, text, toast},
 };
 
 /// Set by `Settings` on each change of the look or the language: what a cache of drawn text observes.
@@ -66,6 +66,12 @@ pub fn say(note: Toast, window: &mut Window, cx: &mut App) {
     if let Some(toasts) = Toasts::of(window, cx) {
         toasts.push(note, cx);
     }
+}
+
+pub fn say_undo(title: SharedString, icon: assets::Icon, window: &mut Window, cx: &mut App, undo: impl Fn(&mut App) + 'static) {
+    let toast =
+        toast(title).icon(icon.path()).action_with_icon(text::t(cx, key::PAGE_UNDO), assets::Icon::Undo.path(), move |_, cx| undo(cx));
+    say(toast, window, cx);
 }
 
 /// Waits for `done`; a failure shows as a toast, `key` saying why.

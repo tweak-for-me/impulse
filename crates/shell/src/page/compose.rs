@@ -6,7 +6,7 @@ use std::{rc::Rc, sync::Arc};
 use client::{Registry, storage::Paths};
 use gpui_kit::{App, Context, Entity, ScrollHandle, Window, prelude::*};
 use model::SourceId;
-use tweak_ui::widgets::toast;
+use tweak_ui::{Role, widgets::toast};
 
 use super::{
     Page, Provided, artwork, commands,
@@ -121,7 +121,7 @@ impl Page {
         cx.observe_in(first_run, window, |page, _, window, cx| page.refresh_artwork(window, cx)).detach();
         cx.subscribe(folders, |page, _, _: &FolderSet, cx| page.owners.setup.update(cx, |setup, cx| setup.read(cx))).detach();
         cx.subscribe_in(trainers, window, |_, _, _: &ReleaseReset, window, cx| {
-            say(toast(t(cx, key::LIBRARY_VERSION_RESET)), window, cx);
+            say(toast(t(cx, key::LIBRARY_VERSION_RESET)).role(Role::Info), window, cx);
         })
         .detach();
         cx.subscribe(trainers, |page, _, _: &SessionLost, cx| page.owners.account.update(cx, |account, cx| account.recheck(cx))).detach();

@@ -44,6 +44,7 @@ use crate::{
     Load,
     library::{Library, LibraryEvent},
     ui::{
+        assets::Icon,
         key, say,
         text::{failed, t, tf},
     },
@@ -196,8 +197,10 @@ impl MapView {
     /// Says what the map did where no view shows it.
     fn board_event(&mut self, _: &Entity<Board>, event: &BoardEvent, window: &mut Window, cx: &mut Context<Self>) {
         let note = match event {
-            BoardEvent::Teleported { to, .. } => toast(t(cx, key::MAP_TELEPORTED)).description(position_text(*to, whole, cx)),
-            BoardEvent::MarkDeleted => toast(t(cx, key::MAP_PIN_DELETED)),
+            BoardEvent::Teleported { to, .. } => {
+                toast(t(cx, key::MAP_TELEPORTED)).icon(Icon::Navigation.path()).description(position_text(*to, whole, cx))
+            }
+            BoardEvent::MarkDeleted => toast(t(cx, key::MAP_PIN_DELETED)).icon(Icon::Trash.path()),
             _ => return,
         };
         say(note, window, cx);

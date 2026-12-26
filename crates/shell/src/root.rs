@@ -8,7 +8,7 @@ use client::{Registry, storage::Paths};
 use gpui_kit::{App, Context, Entity, FocusHandle, IntoElement, Render, StyleRefinement, Window, div, prelude::*, px};
 use tweak_ui::{
     Stage, Text, effects, tokens,
-    widgets::{Dialogs, TipLayer, ToastLook, Toasts, modal, navigable, root_context, styled},
+    widgets::{Dialogs, TipLayer, Toasts, modal, navigable, root_context, styled},
 };
 
 use crate::{
@@ -54,8 +54,6 @@ impl Root {
         // The page opens the look (its settings): the kit's hosts and the stage read it.
         let page = cx.new(|cx| Page::new(registry, plugins, paths, provided, window, cx));
         let (toasts, tips) = (Toasts::new(window, cx), TipLayer::new(window, cx));
-        // One look for a note, in the window as over the game.
-        toasts.look(ToastLook::Edge, cx);
         let stage = page.read(cx).stage().clone();
         placement::show(&stage, window, cx);
         let (map, layer, help) = (page.read(cx).map().clone(), page.read(cx).layer().clone(), page.read(cx).help().clone());
