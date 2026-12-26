@@ -2,7 +2,7 @@
 
 use client::library::Game;
 use gpui_kit::{
-    App, Context, Div, Hsla, IntoElement, Render, StyleRefinement, Window,
+    AnyElement, App, Context, Div, Hsla, IntoElement, Render, StyleRefinement, Window,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -18,7 +18,7 @@ use crate::{
     hotkeys::hotkeys_scope,
     library::vacant,
     overlay::{
-        docks::{self, Docked},
+        docks::{self, Docked, Spec},
         layout::{EDGE, GAP, MAP, MINIMAP, MODS, NEARBY, SESSION, TOASTS, TOP, TRACKING},
         warning::chip,
     },
@@ -29,11 +29,15 @@ use crate::{
 
 impl Render for Hud {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tk = tokens(cx);
         let game = self.library.read(cx).opened().cloned();
         let game = game.as_deref();
         let (mapped, minimapped) = (self.maps.read(cx).mapped(), self.minimapped(cx));
-        let frames = docks::frame(&self.docks, self.contents(game, mapped, minimapped, cx), window, cx);
+        let hold = |spec: &Spec, cx: &App| {
+            let content = self.content(spec, game, mapped, minimapped, cx)?;
+            Some(Docked { content, tweaks: self.tweaks.iter().find(|(id, _)| *id == spec.id).map(|(_, tweaks)| tweaks.clone()) })
+        };
+        let frames = docks::frame(&self.docks, hold, window, cx);
+        let tk = tokens(cx);
         div()
             .id("hud")
             .key_context(CONTEXT)
@@ -51,36 +55,28 @@ impl Render for Hud {
 }
 
 impl Hud {
-    /// The docks shown that have something to hold now, each with its settings.
-    fn contents(&self, game: Option<&Game>, mapped: bool, minimapped: bool, cx: &App) -> Vec<Docked> {
+    /// What the dock `spec` has to hold now, if anything.
+    fn content(&self, spec: &Spec, game: Option<&Game>, mapped: bool, minimapped: bool, cx: &App) -> Option<AnyElement> {
         let tk = tokens(cx);
-        let shown = self.docks.read(cx).shown();
         let full = || StyleRefinement::default().size_full();
-        shown
-            .into_iter()
-            .filter_map(|spec| {
-                let content = match (spec.id, game) {
-                    // Each on its own: a pan of the map or a step of the player redraws one dock, the others replay.
-                    (MODS, Some(_)) => self.mods.clone().cached(full()).into_any_element(),
-                    (MODS, None) => div().p(tk.u(4.)).child(vacant(self.library.read(cx), cx)).into_any_element(),
-                    (MAP, Some(_)) if mapped => self.map.clone().cached(full()).into_any_element(),
-                    (MINIMAP, Some(_)) if minimapped && self.maps.read(cx).live_map().read(cx).ready(cx) => {
-                        self.minimap.clone().cached(full()).into_any_element()
-                    }
-                    (MINIMAP, Some(_)) if minimapped => minimap::no_live_map(cx).into_any_element(),
-                    (NEARBY, Some(_)) if minimapped => self.nearby.clone().into_any_element(),
-                    (TRACKING, Some(_)) if minimapped => self.track.clone().into_any_element(),
-                    (SESSION, Some(game)) if game.installed() => div().p(tk.u(4.)).child(self.session(game, cx)).into_any_element(),
-                    (TOASTS, _) => {
-                        let (choices, left) = (self.settings.read(cx).prefs().toasts, self.docks.read(cx).on_left(spec));
-                        toasts::sample(choices, left, self.layer.read(cx), cx).into_any_element()
-                    }
-                    _ => return None,
-                };
-                let tweaks = self.tweaks.iter().find(|(id, _)| *id == spec.id).map(|(_, tweaks)| tweaks.clone());
-                Some(Docked { spec, content, tweaks })
-            })
-            .collect()
+        Some(match (spec.id, game) {
+            // Each on its own: a pan of the map or a step of the player redraws one dock, the others replay.
+            (MODS, Some(_)) => self.mods.clone().cached(full()).into_any_element(),
+            (MODS, None) => div().p(tk.u(4.)).child(vacant(self.library.read(cx), cx)).into_any_element(),
+            (MAP, Some(_)) if mapped => self.map.clone().cached(full()).into_any_element(),
+            (MINIMAP, Some(_)) if minimapped && self.maps.read(cx).live_map().read(cx).ready(cx) => {
+                self.minimap.clone().cached(full()).into_any_element()
+            }
+            (MINIMAP, Some(_)) if minimapped => minimap::no_live_map(cx).into_any_element(),
+            (NEARBY, Some(_)) if minimapped => self.nearby.clone().into_any_element(),
+            (TRACKING, Some(_)) if minimapped => self.track.clone().into_any_element(),
+            (SESSION, Some(game)) if game.installed() => div().p(tk.u(4.)).child(self.session(game, cx)).into_any_element(),
+            (TOASTS, _) => {
+                let (choices, left) = (self.settings.read(cx).prefs().toasts, self.docks.read(cx).on_left(spec));
+                toasts::sample(choices, left, self.layer.read(cx), cx).into_any_element()
+            }
+            _ => return None,
+        })
     }
 
     /// The bar over the docks: the game's title (with the fullscreen warning's chip), the docks' toggles and CLOSE, the

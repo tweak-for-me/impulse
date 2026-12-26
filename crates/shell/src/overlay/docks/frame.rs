@@ -3,11 +3,12 @@
 
 use gpui_kit::{
     AnyElement, App, Bounds, CursorStyle, DispatchPhase, Div, Entity, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Role as Aria, SharedString, Size, Stateful, Window, canvas, component::h_flex, div, prelude::*, px,
+    MouseUpEvent, Pixels, Role as Aria, SharedString, Size, Stateful, Window, base::ElementExt as _, canvas, component::h_flex, div,
+    prelude::*, px,
 };
 use tweak_ui::{
     Radius, Text, tokens,
-    widgets::{Press, WithTip, control, icon, icon_button, text},
+    widgets::{Press, WithTip, control, genie, icon, icon_button, text},
 };
 
 use super::{
@@ -25,31 +26,40 @@ pub fn tall(content: f32) -> Pixels {
     px(HEADER + 2. + content)
 }
 
-/// A shown dock: its content, and its settings, if it has any.
+/// What a shown dock holds: its content, and its settings, if it has any.
 pub struct Docked {
-    pub spec: &'static Spec,
     pub content: AnyElement,
     pub tweaks: Option<Tweaks>,
 }
 
-/// The frames around `docked`, the shown docks back to front with their content.
-pub fn frame(docks: &Entity<Docks>, docked: Vec<Docked>, window: &Window, cx: &App) -> Vec<AnyElement> {
-    let screen = window.viewport_size();
-    docked.into_iter().map(|dock| framed(docks, dock, screen, cx).into_any_element()).collect()
+/// The docks back to front, each around what `hold` gives it. One that shows no more, or holds nothing, goes into its
+/// toggle.
+pub fn frame(docks: &Entity<Docks>, hold: impl Fn(&'static Spec, &App) -> Option<Docked>, window: &mut Window, cx: &mut App) -> Vec<Div> {
+    let (screen, stacked) = (window.viewport_size(), docks.read(cx).stacked());
+    let framed = |spec: &'static Spec| {
+        let state = docks.read(cx);
+        let (bounds, toggle) = (state.bounds(spec, screen), state.toggles.get(spec.id).copied());
+        let docked = state.is_shown(spec).then(|| hold(spec, cx)).flatten();
+        let Some(genie) = genie(spec.id, docked.is_some(), toggle, window, cx) else {
+            docks.update(cx, |docks, _| docks.gone(spec));
+            return None;
+        };
+        let dock = docked.map(|docked| framed(docks, spec, docked, bounds.size, cx));
+        let place = div().absolute().left(bounds.origin.x).top(bounds.origin.y).w(bounds.size.width);
+        Some(place.child(genie.draws(dock.map_or_else(|| div().into_any_element(), IntoElement::into_any_element))))
+    };
+    stacked.into_iter().filter_map(framed).collect()
 }
 
-fn framed(docks: &Entity<Docks>, Docked { spec, content, tweaks }: Docked, screen: Size<Pixels>, cx: &App) -> Stateful<Div> {
-    let state = docks.read(cx);
-    let (bounds, full) = (state.bounds(spec, screen), state.is_full(spec));
+fn framed(docks: &Entity<Docks>, spec: &'static Spec, Docked { content, tweaks }: Docked, size: Size<Pixels>, cx: &App) -> Stateful<Div> {
+    let full = docks.read(cx).is_full(spec);
     let raise = docks.clone();
     floating(cx)
         .id(spec.id)
         .occlude()
-        .absolute()
-        .left(bounds.origin.x)
-        .top(bounds.origin.y)
-        .w(bounds.size.width)
-        .map(|frame| if spec.fits { frame.max_h(bounds.size.height) } else { frame.h(bounds.size.height) })
+        .relative()
+        .w_full()
+        .map(|frame| if spec.fits { frame.max_h(size.height) } else { frame.h(size.height) })
         .overflow_hidden()
         .flex()
         .flex_col()
@@ -162,7 +172,7 @@ pub fn toggles(docks: &Entity<Docks>, cx: &App, usable: impl Fn(&Spec) -> bool) 
         .copied()
         .map(|spec| {
             let (usable, shown) = (usable(spec), state.is_shown(spec));
-            let docks = docks.clone();
+            let (docks, place) = (docks.clone(), docks.clone());
             let color = match (usable, shown) {
                 (false, _) => tk.color.text_4,
                 (true, true) => tk.color.accent.ink,
@@ -181,7 +191,9 @@ pub fn toggles(docks: &Entity<Docks>, cx: &App, usable: impl Fn(&Spec) -> bool) 
                 .aria_toggled((usable && shown).into())
                 .on_press_unless(!usable, move |_, _, cx| docks.update(cx, |docks, cx| docks.toggle(spec, cx)))
                 .tipped();
-            bar_slot(usable && shown, cx).child(toggle)
+            bar_slot(usable && shown, cx)
+                .child(toggle)
+                .on_prepaint(move |bounds, _, cx| place.update(cx, |docks, _| _ = docks.toggles.insert(spec.id, bounds)))
         })
         .collect()
 }

@@ -5,6 +5,8 @@
 mod frame;
 mod tweaks;
 
+use std::collections::HashMap;
+
 use client::storage::{Paths, Stored};
 use gpui_kit::{Bounds, Context, MouseButton, MouseMoveEvent, Pixels, Point, Size, point, px, size};
 use i18n::Key;
@@ -66,11 +68,13 @@ pub(super) struct Docks {
     tweaking: Option<&'static str>,
     /// The dock at full screen, over its kept place; not kept.
     full: Option<&'static str>,
+    /// Where each dock's toggle was drawn last.
+    toggles: HashMap<&'static str, Bounds<Pixels>>,
 }
 
 impl Docks {
     pub fn load(paths: &Paths, specs: &'static [&'static Spec]) -> Self {
-        Self { placed: Stored::load(paths.docks()), specs, grab: None, tweaking: None, full: None }
+        Self { placed: Stored::load(paths.docks()), specs, grab: None, tweaking: None, full: None, toggles: HashMap::new() }
     }
 
     pub fn is_full(&self, spec: &Spec) -> bool {
@@ -116,15 +120,18 @@ impl Docks {
         }
     }
 
-    /// The shown docks, back to front.
-    pub fn shown(&self) -> Vec<&'static Spec> {
-        let mut shown: Vec<_> = self.specs.iter().copied().filter(|spec| self.is_shown(spec)).collect();
-        shown.sort_by_key(|spec| self.placed.iter().position(|placed| placed.id == spec.id));
-        shown
+    /// All the docks, back to front.
+    fn stacked(&self) -> Vec<&'static Spec> {
+        let mut stacked = self.specs.to_vec();
+        stacked.sort_by_key(|spec| self.placed.iter().position(|placed| placed.id == spec.id));
+        stacked
     }
 
     pub fn toggle(&mut self, spec: &Spec, cx: &mut Context<Self>) {
         let shown = !self.is_shown(spec);
+        if self.grab.is_some_and(|grab| grab.spec.id == spec.id) {
+            self.release(cx);
+        }
         self.placed.edit(|placed| {
             entry(placed, spec.id).shown = shown;
             if shown {
@@ -134,10 +141,14 @@ impl Docks {
         if !shown && self.tweaking(spec) {
             self.tweaking = None;
         }
-        if !shown && self.is_full(spec) {
+        cx.notify();
+    }
+
+    /// `spec` is drawn no more: shown again, it is in its own place. Till then it comes back at full screen.
+    fn gone(&mut self, spec: &Spec) {
+        if self.is_full(spec) {
             self.full = None;
         }
-        cx.notify();
     }
 
     pub fn hide(&mut self, spec: &Spec, cx: &mut Context<Self>) {
@@ -173,7 +184,7 @@ impl Docks {
 
     /// A press on a dock brings it to the front.
     fn raise(&mut self, spec: &Spec, cx: &mut Context<Self>) {
-        if self.shown().last().is_some_and(|top| top.id != spec.id) {
+        if self.stacked().into_iter().rfind(|top| self.is_shown(top)).is_some_and(|top| top.id != spec.id) {
             self.placed.edit(|placed| raise(placed, spec.id));
             cx.notify();
         }
@@ -240,9 +251,10 @@ impl Placed {
 fn entry<'a>(placed: &'a mut Vec<Placed>, id: &str) -> &'a mut Placed {
     let index = match placed.iter().position(|placed| placed.id == id) {
         Some(index) => index,
+        // Behind the others, as it was without an entry.
         None => {
-            placed.push(Placed::new(id));
-            placed.len() - 1
+            placed.insert(0, Placed::new(id));
+            0
         }
     };
     &mut placed[index]

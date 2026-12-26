@@ -16,6 +16,7 @@ paths:
 - A window near a game is placed by `overlay_window::place` alone. `Glance`'s window over the game is made and followed in its call task, and its frame callback holds a `Weak` of it: the window goes with `Glance`, not with GPUI's.
 - The map never names the overlay: the `Hud` hands `Maps` the shot (PIN HERE WITH A SHOT) and keeps SHOW ON MAP's `Spot` until `Maps::reveal` takes it.
 - A dock's settings write their owners' state (prefs, `LiveMap`, `Hotkeys`' keys), never a copy. Dock layout is one for all games (`docks.json`).
+- A closed dock is drawn on for a moment as its last picture (the kit's `genie`): `hold` is not asked for it, and what it showed may go at once. It keeps `full` till it is gone, so one shown again on its way comes back as it left.
 - A new dock: a `Spec` in `DOCKS` (`layout.rs`), an arm in `Hud::render`, its `Tweaks` in `Hud`'s list by dock id.
 
 ## Traps
