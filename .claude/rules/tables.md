@@ -8,7 +8,7 @@ paths:
 Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table's code: CE does, hidden, and Impulse drives it over a local socket. Everything that names CE lives here; only `app` names `Tables`.
 
 ## Invariants
-- CE is never shipped or hosted by us (its licence allows it only through its own installer): on the user's click its installer comes from CE's CDN, pinned by digest and publisher, and installs CE itself. CE runs only from our copy (`ce/<version-size-mtime-folder>`) of the user's install, without its `autorun`. A folder inside our copies is never an install.
+- CE is never shipped or hosted by us (its licence allows it only through its own installer): on the user's click its installer comes from CE's CDN, pinned by digest and publisher, and installs CE itself. CE runs only from our copy (`ce/<version-size-mtime-folder>`) of the user's install, without its `autorun`. A folder inside our copies is never an install. Under Wine the installer puts it beside our copies (`cheat-engine`, `/DIR`), as the data folder is every prefix's and Program Files one's.
 - A table reaches CE only through `Engine::load`, stripped of its root `<LuaScript>` (`table::for_ce`) unless the user trusted that revision, and then only for a run: `loadTable` runs it without asking. The sheet's read keeps it stripped.
 - CE's target is the pid it opened: a request after CE opened another process is refused, and `stop` opens ours again before switching off. A run whose load fails stops CE before it answers.
 - We own the listener (127.0.0.1); CE dials it and says the token from its environment; another caller is dropped. The hello is read bounded in time and bytes: anyone on this PC may call.

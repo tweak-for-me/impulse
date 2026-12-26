@@ -47,9 +47,14 @@ impl Installer {
         Ok(Self { program, _file: file })
     }
 
-    /// Runs it (blocking): Inno Setup's loader asks UAC itself.
-    pub(super) fn run(&self) -> Result<()> {
-        let ran = Command::new(self.program.path()).args(["/VERYSILENT", "/ZBDIST", "/SUPPRESSMSGBOXES", "/NORESTART"]).status();
+    /// Runs it (blocking), `into` a folder other than its own choice: Inno Setup's loader asks UAC itself.
+    pub(super) fn run(&self, into: Option<&Path>) -> Result<()> {
+        let mut command = Command::new(self.program.path());
+        command.args(["/VERYSILENT", "/ZBDIST", "/SUPPRESSMSGBOXES", "/NORESTART"]);
+        if let Some(into) = into {
+            command.arg(format!("/DIR={}", into.display()));
+        }
+        let ran = command.status();
         let status = ran.context("start CE's installer")?;
         if !status.success() {
             return Err(anyhow!("CE's installer ended with {status}").context(unfinished()));

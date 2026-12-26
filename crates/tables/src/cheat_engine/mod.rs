@@ -1,5 +1,6 @@
 //! The user's Cheat Engine: the folder they chose, else the newest in Program Files. Never run in place, where our
-//! `autorun` would run on their own starts too, but from our copy of it.
+//! `autorun` would run on their own starts too, but from our copy of it. Under Wine it is installed beside our copies, for every
+//! prefix.
 
 mod get;
 
@@ -26,6 +27,7 @@ use crate::{
 
 const FILE: &str = "ce.json";
 const COPIES: &str = "ce";
+const SHARED: &str = "cheat-engine";
 const STAGED: &str = ".staged";
 const SITE: &str = "https://www.cheatengine.org/downloads.php";
 /// The oldest CE `rpc.lua` runs on: its TCP client came with 7.7.
@@ -40,6 +42,8 @@ struct Saved {
 
 pub struct CheatEngine {
     copies: PathBuf,
+    /// Under Wine: where CE is installed, as Program Files are one prefix's.
+    shared: Option<PathBuf>,
     /// CE's installers, while they wait to run.
     setup: PathBuf,
     // Held while saving, so writes happen in the order they are applied.
@@ -94,12 +98,13 @@ impl CheatEngine {
         let chosen = Mutex::new(Stored::load(root.join(FILE)));
         let (copies, setup) = (root.join(COPIES), root.join(get::DIR));
         get::sweep(&setup);
-        Self { copies, setup, chosen, calls: AtomicU64::new(0), copying: Mutex::new(false), progress: Mutex::default() }
+        let shared = agent::wine().then(|| root.join(SHARED));
+        Self { copies, shared, setup, chosen, calls: AtomicU64::new(0), copying: Mutex::new(false), progress: Mutex::default() }
     }
 
     /// The install in use (blocking): the saved choice, else the newest.
     fn install(&self) -> Option<Install> {
-        self.pick(|| installs().into_iter().next())
+        self.pick(|| self.installs().into_iter().next())
     }
 
     fn pick(&self, newest: impl FnOnce() -> Option<Install>) -> Option<Install> {
@@ -118,7 +123,7 @@ impl CheatEngine {
 
     /// What Settings shows (blocking).
     pub fn folder(&self) -> Folder {
-        let installs = installs();
+        let installs = self.installs();
         let found = self.pick(|| installs.first().cloned());
         describe(found.as_ref().map(|found| found.dir.clone()), found, &installs)
     }
@@ -131,7 +136,7 @@ impl CheatEngine {
     /// Checks `path` and saves it (blocking), unless a newer call was made meanwhile. Choosing the newest install
     /// clears the choice, to keep following it.
     pub fn set(&self, call: u64, path: PathBuf) -> Folder {
-        let installs = installs();
+        let installs = self.installs();
         let found = self.resolve(&path);
         if let Some(found) = &found {
             let newest = installs.first().is_some_and(|first| disk::same_dir(&first.dir, &found.dir));
@@ -167,9 +172,9 @@ impl CheatEngine {
         ensure!(installing(), "nobody is waiting for Cheat Engine");
         // Held until the new install is chosen: no copy reads an install being written, and one waiting reads the new.
         let _copying = self.copying.lock();
-        installer.run()?;
+        installer.run(self.shared.as_deref())?;
         drop(installer);
-        let found = installs().into_iter().next().filter(|install| install.version >= get::VERSION);
+        let found = self.installs().into_iter().next().filter(|install| install.version >= get::VERSION);
         let found =
             found.ok_or_else(|| anyhow!("no Cheat Engine {} after its installer", short(get::VERSION)).context(get::unfinished()))?;
         self.choose(call, None);
@@ -247,6 +252,13 @@ impl CheatEngine {
         disk::rename(&staged, copy).with_context(|| format!("move {} to {}", staged.display(), copy.display()))
     }
 
+    /// The installs in Program Files and the shared one, newest first.
+    fn installs(&self) -> Vec<Install> {
+        let mut found: Vec<Install> = program_files().chain(self.shared.clone()).filter_map(|dir| resolve(&dir)).collect();
+        found.sort_by_key(|install| Reverse(install.version));
+        found
+    }
+
     /// Saves `folder` (`None`: follow the newest), unless a newer call was made meanwhile.
     fn choose(&self, call: u64, folder: Option<&Path>) {
         let mut chosen = self.chosen.lock();
@@ -282,14 +294,12 @@ fn dotted(version: [u16; 4]) -> String {
     version.map(|part| part.to_string()).join(".")
 }
 
-/// The installs in Program Files, newest first.
-fn installs() -> Vec<Install> {
+/// CE's folders in Program Files.
+fn program_files() -> impl Iterator<Item = PathBuf> {
     let roots = ["ProgramFiles", "ProgramFiles(x86)"].into_iter().filter_map(env::var_os).map(PathBuf::from);
     let folders = roots.flat_map(|root| fs::read_dir(root).into_iter().flatten().flatten());
     let named = folders.filter(|entry| entry.file_name().to_string_lossy().to_lowercase().starts_with("cheat engine"));
-    let mut found: Vec<Install> = named.filter_map(|entry| resolve(&entry.path())).collect();
-    found.sort_by_key(|install| Reverse(install.version));
-    found
+    named.map(|entry| entry.path())
 }
 
 fn describe(path: Option<PathBuf>, found: Option<Install>, installs: &[Install]) -> Folder {
