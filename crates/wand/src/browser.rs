@@ -58,6 +58,8 @@ fn share(data_dir: &Path) -> Result<()> {
     for left in ["EdgeWebView", "EdgeCore", "EdgeUpdate"] {
         let _ = fs::remove_dir_all(microsoft.join(left));
     }
+    // Its record too: a game's launcher that needs WebView2 would take it for installed.
+    let _ = windows_registry::LOCAL_MACHINE.remove_tree(r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate");
     let _ = fs::remove_file(installer(data_dir));
     use_shared(data_dir);
     Ok(())

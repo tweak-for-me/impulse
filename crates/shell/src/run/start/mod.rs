@@ -20,7 +20,7 @@ use crate::ui::{
     text::{app_text, text},
 };
 pub use blocked::Blocked;
-pub use elevation::{Elevation, Hosted, Pending};
+pub use elevation::{Elevation, HandOver, Hosted, Pending};
 pub use process::process_items;
 pub(super) use process::{Programs, process_menu};
 pub(super) use resume::Resume;
@@ -40,6 +40,9 @@ impl Runs {
         let Ok(copy) = self.admitted(listed, cx) else { return false };
         let Some(offer) = listed.offer() else { return false };
         let Some(site) = listed.target() else { return false };
+        if self.outside.is_some() {
+            return self.hand_over(game, &site, true, cx);
+        }
         let site = Site { under_way: self.hosted.contains(game), ..site };
         let game = game.clone();
         let (sheet, engine, trainer) = (copy.id, offer.engine.clone(), copy.trainer.clone());

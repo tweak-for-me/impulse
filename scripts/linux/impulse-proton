@@ -4,7 +4,8 @@
 #     installs this script as ~/.local/bin/impulse-proton, Impulse.exe, WebView2's installer and the Steam
 #     compatibility tool "Impulse", and has Steam turn on H.264 video; run it again to update.
 #   impulse-proton attach
-#     opens Impulse beside the game that runs under Proton, as "Impulse" in the app menu does.
+#     what "Impulse" in the app menu runs: opens Impulse beside the game that runs under Proton. With none it opens the library,
+#     has Steam start the game launched there, and opens Impulse beside that.
 #   The tool (a game's Properties > Compatibility, or Steam Play's default) runs the game with Proton through this
 #   script; so does the launch option `impulse-proton %command%`.
 #     Impulse takes the game's place in Proton's command: it starts the game in the same Wine session, attaches the
@@ -72,6 +73,13 @@ find_proton() {
     [ -n "$pick" ] && echo "$pick"
 }
 
+need_proton() {
+    find_proton && return
+    say "no Proton found: install Proton Experimental in Steam (Library > Tools)"
+    xdg-open "steam://install/$experimental" >/dev/null 2>&1 || true
+    return 1
+}
+
 # The newest of the folders on stdin by their names: by whole paths another library's older Proton would win.
 newest() { awk -F/ '{ print $NF "\t" $0 }' | sort -V | tail -n 1 | cut -f 2-; }
 
@@ -124,23 +132,25 @@ install() {
         mv "$impulse.$$.part" "$impulse"
         rm -f "$data/Impulse.zip"
     fi
-    # Impulse runs it in each game's prefix on its first start there.
-    installer="$data/Local/Impulse/webview2/MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
-    [ -f "$installer" ] || fetch 'https://go.microsoft.com/fwlink/?linkid=2124701' "$installer"
+    # Impulse runs it on its first start and keeps the browser there for every prefix.
+    browser="$data/Local/Impulse/webview2"
+    installer="$browser/MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+    ls "$browser"/*/msedgewebview2.exe >/dev/null 2>&1 || [ -f "$installer" ] ||
+        fetch 'https://go.microsoft.com/fwlink/?linkid=2124701' "$installer"
     menu
     # Called alone: under `||` a failed write inside would not stop it.
     install_tool
     printf '\nDone. Restart Steam, then pick "Impulse" as the compatibility tool:\n'
     printf '  one game: its Properties > Compatibility > Force the use of a specific Steam Play compatibility tool\n'
     printf '  all games: Settings > Compatibility > Default compatibility tool\n'
-    printf 'Or start a game as always, then open "Impulse" from the app menu.\n'
+    printf 'Or open "Impulse" from the app menu, before a game or beside one that runs.\n'
 }
 
 menu() {
     apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
     mkdir -p "$apps"
     fetch "https://raw.githubusercontent.com/$repo/master/crates/app/assets/logo.svg" "$data/logo.svg"
-    printf '[Desktop Entry]\nType=Application\nName=Impulse\nComment=Trainers for the game that is running\nExec="%s" attach\nIcon=%s\nCategories=Game;\n' \
+    printf '[Desktop Entry]\nType=Application\nName=Impulse\nComment=Trainers for your games\nExec="%s" attach\nIcon=%s\nCategories=Game;\n' \
         "$bin/impulse-proton" "$data/logo.svg" > "$apps/impulse.desktop"
 }
 
@@ -168,23 +178,80 @@ running() {
     done | sort -n | tail -n 1 | cut -d ' ' -f 2
 }
 
+# What Steam told the game of $1, by the variable's name.
+told() { tr '\0' '\n' < "$1/environ" | sed -n "s/^$2=//p" | head -n 1; }
+
 # A program of the game's still runs: beside $1, its Proton, but Wine's own and ours.
 playing() {
     ps -o args= --ppid "$(cut -d ' ' -f 4 "$1/stat")" | grep -i '\.exe' |
         grep -Eqiv '^(/|python|"?c:\\windows\\)|xalia\.exe|impulse\.exe|msedgewebview2'
 }
 
+# Impulse with no game, in a prefix of its own: no game of Steam's waits for that one. Prints the game launched there once it
+# runs, as `running` does, and its id; nothing when there is no more to do.
+library() (
+    launch="$data/Local/Impulse/launch"
+    lock="$data/library.lock"
+    proton=$(need_proton) || exit 1
+    slr=$(runtime "$proton") || exit 1
+    STEAM_COMPAT_CLIENT_INSTALL_PATH=$(steam_root)
+    STEAM_COMPAT_LIBRARY_PATHS=$(libraries "$STEAM_COMPAT_CLIENT_INSTALL_PATH" | awk '!seen[$0]++ { printf "%s%s/steamapps", sep, $0; sep = ":" }')
+    export STEAM_COMPAT_CLIENT_INSTALL_PATH STEAM_COMPAT_LIBRARY_PATHS
+    export STEAM_COMPAT_DATA_PATH="$data/library" STEAM_COMPAT_TOOL_PATHS="$proton" SteamAppId=0 SteamGameId=0
+    launcher="${slr:+$(quote "$slr") --verb=run -- }$(quote "$proton/proton")"
+    appdata="$STEAM_COMPAT_DATA_PATH/pfx/drive_c/users/steamuser/AppData"
+    mkdir -p "$STEAM_COMPAT_DATA_PATH"
+    # Held while the library is open: a second Impulse shows its window and is gone. The wait is for a check of the lock below.
+    exec 9> "$lock"
+    flock -w 1 9 || { launcher="$launcher runinprefix"; in_prefix "$impulse" >&2; exit 0; }
+    launcher="$launcher run"
+    [ -L "$appdata/Local/Impulse" ] || {
+        say "getting ready, it takes a minute the first time"
+        # Without the shared folder the launch would be written where no one looks.
+        prepare >&2 9>&- || { say "setting the prefix up failed: open Impulse again"; exit 1; }
+    }
+    rm -f "$launch"
+    in_prefix "$impulse" --library >&2 9>&- || true
+    exec 9>&-
+    [ -f "$launch" ] || exit 0
+    { read -r store; read -r id; } < "$launch"
+    rm -f "$launch"
+    app=${store#steam:}
+    # In the background: it may start Steam and stay with it.
+    xdg-open "steam://rungameid/$app" >/dev/null 2>&1 &
+    [ -n "$id" ] || exit 0
+    # Steam may update the game or build its shaders first.
+    for _ in $(seq 900); do
+        # The library is open again: it starts the games now.
+        flock -n "$lock" true || exit 0
+        game=$(running)
+        if [ -n "$game" ] && [ "$(told "$game" SteamGameId)" = "$app" ] && playing "$game"; then
+            # Steam started it with the Impulse tool: Impulse is there already.
+            tr '\0' '\n' < "$game/cmdline" | grep -q '/Impulse\.exe$' || echo "$game $id"
+            exit 0
+        fi
+        sleep 1
+    done
+    say "the game did not start under Proton. One with a Linux version needs a Proton: Properties > Compatibility"
+)
+
 attach() {
-    game=$(running)
-    [ -n "$game" ] || { say "no game runs under Proton: start one, then open Impulse again"; exit 1; }
     [ -f "$impulse" ] || { say "$impulse is missing: run the installer again"; exit 1; }
+    game=$(running)
+    set --
+    if [ -z "$game" ]; then
+        launched=$(library)
+        [ -n "$launched" ] || exit 0
+        game=${launched%% *}
+        set -- --beside "${launched#* }"
+    fi
     proton=$(tr '\0' '\n' < "$game/cmdline" | sed -n '2s|/proton$||p')
     # What Steam told the game: its prefix, its libraries. Its screen too where we have none, as in Gaming Mode.
     names="STEAM_COMPAT_DATA_PATH STEAM_COMPAT_CLIENT_INSTALL_PATH STEAM_COMPAT_INSTALL_PATH STEAM_COMPAT_LIBRARY_PATHS"
     names="$names STEAM_COMPAT_MOUNTS STEAM_COMPAT_TOOL_PATHS SteamAppId SteamGameId"
     [ -n "${DISPLAY:-}" ] || names="$names DISPLAY"
     for name in $names; do
-        value=$(tr '\0' '\n' < "$game/environ" | sed -n "s/^$name=//p" | head -n 1)
+        value=$(told "$game" "$name")
         [ -z "$value" ] || export "$name=$value"
     done
     slr=$(runtime "$proton") || exit 1
@@ -193,13 +260,24 @@ attach() {
     export WINEDLLOVERRIDES="d3d11,dxgi=n"
     appdata="$STEAM_COMPAT_DATA_PATH/pfx/drive_c/users/steamuser/AppData"
     [ -L "$appdata/Local/Impulse" ] || prepare || say "setting the prefix up failed, tried again at the next start"
-    in_prefix "$impulse" &
+    in_prefix "$impulse" "$@" &
+    ours=$!
     # Proton waits for every program in the prefix: with Impulse open Steam shows the game as running, and the next start waits.
     # So Impulse goes with the game, a moment after it: it writes down what the run left.
-    while kill -0 $! 2>/dev/null; do
+    while kill -0 "$ours" 2>/dev/null; do
         sleep 3
-        playing "$game" || { sleep 3; playing "$game" || { in_prefix taskkill /f /im Impulse.exe; break; }; }
+        playing "$game" || { sleep 3; playing "$game" || { leave "$ours"; break; }; }
     done
+}
+
+# As its menu's Quit: it saves what it holds and puts a downloaded update in place. Only one that does not is killed.
+leave() {
+    in_prefix "$impulse" --quit || true
+    for _ in $(seq 10); do
+        kill -0 "$1" 2>/dev/null || return 0
+        sleep 1
+    done
+    in_prefix taskkill /f /im Impulse.exe
 }
 
 # Runs a Windows program in the game's prefix.
@@ -248,11 +326,7 @@ launch() {
 # Steam runs the tool as `impulse <verb> <command>`; only the game's start gets Impulse.
 tool() {
     verb=$1
-    proton=$(find_proton) || {
-        say "no Proton found: install Proton Experimental in Steam (Library > Tools)"
-        xdg-open "steam://install/$experimental" >/dev/null 2>&1 || true
-        exit 1
-    }
+    proton=$(need_proton) || exit 1
     [ -z "${STEAM_COMPAT_DATA_PATH:-}" ] || relocate
     export STEAM_COMPAT_TOOL_PATHS="$proton${STEAM_COMPAT_TOOL_PATHS:+:$STEAM_COMPAT_TOOL_PATHS}"
     slr=$(runtime "$proton") || exit 1

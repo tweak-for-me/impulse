@@ -58,6 +58,8 @@ entries! {
     games: "games.json",
     picked: "picked.json",
     installs: "installs.json",
+    // The game the library leaves to Linux's `impulse-proton`, for it to start.
+    launch: "launch",
     docks: "docks.json",
     // Older builds' keys of the overlay, taken over once by `bindings`.
     overlay: "overlay.json",

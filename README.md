@@ -78,16 +78,18 @@ Tested with Proton Experimental and UMU-Proton 11 on KDE Wayland. Impulse runs i
 
 To play without Impulse, switch back to Proton: in **Settings** > **Compatibility**, pick **Default** or a Proton such as **Proton Experimental**; for one game, turn off **Force the use of a specific Steam Play compatibility tool** or pick a Proton there. The game then starts as it did before, in the same prefix.
 
-All game prefixes share these folders, so Wand's trainer files and the WebView2 installer download only once. WebView2 still has to be installed in each new prefix, which takes a minute or two. Proton can't make a prefix on an NTFS or exFAT drive. For a game on NTFS, Impulse moves the new prefix to `~/.local/share/impulse/compatdata`. exFAT can't hold the link this needs, so move such a game to a Linux drive.
+All game prefixes share these folders, so your sign-in, Wand's trainer files, WebView2 and Cheat Engine are set up only once. WebView2 takes a minute or two that first time. Proton can't make a prefix on an NTFS or exFAT drive. For a game on NTFS, Impulse moves the new prefix to `~/.local/share/impulse/compatdata`. exFAT can't hold the link this needs, so move such a game to a Linux drive.
 
 The overlay works inside the game's own picture only. In some Vulkan games, such as Enshrouded, it can't attach under Proton. Use the remote panel there instead, on your phone or in the Steam overlay's browser (**Shift+Tab**).
 
 **Colour bars instead of a clip on the map?** Steam hasn't turned on H.264 video for your account. Run `steam steam://unlockh264/`, restart Steam and start the game from Steam again.
 
-**Attach to a game that is already running.** You don't have to start games with Impulse. Start the game with plain Proton, open **Impulse** from your app menu, or run `impulse-proton attach`, and press **Attach**. Impulse finds the running game and its Proton by itself, and closes when you quit the game.
+**Without the compatibility tool.** Leave your games on plain Proton and open **Impulse** from your app menu (or run `impulse-proton attach`):
 
-- Start the game first: Proton doesn't start a game while Impulse is open in its prefix.
-- No Impulse in the app menu? Run the install command again.
+- **No game is running:** Impulse opens your library. Press **Launch + Attach**: Steam starts the game, and Impulse comes back beside it with the trainer attached.
+- **A game is running:** Impulse opens beside it. Press **Attach**.
+
+Impulse closes when you quit the game. No Impulse in the app menu? Run the install command again.
 
 <a href="https://github.com/tweak-for-me/impulse"><img src=".github/media/star.svg" alt="Star Impulse on GitHub to follow updates" width="100%"></a>
 

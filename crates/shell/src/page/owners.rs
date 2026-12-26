@@ -20,7 +20,7 @@ use crate::{
     plugins::Plugins,
     remote::Remote,
     resources::Resources,
-    run::{Ask, Runs},
+    run::{Ask, Elevation, Runs},
     settings::{Folders, Settings},
     setup::Setup,
     sounds::Cues,
@@ -83,7 +83,8 @@ impl Owners {
         let library = cx.new(|cx| Library::new(registry.clone(), &paths, settings.clone(), &sources, engines.clone(), window, cx));
         let account = cx.new(|cx| Account::new(registry.clone(), &library, &setup, &sources, cx));
         let trainers = cx.new(|cx| Trainers::new(registry.clone(), &paths, library.clone(), &account, &sources, cx));
-        let runs = cx.new(|cx| Runs::new(library.clone(), trainers.clone(), used, elevation.resume, elevation.restart, cx));
+        let Elevation { resume, restart, hand_over, .. } = elevation;
+        let runs = cx.new(|cx| Runs::new(library.clone(), trainers.clone(), used, resume, restart, hand_over, cx));
         crash::watch(&runs, cx);
         let maps = cx.new(|cx| Maps::new(registry.clone(), &paths, library.clone(), runs.clone(), trainers.clone(), &sources, cx));
         let resources = cx.new(|cx| Resources::new(registry.clone(), &paths, &sources, maps.clone(), cx));

@@ -82,9 +82,9 @@ impl Runs {
         !self.is_active() && game.installed()
     }
 
-    /// Under Wine no launcher is in reach: a game Impulse was not started for is the user's to start.
+    /// Under Wine no launcher is in reach: a game Impulse was not started for is the user's to start, or `outside`'s.
     pub(super) fn apart(&self, game: &GameId) -> bool {
-        client::wine() && !self.hosted.contains(game)
+        client::wine() && self.outside.is_none() && !self.hosted.contains(game)
     }
 
     /// Proton starts no game in a prefix Impulse is open in. Not told while the game Impulse was started for is unknown.
@@ -97,9 +97,9 @@ impl Runs {
         self.launchable(game) && !self.hosted.contains(&game.id)
     }
 
-    /// Who starts the game of `sheet`.
+    /// Who starts the game of `sheet`: `outside` any, and Impulse attaches beside it.
     pub(super) fn starter(&self, game: &GameId, sheet: &Sheet) -> Launch {
-        starter(sheet.plan.launch, self.apart(game))
+        if self.outside.is_some() { Launch::Start } else { starter(sheet.plan.launch, self.apart(game)) }
     }
 }
 

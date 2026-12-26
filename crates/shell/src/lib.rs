@@ -46,7 +46,7 @@ pub use page::Provided;
 pub use placement::restore as window_placement;
 pub use remote::Serve;
 pub use root::Root;
-pub use run::{Elevation, Hosted, Pending};
+pub use run::{Elevation, HandOver, Hosted, Pending};
 pub use settings::PrefsFile;
 pub use sync::CloudSync;
 pub use ui::assets::Assets;

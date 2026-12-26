@@ -32,5 +32,6 @@ Small Windows and I/O crates; what each may name is `GRAPH`'s. Each is data in, 
 
 ## Decisions
 - `keyhook` chords match as Wand's: the longest active chord wins, a chord bound twice fires both.
+- Under Proton `impulse-proton` ends Impulse with its game through `tray::quit` (`--quit`), a kill only if that fails: an update is put in place, and the last edits are saved, at a quit alone.
 - The update feed is the publisher: the digest vouches for the transport, not the feed; another feed is the user's choice.
 - `sound` ships no files: its WAVs are made in memory once.

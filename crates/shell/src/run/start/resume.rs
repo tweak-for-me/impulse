@@ -5,13 +5,15 @@
 use std::path::Path;
 
 use blocking::unblock;
-use client::library::GameId;
+use client::{library::GameId, run::Site};
 use gpui_kit::{Context, Entity, Subscription};
+use model::{Failure, FailureKind};
 
 use crate::{
     library::{Library, LibraryEvent},
-    run::{Pending, Runs},
+    run::{Failed, Pending, RunEvent, Runs},
     trainer::{TrainerEvent, Trainers},
+    ui::{key, text::app_text},
 };
 
 pub(in crate::run) struct Resume {
@@ -50,6 +52,9 @@ impl Runs {
             })
             .detach();
         }
+        if let Pending::UnderWay(game) = &game {
+            self.hosted = vec![game.clone()];
+        }
         self.resume = Some(Resume::new(game, &self.library, &self.trainers, cx));
         self.resume_open(cx);
     }
@@ -60,6 +65,24 @@ impl Runs {
         if !self.try_start(&game, cx) && self.library.read(cx).game(&game).is_some_and(|game| self.queued(game)) {
             self.resume(Pending::Game(game), cx);
         }
+    }
+
+    /// Leaves the start to `outside`, when there is one, and quits: it opens Impulse again beside the game, to `attach`.
+    pub(super) fn hand_over(&mut self, game: &GameId, site: &Site, attach: bool, cx: &mut Context<Self>) -> bool {
+        let Some(outside) = &self.outside else { return false };
+        match outside(&site.install.origin, attach.then_some(game)) {
+            Ok(()) => cx.quit(),
+            Err(e) => {
+                log::warn!("the start was not handed over: {e:#}");
+                self.resume = None;
+                self.failures.clear();
+                let trainer = self.library.read(cx).game(game).and_then(|listed| listed.stamp.trainer.clone());
+                let error = Failure::new(FailureKind::LaunchFailed).saying(app_text(key::RUN_QUIT_FIRST));
+                self.failures.push(Failed { game: game.clone(), trainer, error, may_remain: false });
+                self.changed(RunEvent::Failed, cx);
+            }
+        }
+        true
     }
 
     /// RESTART AS ADMINISTRATOR: the new Impulse launches `game`; this one quits once the prompt is accepted.
@@ -102,7 +125,7 @@ impl Runs {
         let Some(resume) = self.resume.as_mut().filter(|resume| resume.opened.is_none()) else { return };
         let library = self.library.read(cx);
         let game = match &resume.game {
-            Pending::Game(game) => library.game(game).map(|listed| listed.id.clone()),
+            Pending::Game(game) | Pending::UnderWay(game) => library.game(game).map(|listed| listed.id.clone()),
             Pending::Exe(_) => match self.hosted.as_slice() {
                 [] => return,
                 [game] => Some(game.clone()),

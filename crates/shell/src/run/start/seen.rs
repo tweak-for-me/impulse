@@ -90,6 +90,9 @@ impl Runs {
         let Some(site) = listed.target() else { return };
         let trainer = listed.stamp.trainer.clone();
         self.failures.clear();
+        if self.hand_over(&game, &site, false, cx) {
+            return;
+        }
         self.starts += 1;
         cx.notify();
         let starts = self.starts;

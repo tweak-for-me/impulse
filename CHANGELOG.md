@@ -32,7 +32,10 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 ### Linux
 
 - Impulse stays when a game opens a launcher first, like the Paradox one in Hearts of Iron IV, and attaches once you press Play there.
-- Impulse attaches to a game you started without it: open Impulse from the app menu, or run `impulse-proton attach`. It finds the game by itself and closes with it. Run the install command again to get both. (#118)
+- Impulse is in the app menu. Open it with no game running and press Launch + Attach: Steam starts the game, and Impulse comes back beside it with the trainer attached. Run the install command again to get it.
+- Opened while a game runs, it attaches to that game: no compatibility tool needed. It closes when you quit the game. (#118)
+- Cheat Engine tables work on Linux: turn Cheat Engine on in Settings.
+- WebView2 is installed once for all games, not again for each one: it saves over a gigabyte and a minute or two per game.
 - A game that does not run there says how to attach to it: quit Impulse, start the game, then open Impulse beside it.
 - A trainer that has to launch the game itself says that this does not work on Linux. Its launch failed there and asked to close the game first.
 - Clips on maps play instead of showing colour bars: the installer asks Steam to turn on H.264 video. Installed before? Run it again, or `steam steam://unlockh264/`, then restart Steam.

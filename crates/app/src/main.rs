@@ -32,13 +32,20 @@ fn own_args() -> impl Iterator<Item = OsString> {
     env::args_os().skip(1).take_while(|arg| arg != host::GAME)
 }
 
+/// The game a start continues, by the flag that names it.
 fn launched() -> Option<Pending> {
-    let mut args = own_args();
-    args.find(|arg| arg == LAUNCH)?;
-    Some(Pending::Game(GameId::parse(args.next()?.to_str()?)?))
+    let game = |flag| {
+        let mut args = own_args();
+        args.find(|arg| arg == flag)?;
+        GameId::parse(args.next()?.to_str()?)
+    };
+    game(LAUNCH).map(Pending::Game).or_else(|| game(host::BESIDE).map(Pending::UnderWay))
 }
 
 fn main() {
+    if own_args().any(|arg| arg == host::QUIT) {
+        return tray::quit();
+    }
     let hosted = Hosted::parse();
     // One Impulse at a time: a second start shows the first, which may sit in the tray. An update's restart
     // waits for the one it replaces instead. A debug build claims nothing, so it runs beside an installed one.
@@ -58,7 +65,7 @@ fn main() {
     // The v1 files have unqualified ids from the original single source.
     storage::migrate(&paths, &SourceId::new(Wand::SOURCE).expect("a valid source id"));
     let registry = Arc::new(Registry::default());
-    let elevation = elevation(hosted);
+    let elevation = elevation(hosted, &paths);
     let prefs = shell::PrefsFile::open(&paths);
     // Built here, before the window, when on (a first start: after the user's choice): Wand's browser bridge takes a
     // moment to come up.
@@ -93,11 +100,12 @@ fn main() {
 }
 
 /// The title bar marks it; a restart as administrator carries the game whose launch it continues.
-fn elevation(hosted: Option<Hosted>) -> Elevation {
+fn elevation(hosted: Option<Hosted>, paths: &Paths) -> Elevation {
     Elevation {
         elevated: agent::elevated(),
         resume: launched(),
         hosted: hosted.map(|hosted| shell::Hosted { exe: hosted.exe.clone(), start: Box::new(|cx| hosted.start(cx)) }),
+        hand_over: own_args().any(|arg| arg == host::LIBRARY).then(|| host::hand_over(paths.launch())),
         restart: |game| updater::restart_elevated(&env::current_exe()?, &[LAUNCH, game.as_str()]),
     }
 }
@@ -162,7 +170,7 @@ fn wand(data_dir: &Path) -> Slot {
     Slot { engine: Wand::engine(), available: true, make: Box::new(make) }
 }
 
-/// Made the first time it is turned on, then kept: its index has one owner, off or on. Not under Wine.
+/// Made the first time it is turned on, then kept: its index has one owner, off or on.
 fn tables(paths: &Paths) -> Slot {
     let (dir, made) = (paths.tables(), OnceLock::new());
     let make = move || {
@@ -176,5 +184,5 @@ fn tables(paths: &Paths) -> Slot {
         };
         Built { capabilities, retire: None }
     };
-    Slot { engine: Tables::engine(), available: !client::wine(), make: Box::new(make) }
+    Slot { engine: Tables::engine(), available: true, make: Box::new(make) }
 }

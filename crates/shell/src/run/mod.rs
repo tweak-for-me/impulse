@@ -20,7 +20,7 @@ use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use model::{EngineId, Failure, Process, Ref, Rival, Session};
 pub use readout::{ReadLease, ReadingsChanged, Readout};
 use session::{Playing, TrainerSession};
-pub use start::{Blocked, Elevation, Hosted, Pending, process_items};
+pub use start::{Blocked, Elevation, HandOver, Hosted, Pending, process_items};
 use start::{Programs, Resume, Seen};
 pub use tracker::{Fix, Lease, Tracked, Tracker};
 use view::Clock;
@@ -151,6 +151,8 @@ pub struct Runs {
     restart: fn(&GameId) -> anyhow::Result<bool>,
     handing_over: bool,
     hosted: Vec<GameId>,
+    /// Starts games in this one's place (`Elevation::hand_over`).
+    outside: Option<HandOver>,
     seen: Option<Seen>,
     programs: Programs,
 }
@@ -165,6 +167,7 @@ impl Runs {
         engines: Arc<Engines>,
         resume: Option<Pending>,
         restart: fn(&GameId) -> anyhow::Result<bool>,
+        outside: Option<HandOver>,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.subscribe(&library, |runs, library, event: &LibraryEvent, cx| {
@@ -204,6 +207,7 @@ impl Runs {
             restart,
             handing_over: false,
             hosted: Vec::new(),
+            outside,
             seen: None,
             programs: Programs::default(),
         };

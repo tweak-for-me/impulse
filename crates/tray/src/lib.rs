@@ -39,6 +39,7 @@ pub use icon::{Draw, WindowIcon, window_icon};
 const CLASS: PCWSTR = w!("ImpulseTray");
 const CALLBACK: u32 = WM_APP + 1;
 const WAKE: u32 = WM_APP + 2;
+const END: u32 = WM_APP + 3;
 // An Impulse started by an update waits this long at most for the one it replaces to end.
 const HANDOVER_WAIT: u32 = 15_000;
 // Menu ids; 0 is no pick.
@@ -197,7 +198,7 @@ pub fn claim(after: Option<u32>) -> bool {
     if other {
         // Its icon's window may not be there yet.
         for _ in 0..50 {
-            if wake() {
+            if ask(WAKE) {
                 break;
             }
             thread::sleep(Duration::from_millis(100));
@@ -218,8 +219,13 @@ fn wait_for_exit(pid: u32) {
     unsafe { WaitForSingleObject(process.as_raw_handle(), HANDOVER_WAIT) };
 }
 
-/// Asks the Impulse running to show its window. `false`: no icon of one yet.
-fn wake() -> bool {
+/// Asks the Impulse running to quit, as its menu's Quit does.
+pub fn quit() {
+    ask(END);
+}
+
+/// Sends `message` to the Impulse running. `false`: no icon of one yet.
+fn ask(message: u32) -> bool {
     // SAFETY: plain Win32 calls with a NUL-terminated class name.
     unsafe {
         let running = FindWindowW(CLASS, ptr::null());
@@ -230,7 +236,7 @@ fn wake() -> bool {
         let mut pid = 0;
         GetWindowThreadProcessId(running, &mut pid);
         AllowSetForegroundWindow(pid);
-        PostMessageW(running, WAKE, 0, 0) != 0
+        PostMessageW(running, message, 0, 0) != 0
     }
 }
 
@@ -251,6 +257,7 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
         }
         CALLBACK => {}
         WAKE => (inner.on_event)(Event::Open),
+        END => (inner.on_event)(Event::Quit),
         // SAFETY: the icon's data is whole.
         _ if message == inner.taskbar_created => drop(unsafe { Shell_NotifyIconW(NIM_ADD, &inner.icon.get()) }),
         // SAFETY: forwards the arguments Windows gave this procedure, for the window it is running for.

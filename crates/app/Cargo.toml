@@ -17,6 +17,7 @@ remote = ["dep:remote"]
 
 [dependencies]
 agent.workspace = true
+anyhow.workspace = true
 client.workspace = true
 drive.workspace = true
 journal.workspace = true
