@@ -25,6 +25,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
+use model::OverlayDll;
 
 use crate::{
     cheats::CheatList,
@@ -34,7 +35,7 @@ use crate::{
     library::{Sidebar, sidebar_edge},
     log_view::LogView,
     map::MapView,
-    overlay::{Enter, Hud, Layer},
+    overlay::{Hud, Layer},
     remote::{RemoteView, Serve},
     run::Elevation,
     search::Search,
@@ -81,8 +82,7 @@ pub struct Provided {
     pub engines: Arc<Engines>,
     /// Loaded before the engines were composed.
     pub prefs: PrefsFile,
-    /// The overlay in the game, in a build with its DLL.
-    pub overlay: Option<Enter>,
+    pub overlay: Arc<dyn OverlayDll>,
 }
 
 impl Page {

@@ -18,6 +18,7 @@ use client::{
 };
 use gpui_kit::{App, AppContext as _, TitlebarOptions, WindowOptions, px, size};
 use model::SourceId;
+use overlay::Overlay;
 use shell::{CloudSync, Elevation, Pending, Provided, Root};
 use tables::Tables;
 use wand::Wand;
@@ -74,7 +75,9 @@ fn main() {
     let engines = Engines::start(&paths, registry.clone(), vec![wand(&data_dir), tables(&paths)], together, !prefs.first_start());
     let drive = Arc::new(::drive::Drive::open(paths.drive()));
     let cloud = CloudSync { store: drive.clone(), account: drive };
-    let provided = Provided { serve: serve(), elevation, cloud, engines, prefs, overlay: overlay(paths.overlay_dll()) };
+    let beside = env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_owned)).unwrap_or_default();
+    let provided =
+        Provided { serve: serve(), elevation, cloud, engines, prefs, overlay: Arc::new(Overlay::new(&beside, paths.overlay_dll())) };
     let store = ::plugins::Store::new(paths.plugins(), paths.plugin_lock(), paths.plugin_cache());
     let plugins = Arc::new(client::plugins::Plugins::new(Arc::new(Host(store)), registry.clone()));
     plugins.start();
@@ -139,13 +142,6 @@ fn window_options(data_dir: &Path, cx: &mut App) -> WindowOptions {
         show: false,
         ..Default::default()
     }
-}
-
-/// There only with its DLL beside the executable.
-fn overlay(copies: PathBuf) -> Option<shell::Enter> {
-    let exe = env::current_exe().ok()?;
-    let overlay = ::overlay::Overlay::find(exe.parent()?, copies)?;
-    Some(Arc::new(move |process| overlay.enter(process)))
 }
 
 /// Made anew each time it is turned on; its bridge's thread stays for the next.

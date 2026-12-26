@@ -3,6 +3,7 @@
 mod code;
 mod hosted;
 mod import;
+mod overlay_toast;
 mod setup;
 mod sign_in_toast;
 mod signed_out;
@@ -11,7 +12,9 @@ mod update;
 
 use gpui_kit::{App, Entity, Window, prelude::*};
 
-use self::{code::CodeNotice, hosted::HostedGame, import::ImportDialog, setup::SetupNotice, update::UpdateNotice};
+use self::{
+    code::CodeNotice, hosted::HostedGame, import::ImportDialog, overlay_toast::OverlayToast, setup::SetupNotice, update::UpdateNotice,
+};
 pub(super) use self::{
     sign_in_toast::{SignInToast, ToSource},
     signed_out::SignedOut,
@@ -28,6 +31,7 @@ pub(super) struct Notices {
     pub code: Entity<CodeNotice>,
     _hosted: Option<Entity<HostedGame>>,
     _import: Entity<ImportDialog>,
+    _overlay: Entity<OverlayToast>,
 }
 
 impl Notices {
@@ -38,11 +42,12 @@ impl Notices {
         let signed_out =
             cx.new(|cx| SignedOut::new(account.clone(), setup.clone(), registry.clone(), hosted.is_some() && !first_start, window, cx));
         let sign_in = cx.new(|cx| SignInToast::new(owners, signed_out.clone(), window, cx));
+        let overlay = cx.new(|cx| OverlayToast::new(&owners.overlay_dll, signed_out.clone(), window, cx));
         let import = cx.new(|cx| ImportDialog::new(library.clone(), trainers.clone(), setup.clone(), window, cx));
         let hosted = hosted.map(|game| cx.new(|cx| HostedGame::new(game, signed_out.clone(), account.clone(), runs.clone(), cx)));
         let update = cx.new(|cx| UpdateNotice::new(updates.clone(), signed_out.clone(), window, cx));
         trouble::listen(window, cx);
         let code = cx.new(|cx| CodeNotice::new(library.clone(), runs.clone(), window, cx));
-        Self { setup, signed_out, sign_in, update, code, _hosted: hosted, _import: import }
+        Self { setup, signed_out, sign_in, update, code, _hosted: hosted, _import: import, _overlay: overlay }
     }
 }

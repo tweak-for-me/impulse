@@ -2,6 +2,19 @@
 
 use futures::stream::BoxStream;
 
+use crate::{Failure, Process};
+
+/// What goes into a game to draw there. Every call blocks.
+pub trait OverlayDll: Send + Sync {
+    /// Loads it into `game` unless it is there, and links to it. `Refused`: another host has the game; `Architecture`:
+    /// a 32-bit game and no DLL for it, nothing went in; `SetupNeeded`: none is here.
+    fn enter(&self, game: &Process) -> Result<Canvas, Failure>;
+    /// The release that enters the next game; `None`: none is here.
+    fn release(&self) -> Option<String>;
+    /// Fetches the newest release this build works with unless it is here; whether another came.
+    fn renew(&self) -> Result<bool, Failure>;
+}
+
 /// The overlay inside one game. Dropping it closes what it shows and the link; the overlay stays in the game.
 pub struct Canvas {
     pub layers: Box<dyn Layers>,

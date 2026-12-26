@@ -109,6 +109,7 @@ disclaimer-lead = Impulse 是用于你 { $sources } 账号的非官方应用，�
 disclaimer-does = Impulse 会做什么
 disclaimer-does-sign-in = 登录你的账号。
 disclaimer-does-ask = 从 { $sources } 获取你的游戏、修改器和地图。
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = 仅在你点击 下载 时下载缺失的组件。
 disclaimer-does-local = 将登录状态和设置保存在这台电脑上。
 disclaimer-not = Impulse 不会做什么
@@ -126,6 +127,8 @@ first-step-setup = 配置
 engines-title = 让 Impulse 运行什么？
 engines-body = 可单选或全选，之后可在 设置 · 来源 中更改；未启用的引擎不会下载或显示任何内容。
 engines-needs = 需要
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = 同时启用：可在游戏内页中切换
 first-setup-title = 配置
 first-continue = 继续
@@ -930,6 +933,13 @@ overlay-mode = 模式
 overlay-mode-hint = 游戏内：游戏允许时，悬浮窗画在游戏画面里，游戏保持焦点
 overlay-mode-over = 覆盖在游戏上
 overlay-mode-in-game = 游戏内
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = 游戏内悬浮窗不可用
 overlay-unavailable-body = 此游戏在 Proton 下似乎无法使用游戏内悬浮窗。请改用手机面板：在手机上打开，或在 Steam 悬浮窗的浏览器（Shift+Tab）中打开。
 overlay-unavailable-off = 为此游戏禁用悬浮窗
@@ -986,8 +996,8 @@ settings-about = 关于
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = 关闭引擎会从所有游戏中移除它。你用它创建的记录会保留，重新开启后即可恢复。
 sources-last-on = 至少需保留一个引擎开启
 sources-held = 请先停止当前运行
@@ -1110,7 +1120,7 @@ look-motion-none = 无
 look-motion-reduced = 减弱
 look-motion-full = 完整
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = 平滑滚动
 look-smooth-hint = 在 完整 动效下开启滚轮惯性滑动（0 = 关闭）
 look-theme = 主题
@@ -1410,6 +1420,7 @@ answer-hotkeys-title = 快捷键没有反应
 answer-hotkeys-body = 快捷键只在修改器运行时生效。请到 设置 · 快捷键 中确认快捷键已开启；若设为 仅游戏中，则只在游戏窗口位于前台时响应。
 answer-hotkeys-keywords = 快捷键 按键 键盘 失灵 没反应 无效
 answer-overlay-title = 悬浮窗没有显示
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = 在独占全屏模式下，悬浮窗可能无法显示：请将游戏切换为无边框窗口模式。在 游戏选项（⋯）中可以在 游戏内 和 覆盖在游戏上 两种模式间切换。
 answer-overlay-keywords = 悬浮窗 hud 不显示 独占全屏 无边框
 

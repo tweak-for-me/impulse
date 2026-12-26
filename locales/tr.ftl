@@ -122,6 +122,7 @@ disclaimer-lead = Impulse, { $sources } hesabın için resmi olmayan bir uygulam
 disclaimer-does = Impulse ne yapar
 disclaimer-does-sign-in = Hesabına giriş yapar.
 disclaimer-does-ask = Oyunlarını, trainerları ve haritaları { $sources } üzerinden alır.
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = Eksik bileşenleri yalnızca İndir'e bastığında indirir.
 disclaimer-does-local = Oturumunu ve ayarlarını bu bilgisayarda saklar.
 disclaimer-not = Impulse ne yapmaz
@@ -139,6 +140,8 @@ first-step-setup = Kurulum
 engines-title = Impulse ne çalıştırsın?
 engines-body = Birini veya ikisini birden seç. Bunu daha sonra Ayarlar → Kaynaklar'dan değiştirebilirsin; kapalı bıraktığın motorların hiçbir şeyi indirilmez ve gösterilmez.
 engines-needs = Gerekenler
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = İkisi de: oyunlarda aralarında geçiş yapılır
 first-setup-title = Kurulum
 first-continue = Devam et
@@ -984,6 +987,13 @@ overlay-mode = Mod
 overlay-mode-hint = oyun içi modda katman, oyun izin veriyorsa doğrudan oyunun görüntüsüne çizilir ve odak oyunda kalır
 overlay-mode-over = Oyun üstü
 overlay-mode-in-game = Oyun içi
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = Oyun içi overlay kullanılamıyor
 overlay-unavailable-body = Bu oyun için Proton altında oyun içi overlay kullanılamıyor gibi görünüyor. Bunun yerine uzaktan kontrol panelini kullan: telefonundan veya Steam arayüzündeki tarayıcıdan (Shift+Tab).
 overlay-unavailable-off = Bu oyun için overlay'i kapat
@@ -1040,8 +1050,8 @@ settings-about = Hakkında
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Bir motoru kapatmak onu tüm oyunlardan kaldırır. Onunla yaptığın ayarlar geri açtığın zaman için saklanır.
 sources-last-on = En az bir motor açık kalmalıdır
 sources-held = Önce oturumu durdur
@@ -1164,7 +1174,7 @@ look-motion-none = Yok
 look-motion-reduced = Azaltılmış
 look-motion-full = Tam
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = Akıcı kaydırma
 look-smooth-hint = Tam harekette fare tekerleği kayması (0 = kapalı)
 look-theme = Tema
@@ -1464,6 +1474,7 @@ answer-hotkeys-title = Kısayollar çalışmıyor
 answer-hotkeys-body = Kısayollar bir trainer çalışırken işler. Ayarlar → Kısayol bölümünden açık olduklarını kontrol et; Oyun içi seçeneği yalnızca oyun penceresi öndeyken çalışır.
 answer-hotkeys-keywords = kısayollar tuşlar klavye çalışmıyor
 answer-overlay-title = Overlay görünmüyor
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = Özel tam ekranda overlay görünmeyebilir: oyunu kenarlıksız pencere moduna al. Oyun seçenekleri (⋯) üzerinden overlay'i oyun içi veya oyun üstü olarak değiştirebilirsin.
 answer-overlay-keywords = overlay hud görünmüyor tam ekran özel kenarlıksız
 

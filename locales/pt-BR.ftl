@@ -134,6 +134,7 @@ disclaimer-lead = O Impulse é um app não oficial para sua conta { $sources }, 
 disclaimer-does = O que o Impulse faz
 disclaimer-does-sign-in = Faz login na sua conta.
 disclaimer-does-ask = Busca seus jogos, trainers e mapas em { $sources }.
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = Baixa componentes ausentes só quando você clicar em Baixar.
 disclaimer-does-local = Mantém seu login e suas configurações neste PC.
 disclaimer-not = O que o Impulse não faz
@@ -151,6 +152,8 @@ first-step-setup = Configurar
 engines-title = O que o Impulse deve rodar?
 engines-body = Escolha um ou os dois. Você pode mudar isso depois em Configurações, Fontes. O que ficar desativado não é baixado nem exibido.
 engines-needs = Precisa de
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = Os dois: cada jogo alterna entre eles
 first-setup-title = Configurar
 first-continue = Continuar
@@ -1036,6 +1039,13 @@ overlay-mode = Modo
 overlay-mode-hint = no jogo, a sobreposição é desenhada dentro da imagem do jogo quando o jogo permite, e o jogo mantém o foco
 overlay-mode-over = Sobre o jogo
 overlay-mode-in-game = No jogo
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = Overlay no jogo indisponível
 overlay-unavailable-body = Parece que o overlay no jogo não funciona neste jogo pelo Proton. Use o painel remoto no celular ou no navegador do overlay da Steam (Shift+Tab).
 overlay-unavailable-off = Desativar overlay neste jogo
@@ -1092,8 +1102,8 @@ settings-about = Sobre
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Desativar um motor o remove de todos os jogos. O que você criou com ele continua guardado para quando voltar.
 sources-last-on = Um motor precisa ficar ativo
 sources-held = Pare a sessão primeiro
@@ -1216,7 +1226,7 @@ look-motion-none = Nenhum
 look-motion-reduced = Reduzido
 look-motion-full = Completo
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = Rolagem suave
 look-smooth-hint = Deslize da roda do mouse no movimento Completo (0 = desativado)
 look-theme = Tema
@@ -1516,6 +1526,7 @@ answer-hotkeys-title = Os atalhos não funcionam
 answer-hotkeys-body = Os atalhos só funcionam com o trainer rodando. Em Configurações, Atalhos: confira se estão ativados; No jogo só funciona com o jogo em primeiro plano.
 answer-hotkeys-keywords = atalhos teclas teclado não funciona
 answer-overlay-title = O overlay não aparece
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = Em tela cheia exclusiva, o overlay pode não aparecer: mude o jogo para janela sem bordas. As opções do jogo (⋯) alternam o overlay entre no jogo e sobre o jogo.
 answer-overlay-keywords = overlay hud não aparece invisível tela cheia exclusiva janela sem bordas
 

@@ -32,6 +32,8 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 
 ### Overlay
 
+- The in-game overlay is our own now, no longer Wand's. Impulse downloads it by itself, about 1.5 MB, keeps it up to date and tells you when it does. An antivirus may ask about its DLL.
+- The first start asks if you want the overlay. Without it nothing of it is downloaded.
 - Press a mod's hotkey or change it from the phone, and a small note at the edge of the screen says what it is at now: on, off, its value, or that the game did not take it. Turn it off in the settings of Notifications.
 - A narrow Mods window keeps its toolbar on one line, leaves more room for collections, and still shows which mods belong to which.
 

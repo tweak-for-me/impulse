@@ -63,6 +63,12 @@ pub fn load(target: &Process, image: &Image, export: &str, arg: &[u8], options: 
     inject::load_in(&process, target, image, start, arg, options)
 }
 
+/// The file name of a module `target` has, the first whose name `matches`.
+pub fn module(target: &Process, matches: impl Fn(&str) -> bool) -> Result<Option<String>> {
+    let process = inject::open(target.pid).map_err(|denied| elevated::denied(target, denied))?;
+    inject::module_in(&process, target, matches)
+}
+
 /// `load` without an export: for a DLL whose `DllMain` does the work.
 pub fn map(target: &Process, image: &Image) -> Result<()> {
     let process = inject::open(target.pid).map_err(|denied| elevated::denied(target, denied))?;

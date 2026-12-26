@@ -6019,8 +6019,11 @@ dependencies = [
  "model",
  "overlay-sdk",
  "parking_lot",
+ "pe",
+ "serde",
  "sha2 0.10.9",
  "tempfile",
+ "updater",
  "windows 0.62.2",
 ]
 

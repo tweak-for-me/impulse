@@ -131,6 +131,7 @@ disclaimer-lead = Impulse est une appli non officielle pour votre compte { $sour
 disclaimer-does = Ce que fait Impulse
 disclaimer-does-sign-in = Se connecte à votre compte.
 disclaimer-does-ask = Récupère vos jeux, trainers et cartes depuis { $sources }.
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = Télécharge les composants manquants uniquement quand vous cliquez sur Télécharger.
 disclaimer-does-local = Conserve votre connexion et vos paramètres sur ce PC.
 disclaimer-not = Ce qu'Impulse ne fait pas
@@ -148,6 +149,8 @@ first-step-setup = Configuration
 engines-title = Que doit lancer Impulse ?
 engines-body = Choisissez-en un ou les deux. Vous pourrez changer ce choix dans Paramètres > Sources. Rien n'est téléchargé ni affiché pour un moteur désactivé.
 engines-needs = Requis
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = Les deux : un jeu passe de l'un à l'autre
 first-setup-title = Configuration
 first-continue = Continuer
@@ -1032,6 +1035,13 @@ overlay-mode = Mode
 overlay-mode-hint = intégré, l'overlay est dessiné dans l'image du jeu si le jeu le permet, et le jeu garde le focus
 overlay-mode-over = Par-dessus
 overlay-mode-in-game = Intégré
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = Overlay intégré indisponible
 overlay-unavailable-body = L'overlay intégré ne semble pas disponible pour ce jeu sous Proton. Utilisez plutôt la télécommande sur votre téléphone ou dans le navigateur de l'overlay Steam (Shift+Tab).
 overlay-unavailable-off = Désactiver l'overlay pour ce jeu
@@ -1088,8 +1098,8 @@ settings-about = À propos
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Désactiver un moteur le retire de tous les jeux. Ce que vous avez créé avec est conservé si vous le réactivez.
 sources-last-on = Au moins un moteur reste activé
 sources-held = Arrêtez d'abord la session
@@ -1212,7 +1222,7 @@ look-motion-none = Aucune
 look-motion-reduced = Réduites
 look-motion-full = Complètes
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = Défilement fluide
 look-smooth-hint = inertie de la molette avec Animations complètes (0 = désactivé)
 look-theme = Thème
@@ -1512,6 +1522,7 @@ answer-hotkeys-title = Les raccourcis ne font rien
 answer-hotkeys-body = Les raccourcis fonctionnent quand un trainer est actif. Dans Paramètres > Raccourcis, vérifiez qu'ils sont activés ; En jeu ne les écoute que quand le jeu est au premier plan.
 answer-hotkeys-keywords = raccourcis touches clavier marche pas fonctionne
 answer-overlay-title = L'overlay ne s'affiche pas
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = En plein écran exclusif, l'overlay peut ne pas s'afficher : passez le jeu en fenêtré sans bordure. Les options du jeu (⋯) permettent de basculer entre overlay intégré et par-dessus.
 answer-overlay-keywords = overlay hud invisible caché plein écran exclusif fenêtré bordure
 

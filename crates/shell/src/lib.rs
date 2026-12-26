@@ -41,7 +41,6 @@ use gpui_kit::{App, Window};
 use overlay_window::HWND;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-pub use overlay::Enter;
 pub use page::Provided;
 pub use placement::restore as window_placement;
 pub use remote::Serve;

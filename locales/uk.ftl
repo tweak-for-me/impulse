@@ -137,6 +137,7 @@ disclaimer-lead = Impulse є неофіційною програмою для в
 disclaimer-does = Що робить Impulse
 disclaimer-does-sign-in = Входить у ваш обліковий запис.
 disclaimer-does-ask = Отримує ваші ігри, трейнери й карти з { $sources }.
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = Завантажує відсутні компоненти, лише коли ви натискаєте «Завантажити».
 disclaimer-does-local = Зберігає дані входу й налаштування на цьому ПК.
 disclaimer-not = Чого Impulse не робить
@@ -154,6 +155,8 @@ first-step-setup = Налаштування
 engines-title = Що має запускати Impulse?
 engines-body = Виберіть один або обидва. Пізніше це можна змінити в «Налаштуваннях» > «Джерела»; компоненти вимкненого рушія не завантажуються і не показуються.
 engines-needs = Потрібно
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = Обидва: у грі можна перемикатися між ними
 first-setup-title = Налаштування
 first-continue = Продовжити
@@ -1041,6 +1044,13 @@ overlay-mode = Режим
 overlay-mode-hint = у режимі «У грі» оверлей малюється просто в зображенні гри, якщо гра це дозволяє, і фокус лишається у гри
 overlay-mode-over = Поверх гри
 overlay-mode-in-game = У грі
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = Оверлей у грі недоступний
 overlay-unavailable-body = Схоже, оверлей у грі для цієї гри під Proton недоступний. Натомість скористайтеся пультом: на телефоні або в браузері оверлея Steam (Shift+Tab).
 overlay-unavailable-off = Вимкнути оверлей для цієї гри
@@ -1097,8 +1107,8 @@ settings-about = Про Impulse
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Якщо вимкнути рушій, він зникне з усіх ігор. Усе створене вами збережеться, доки не ввімкнете його знову.
 sources-last-on = Один рушій має бути ввімкнений
 sources-held = Спершу зупиніть сесію
@@ -1221,7 +1231,7 @@ look-motion-none = Вимкнено
 look-motion-reduced = Зменшена
 look-motion-full = Повна
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = Плавна прокрутка
 look-smooth-hint = Плавний рух коліщатком за повної анімації (0 = вимк)
 look-theme = Тема
@@ -1521,6 +1531,7 @@ answer-hotkeys-title = Гарячі клавіші не працюють
 answer-hotkeys-body = Гарячі клавіші працюють, лише коли запущено трейнер. Перевірте в розділі «Налаштування» > «Клавіші», чи їх увімкнено. Режим «У грі» діє, лише коли вікно гри активне.
 answer-hotkeys-keywords = гарячі клавіші клавіатура не працює
 answer-overlay-title = Оверлей не з'являється
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = В ексклюзивному повноекранному режимі оверлей може не з'являтися: перемкніть гру на віконний режим без рамки. У параметрах гри (⋯) можна перемикати оверлей між режимами «У грі» та «Поверх гри».
 answer-overlay-keywords = оверлей hud не видно повний екран ексклюзивний без рамки
 

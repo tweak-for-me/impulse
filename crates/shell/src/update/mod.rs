@@ -52,6 +52,9 @@ pub enum Mode {
 /// Something asks for a dialog; the page closes what is in the way and `UpdateNotice` shows it.
 pub struct Present(pub Mode);
 
+/// An update is looked for, by itself or by hand, whatever Impulse's own is doing.
+pub struct Looked;
+
 #[derive(Clone, PartialEq)]
 pub enum Status {
     Idle,
@@ -114,6 +117,7 @@ pub struct Updates {
 }
 
 impl EventEmitter<Present> for Updates {}
+impl EventEmitter<Looked> for Updates {}
 
 impl Updates {
     pub fn new(settings: Entity<Settings>, runs: Entity<Runs>, paths: &Paths, cx: &mut Context<Self>) -> Self {
@@ -255,6 +259,7 @@ impl Updates {
 
     /// `by_hand`: by the user, who gets the answer in a dialog; one found by itself only shows in the status bar.
     fn ask(&mut self, by_hand: bool, cx: &mut Context<Self>) {
+        cx.emit(Looked);
         if self.busy.is_some() {
             return;
         }

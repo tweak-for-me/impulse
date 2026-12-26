@@ -109,6 +109,7 @@ disclaimer-lead = Impulse 是供您連接 { $sources } 帳號的非官方應用�
 disclaimer-does = Impulse 會做的事
 disclaimer-does-sign-in = 登入您的帳號。
 disclaimer-does-ask = 從 { $sources } 取得您的遊戲、修改器與地圖。
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = 僅在您按下「下載」時下載缺少的元件。
 disclaimer-does-local = 將您的登入狀態與設定保存在這台電腦上。
 disclaimer-not = Impulse 不會做的事
@@ -126,6 +127,8 @@ first-step-setup = 設定
 engines-title = 要讓 Impulse 執行哪種引擎？
 engines-body = 可選擇單一引擎或兩者並用，之後也能在「設定 · 來源」變更。未開啟的引擎不會下載或顯示任何內容。
 engines-needs = 需要
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = 兩者並用：可在遊戲頁面切換
 first-setup-title = 設定
 first-continue = 繼續
@@ -930,6 +933,13 @@ overlay-mode = 模式
 overlay-mode-hint = 遊戲內嵌：在遊戲允許的情況下，重疊介面會直接繪製於遊戲畫面中，並維持遊戲視窗焦點
 overlay-mode-over = 覆蓋於遊戲上方
 overlay-mode-in-game = 遊戲內嵌
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = 無法使用遊戲內嵌重疊介面
 overlay-unavailable-body = 此遊戲在 Proton 下似乎無法使用遊戲內嵌重疊介面。請改用遠端面板：可在手機上開啟，或透過 Steam 重疊介面內的瀏覽器（Shift+Tab）使用。
 overlay-unavailable-off = 停用此遊戲的重疊介面
@@ -986,8 +996,8 @@ settings-about = 關於
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = 關閉引擎會將它從所有遊戲中移除，但您建立的設定都會保留，重新開啟時即可恢復。
 sources-last-on = 至少須保持一個引擎開啟
 sources-held = 請先停止執行
@@ -1110,7 +1120,7 @@ look-motion-none = 無
 look-motion-reduced = 減少
 look-motion-full = 完整
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = 平滑捲動
 look-smooth-hint = 在「完整」動態效果下啟用滾輪滑動（0 = 關閉）
 look-theme = 主題
@@ -1410,6 +1420,7 @@ answer-hotkeys-title = 按下快捷鍵沒有反應
 answer-hotkeys-body = 快捷鍵僅在修改器執行期間生效。請前往「設定」>「快捷鍵」確認已開啟；若設為「僅遊戲中」，則只在遊戲視窗位於前景時才會觸發。
 answer-hotkeys-keywords = 快捷鍵 按鍵 鍵盤 沒反應 無法使用
 answer-overlay-title = 沒有顯示重疊介面
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = 在獨佔全螢幕模式下，重疊介面可能無法顯示：請將遊戲切換為無邊框視窗化。您也可以在「遊戲選項」(⋯) 中切換「遊戲內嵌」或「覆蓋於遊戲上方」模式。
 answer-overlay-keywords = 重疊介面 hud 看不到 無法顯示 獨佔 全螢幕 無邊框
 

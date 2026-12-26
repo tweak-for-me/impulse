@@ -122,6 +122,7 @@ disclaimer-lead = Impulse adalah aplikasi tidak resmi untuk akun { $sources } An
 disclaimer-does = Yang dilakukan Impulse
 disclaimer-does-sign-in = Masuk ke akun Anda.
 disclaimer-does-ask = Mengambil daftar game, trainer, dan peta dari { $sources }.
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = Mengunduh komponen yang kurang hanya saat Anda menekan Unduh.
 disclaimer-does-local = Menyimpan data masuk dan pengaturan di PC ini.
 disclaimer-not = Yang tidak dilakukan Impulse
@@ -139,6 +140,8 @@ first-step-setup = Siapkan
 engines-title = Apa yang harus dijalankan Impulse?
 engines-body = Pilih satu atau keduanya. Dapat diubah nanti di Pengaturan, Sumber; tidak ada file yang diunduh atau ditampilkan untuk engine yang tidak aktif.
 engines-needs = Memerlukan
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = Keduanya: tiap game dapat berganti di antaranya
 first-setup-title = Penyiapan
 first-continue = Lanjutkan
@@ -941,6 +944,13 @@ overlay-mode = Mode
 overlay-mode-hint = dalam game: tampil di dalam gambar game bila memungkinkan; fokus tetap di game
 overlay-mode-over = Di atas game
 overlay-mode-in-game = Dalam game
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = Overlay dalam game tidak tersedia
 overlay-unavailable-body = Overlay dalam game tidak tersedia untuk game ini di bawah Proton. Gunakan panel remote sebagai gantinya: di ponsel Anda, atau di browser overlay Steam (Shift+Tab).
 overlay-unavailable-off = Nonaktifkan overlay untuk game ini
@@ -997,8 +1007,8 @@ settings-about = Tentang
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Menonaktifkan engine akan menghapusnya dari semua game. Data yang Anda buat dengannya tetap disimpan jika diaktifkan lagi.
 sources-last-on = Satu engine harus tetap aktif
 sources-held = Hentikan sesi terlebih dahulu
@@ -1121,7 +1131,7 @@ look-motion-none = Tidak ada
 look-motion-reduced = Dikurangi
 look-motion-full = Penuh
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = Gulir halus
 look-smooth-hint = Roda mouse meluncur saat gerakan Penuh (0 = nonaktif)
 look-theme = Tema
@@ -1421,6 +1431,7 @@ answer-hotkeys-title = Hotkey tidak berfungsi
 answer-hotkeys-body = Hotkey hanya berfungsi saat trainer berjalan. Di Pengaturan, Hotkey: pastikan dalam keadaan aktif; Dalam game hanya mendengarkan saat game berada di depan.
 answer-hotkeys-keywords = hotkey tombol keyboard tidak berfungsi
 answer-overlay-title = Overlay tidak muncul
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = Dalam mode layar penuh eksklusif, overlay mungkin tidak tampil: alihkan game ke mode borderless windowed. Opsi game (⋯) mengganti mode overlay antara dalam game dan di atas game.
 answer-overlay-keywords = overlay hud tidak terlihat layar penuh eksklusif borderless
 

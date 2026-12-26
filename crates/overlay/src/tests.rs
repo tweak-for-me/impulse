@@ -1,10 +1,18 @@
 use std::{
     env, fs,
+    io::{BufRead, BufReader, Write},
+    mem,
+    net::TcpListener,
+    sync::Arc,
+    thread,
     time::{Duration, Instant},
 };
 
 use futures::{StreamExt, executor::block_on};
-use model::{CanvasEvent, Cursor, Rect, Texture};
+use model::{CanvasEvent, Cursor, Failure, FailureKind, Rect, Texture};
+use parking_lot::Mutex;
+use sha2::{Digest, Sha256};
+use updater::Version;
 use windows::{
     Win32::{
         Foundation::HMODULE,
@@ -22,23 +30,136 @@ use windows::{
 
 use super::*;
 
+/// Windows' own DLLs of both kinds stand in for the overlay's.
+const X86: &str = r"C:\Windows\SysWOW64\version.dll";
+const X64: &str = r"C:\Windows\System32\version.dll";
+
 #[test]
-fn without_the_dll_beside_there_is_no_overlay_and_a_copy_changed_on_disk_is_written_again() {
+fn a_dll_beside_the_executable_wins_and_a_copy_changed_on_disk_is_written_again() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
-    assert!(Overlay::find(root, root.join("copies")).is_none());
-    fs::copy(r"C:\Windows\SysWOW64\version.dll", root.join(DLLS[0])).unwrap();
-    assert!(Overlay::find(root, root.join("copies")).is_none(), "32-bit games alone are not enough");
-    fs::copy(r"C:\Windows\System32\version.dll", root.join(DLLS[1])).unwrap();
-    let overlay = Overlay::find(root, root.join("copies")).unwrap();
-    for x64 in [false, true] {
-        let copy = overlay.copy(x64).unwrap().path().to_owned();
+    let files = || Files::new(root, root.join("overlay"));
+    fs::copy(X86, root.join("impulse_overlay32.dll")).unwrap();
+    assert!(files().release().is_none(), "32-bit games alone are not enough");
+    fs::copy(X64, root.join("impulse_overlay.dll")).unwrap();
+    let files = files();
+    assert_eq!(files.release().as_deref(), Some("local"));
+    assert!(!files.renew("http://127.0.0.1:1/never-asked").unwrap());
+    for (x64, dll) in [(false, X86), (true, X64)] {
+        let copy = files.image(x64).unwrap().path().to_owned();
         fs::write(&copy, b"another").unwrap();
-        assert_eq!(overlay.copy(x64).unwrap().path(), copy);
-        assert_eq!(fs::read(&copy).unwrap(), fs::read(&overlay.dlls[usize::from(x64)]).unwrap());
+        assert_eq!(files.image(x64).unwrap().path(), copy);
+        assert_eq!(fs::read(&copy).unwrap(), fs::read(dll).unwrap());
     }
-    fs::copy(&overlay.dlls[1], &overlay.dlls[0]).unwrap();
-    assert!(overlay.copy(false).is_err(), "a 64-bit DLL for 32-bit games");
+    fs::copy(X64, root.join("impulse_overlay32.dll")).unwrap();
+    assert!(files.image(false).is_err(), "a 64-bit DLL for 32-bit games");
+}
+
+/// Serves `/feed` with an etag, and the files by their paths, until dropped.
+struct Host {
+    at: String,
+    feed: Arc<Mutex<String>>,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl Host {
+    fn new() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}", listener.local_addr().unwrap());
+        let (feed, asked) = (Arc::new(Mutex::new(String::new())), Arc::new(Mutex::new(Vec::new())));
+        let (served, log) = (feed.clone(), asked.clone());
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines().map(Result::unwrap);
+                let path = lines.next().unwrap().split(' ').nth(1).unwrap().to_owned();
+                let etag =
+                    lines.take_while(|line| !line.is_empty()).find_map(|line| Some(line.strip_prefix("if-none-match: ")?.to_owned()));
+                let feed = served.lock().clone();
+                let tag = format!("\"{:x}\"", Sha256::digest(&feed));
+                let (status, body) = match path.as_str() {
+                    "/feed" if etag == Some(tag.clone()) => ("304 Not Modified", Vec::new()),
+                    "/feed" => ("200 OK", feed.into_bytes()),
+                    "/x86" => ("200 OK", fs::read(X86).unwrap()),
+                    _ => ("200 OK", fs::read(X64).unwrap()),
+                };
+                log.lock().push(format!("{path} {}", &status[..3]));
+                let head = format!("HTTP/1.1 {status}\r\nETag: {tag}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                stream.write_all(&[head.into_bytes(), body].concat()).unwrap();
+            }
+        });
+        Self { at, feed, asked }
+    }
+
+    /// Releases by tag, each with the path of its 32-bit and its 64-bit DLL.
+    fn list(&self, releases: &[(&str, [&str; 2])]) {
+        let hash = |path: &str| format!("{:x}", Sha256::digest(fs::read(if path == "x86" { X86 } else { X64 }).unwrap()));
+        let asset = |name, path: &str| {
+            format!(r#"{{"name":"{name}","browser_download_url":"{}/{path}","digest":"sha256:{}"}}"#, self.at, hash(path))
+        };
+        let releases = releases.iter().map(|(tag, [x86, x64])| {
+            let assets = [asset("impulse_overlay32.dll", x86), asset("impulse_overlay.dll", x64)].join(",");
+            format!(r#"{{"tag_name":"{tag}","assets":[{assets}]}}"#)
+        });
+        *self.feed.lock() = format!("[{}]", releases.collect::<Vec<_>>().join(","));
+    }
+
+    fn asked(&self) -> Vec<String> {
+        mem::take(&mut self.asked.lock())
+    }
+}
+
+#[test]
+fn the_newest_release_of_the_sdks_line_is_fetched_once_and_again_when_a_file_is_gone() {
+    let temp = tempfile::tempdir().unwrap();
+    let files = Files::new(temp.path(), temp.path().join("overlay"));
+    let (host, sdk) = (Host::new(), Version::parse(overlay_sdk::VERSION).unwrap());
+    let feed = format!("{}/feed", host.at);
+    let of = |minor: u64, patch: &str| format!("v{}.{minor}.{patch}", sdk.major);
+    let (next, pre, newest, older) = (of(sdk.minor + 1, "0"), of(sdk.minor, "9-pre"), of(sdk.minor, "8"), of(sdk.minor, "7"));
+    let good = ["x86", "x64"];
+
+    host.list(&[(&next, good)]);
+    assert!(files.renew(&feed).is_err() && files.release().is_none(), "of another line alone");
+    host.list(&[(&next, good), (&pre, good), (&older, good), (&newest, good)]);
+    host.asked();
+    assert!(files.renew(&feed).unwrap());
+    assert_eq!(host.asked(), ["/feed 200", "/x86 200", "/x64 200"]);
+    assert_eq!(files.release().as_deref(), newest.strip_prefix('v'));
+    assert!([false, true].iter().all(|&x64| files.image(x64).unwrap().x64() == x64));
+
+    assert!(!files.renew(&feed).unwrap());
+    assert_eq!(host.asked(), ["/feed 304"]);
+    let x64 = files.image(true).unwrap().path().to_owned();
+    fs::remove_file(x64).unwrap();
+    assert!(files.release().is_none());
+    assert!(files.renew(&feed).unwrap());
+    assert_eq!(host.asked(), ["/feed 200", "/x64 200"]);
+}
+
+#[test]
+fn a_withdrawn_release_goes_back_and_swapped_dlls_leave_what_is_here() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("overlay");
+    let files = Files::new(temp.path(), dir.clone());
+    let host = Host::new();
+    let feed = format!("{}/feed", host.at);
+    let sdk = Version::parse(overlay_sdk::VERSION).unwrap();
+    let of = |patch: u64| format!("v{}.{}.{patch}", sdk.major, sdk.minor);
+    host.list(&[(&of(8), ["x86", "x64"]), (&of(7), ["x86", "x64"])]);
+    files.renew(&feed).unwrap();
+    let old = dir.join("impulse_overlay-0123456789abcdef.dll");
+    fs::write(&old, b"a release before").unwrap();
+
+    host.list(&[(&of(9), ["x64", "x86"]), (&of(7), ["x86", "x64"])]);
+    assert!(files.renew(&feed).is_err());
+    assert_eq!(Failure::from(files.renew("http://127.0.0.1:1/feed").unwrap_err()).kind, FailureKind::Offline);
+    assert_eq!(files.release().as_deref(), of(8).strip_prefix('v'));
+    assert!(files.image(true).is_ok() && old.exists());
+    host.list(&[(&of(7), ["x86", "x64"])]);
+    assert!(!files.renew(&feed).unwrap(), "the same files");
+    assert_eq!(files.release().as_deref(), of(7).strip_prefix('v'));
+    assert!(!old.exists() && files.image(false).is_ok());
 }
 
 /// A shared texture of one premultiplied BGRA colour; it lives as long as the second value.
@@ -78,7 +199,7 @@ fn texture(width: u32, height: u32, colour: [u8; 4]) -> (Texture, ID3D11Texture2
 fn the_dll_in_a_running_game_shows_layers_and_the_next_canvas_follows_at_once() {
     let process = agent::of(env::var("IMPULSE_OVERLAY_PID").unwrap().parse().unwrap()).expect("the game runs");
     let copies = env::temp_dir().join("impulse-own-overlay");
-    let overlay = Overlay::find(Path::new(&env::var("IMPULSE_OVERLAY_DLL").unwrap()), copies).unwrap();
+    let overlay = Overlay::new(Path::new(&env::var("IMPULSE_OVERLAY_DLL").unwrap()), copies);
     let (big, _big) = texture(200, 120, [200, 60, 20, 255]);
     let (small, _small) = texture(60, 60, [20, 200, 60, 255]);
     for seconds in [4, 1] {

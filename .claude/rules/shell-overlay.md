@@ -5,7 +5,7 @@ paths:
 
 # shell overlay
 
-`overlay/`: the overlay over the game and inside it. `Layer` is the window's mode (`over` over the game and back, `over/inside.rs` its IN-GAME side); `InGame` owns the live run's canvas and resolves the mode; `Hud` is the view and its `Docks`; `Glance` the panes over the game while Impulse is behind it; `Notes` the notes over the game.
+`overlay/`: the overlay over the game and inside it. `Layer` is the window's mode (`over` over the game and back, `over/inside.rs` its IN-GAME side); `InGame` owns the live run's canvas and resolves the mode; `Dll` the in-game overlay's release here and its fetch; `Hud` is the view and its `Docks`; `Glance` the panes over the game while Impulse is behind it; `Notes` the notes over the game.
 
 ## Invariants
 - Hotkey, foreground events, activation loss and UI asks are `Ask`s run one at a time by the one `switch` task. Win32 calls that move, show, raise, lower or cloak our window run there (or in `Glance`'s call task), never inside a GPUI update: they run GPUI's callbacks at once.
@@ -31,6 +31,7 @@ paths:
 - The window stays cloaked until a frame of the new layout shows (`reveal`, 500 ms at most).
 
 ## Decisions
+- IN-GAME by default, the first run's tile ticked: the first start says what is downloaded, and nothing is before its Finish. Unticked is OFF.
 - Over the game the HUD takes the focus and covers the game's frame, as inside; inside, the main window sits cloaked and never activated behind the game, mirrored into layer 0: one HUD, two ways in. Meanwhile previews show Impulse's icon: the window's picture is the HUD's. Stop mirroring before reveal.
 - All passive cards are drawn by one window off the screen, and go into the canvas or a window over the game as whole textures: beside a busy game popups of their own got half the pictures and held the UI thread. Under Wine only into the canvas.
 - No brackets on a HUD card: themes differ in rounding.

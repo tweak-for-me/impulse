@@ -59,6 +59,14 @@ pub(crate) fn load_in(process: &Handle, target: &Process, image: &Image, start: 
     Ok(())
 }
 
+pub(crate) fn module_in(process: &Handle, target: &Process, matches: impl Fn(&str) -> bool) -> Result<Option<String>> {
+    process::verify(process, target)?;
+    find_module(process, target.pid, LIST_MODULES_ALL, |_, path| {
+        let name = Path::new(path).file_name()?.to_str()?;
+        matches(name).then(|| name.to_owned())
+    })
+}
+
 pub(crate) fn map_in(process: &Handle, target: &Process, image: &Image) -> Result<()> {
     load_image(process, target, image, LoadOptions::default()).map(drop)
 }
@@ -85,7 +93,7 @@ fn load_image(process: &Handle, target: &Process, image: &Image, options: LoadOp
     // The thread's exit code is only the low half of the module handle, so the module list decides.
     // Exactly the image's path: a copy of the same file name from elsewhere is a different module.
     let wanted = image.path().to_string_lossy();
-    module_base(process, pid, LIST_MODULES_ALL, |path| path.eq_ignore_ascii_case(&wanted))?
+    find_module(process, pid, LIST_MODULES_ALL, |base, path| path.eq_ignore_ascii_case(&wanted).then_some(base))?
         .with_context(|| format!("{} did not load in process {pid}: a dependency may be missing", image.path().display()))
 }
 
@@ -210,7 +218,7 @@ fn system_file(wow64: bool, name: &str) -> Result<PathBuf> {
 /// The base of the first module of `filter` with that file name. A 32-bit module of a WOW64 process is
 /// recorded under System32, which WOW64 redirects: only the name finds it.
 fn module_named(process: &Handle, pid: u32, filter: u32, name: &str) -> Result<Option<usize>> {
-    module_base(process, pid, filter, |path| Path::new(path).file_name().is_some_and(|found| found.eq_ignore_ascii_case(name)))
+    find_module(process, pid, filter, |base, path| Path::new(path).file_name()?.eq_ignore_ascii_case(name).then_some(base))
 }
 
 fn start_address(base: usize, rva: u32) -> ThreadStart {
@@ -240,13 +248,15 @@ fn modules(process: &Handle, pid: u32, filter: u32) -> Result<Vec<HMODULE>> {
 }
 
 /// The load address of the first module of `filter` whose path `matches`.
-fn module_base(process: &Handle, pid: u32, filter: u32, matches: impl Fn(&str) -> bool) -> Result<Option<usize>> {
+fn find_module<T>(process: &Handle, pid: u32, filter: u32, found: impl Fn(usize, &str) -> Option<T>) -> Result<Option<T>> {
     let mut name = vec![0u16; 32_768];
     for module in modules(process, pid, filter)? {
         // SAFETY: `name` is valid for the length passed.
         let len = unsafe { GetModuleFileNameExW(process.0, module, name.as_mut_ptr(), name.len() as u32) } as usize;
-        if len != 0 && matches(&String::from_utf16_lossy(&name[..len])) {
-            return Ok(Some(module as usize));
+        if len != 0
+            && let Some(found) = found(module as usize, &String::from_utf16_lossy(&name[..len]))
+        {
+            return Ok(Some(found));
         }
     }
     Ok(None)

@@ -137,6 +137,7 @@ disclaimer-lead = Impulse to nieoficjalna aplikacja dla twojego konta { $sources
 disclaimer-does = Co robi Impulse
 disclaimer-does-sign-in = Loguje się na twoje konto.
 disclaimer-does-ask = Pobiera twoje gry, trainery i mapy z { $sources }.
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = Pobiera brakujące składniki tylko po naciśnięciu Pobierz.
 disclaimer-does-local = Zapisuje logowanie i ustawienia na tym komputerze.
 disclaimer-not = Czego Impulse nie robi
@@ -154,6 +155,8 @@ first-step-setup = Konfiguracja
 engines-title = Co ma uruchamiać Impulse?
 engines-body = Wybierz jeden silnik lub oba. Zmienisz to później w Ustawieniach (Źródła); wyłączony silnik niczego nie pobiera ani nie wyświetla.
 engines-needs = Wymaga
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = Oba: dla każdej gry możesz przełączać silnik
 first-setup-title = Konfiguracja
 first-continue = Dalej
@@ -1058,6 +1061,13 @@ overlay-mode = Tryb
 overlay-mode-hint = w grze nakładka jest rysowana w obrazie gry, jeśli gra na to pozwala, a gra zachowuje fokus
 overlay-mode-over = Na wierzchu
 overlay-mode-in-game = W grze
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = Nakładka w grze niedostępna
 overlay-unavailable-body = Wygląda na to, że nakładka w grze nie działa dla tej gry pod Proton. Użyj zamiast tego panelu zdalnego: na telefonie albo w przeglądarce nakładki Steam (Shift+Tab).
 overlay-unavailable-off = Wyłącz nakładkę dla tej gry
@@ -1114,8 +1124,8 @@ settings-about = Info
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Wyłączenie silnika usuwa go ze wszystkich gier. Zapisane z nim dane zostają na wypadek ponownego włączenia.
 sources-last-on = Jeden silnik musi zostać włączony
 sources-held = Najpierw zatrzymaj sesję
@@ -1238,7 +1248,7 @@ look-motion-none = Brak
 look-motion-reduced = Ograniczony
 look-motion-full = Pełny
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = Płynne przewijanie
 look-smooth-hint = Łagodne przewijanie kółkiem myszy przy opcji „Pełny” (0 = wył.)
 look-theme = Motyw
@@ -1538,6 +1548,7 @@ answer-hotkeys-title = Skróty nie działają
 answer-hotkeys-body = Skróty działają, gdy uruchomiony jest trainer. W Ustawieniach (Skróty) sprawdź, czy są włączone; opcja „W grze” działa tylko przy aktywnym oknie gry.
 answer-hotkeys-keywords = skróty klawisze klawiatura nie działa
 answer-overlay-title = Nakładka się nie pojawia
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = W trybie wyłącznego pełnego ekranu nakładka może się nie pokazać: przełącz grę na okno bez ramek. W opcjach gry (⋯) przełączysz tryb nakładki między „w grze” a „na wierzchu”.
 answer-overlay-keywords = nakładka hud niewidoczna pełny ekran wyłączny bez ramek okno
 

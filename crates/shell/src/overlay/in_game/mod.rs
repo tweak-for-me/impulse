@@ -8,7 +8,6 @@ mod tests;
 use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},
-    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -20,15 +19,13 @@ use i18n::Key;
 use model::{Canvas, CanvasEvent, Cursor, Failure, FailureKind, Fence, Layers, Process, Rect, Texture};
 use overlay_window::place;
 
+use super::dll::{Dll, DllEvent};
 use crate::{
     run::{GameEvent, Runs},
     settings::Settings,
     trainer::{TrainerEvent, Trainers},
     ui::key,
 };
-
-/// The overlay's way into a game; blocking.
-pub type Enter = Arc<dyn Fn(&Process) -> Result<Canvas, Failure> + Send + Sync>;
 
 /// The HUD's layer, the whole game's frame with the input, then Glance's panes'.
 pub(super) const HUD_LAYER: u32 = 0;
@@ -65,8 +62,7 @@ const MODES: [(Key, OverlayMode); 3] =
     [(key::OFF, OverlayMode::Off), (key::OVERLAY_MODE_OVER, OverlayMode::Over), (key::OVERLAY_MODE_IN_GAME, OverlayMode::InGame)];
 
 pub struct InGame {
-    /// `None`: a build without the DLL, whose overlay goes over the game.
-    way: Option<Enter>,
+    dll: Entity<Dll>,
     runs: Entity<Runs>,
     settings: Entity<Settings>,
     trainers: Entity<Trainers>,
@@ -160,7 +156,7 @@ impl EventEmitter<InGameEvent> for InGame {}
 
 impl InGame {
     pub fn new(
-        way: Option<Enter>,
+        dll: Entity<Dll>,
         runs: &Entity<Runs>,
         settings: &Entity<Settings>,
         trainers: &Entity<Trainers>,
@@ -181,10 +177,17 @@ impl InGame {
             }
         })
         .detach();
+        // A game that has a DLL keeps its own.
+        cx.subscribe(&dll, |in_game, _, event: &DllEvent, cx| match event {
+            DllEvent::Came { first: true } if in_game.layers.is_none() => in_game.enter(cx),
+            DllEvent::Failed if in_game.layers.is_none() && !in_game.asking => in_game.missing(cx),
+            DllEvent::Came { .. } | DllEvent::Failed => {}
+        })
+        .detach();
         let (runs, settings, trainers) = (runs.clone(), settings.clone(), trainers.clone());
         let reader = None;
         let mut in_game = Self {
-            way,
+            dll,
             runs,
             settings,
             trainers,
@@ -199,7 +202,7 @@ impl InGame {
             reader,
             veil: None,
         };
-        in_game.mode = in_game.mode(cx);
+        in_game.remode(cx);
         in_game
     }
 
@@ -230,6 +233,7 @@ impl InGame {
     fn remode(&mut self, cx: &mut Context<Self>) -> bool {
         let (was, now) = (self.mode, self.mode(cx));
         self.mode = now;
+        self.dll.update(cx, |dll, _| dll.want(now == OverlayMode::InGame));
         if (was == OverlayMode::Off) != (now == OverlayMode::Off) {
             cx.emit(InGameEvent::Off);
         }
@@ -262,6 +266,10 @@ impl InGame {
     /// The game's frame as the overlay draws in it, once ready and known.
     pub(super) fn size(&self) -> Option<(u32, u32)> {
         self.size.filter(|_| self.ready)
+    }
+
+    pub(super) fn dll(&self) -> &Entity<Dll> {
+        &self.dll
     }
 
     pub(super) fn layers(&self) -> Option<&dyn Layers> {
@@ -323,10 +331,12 @@ impl InGame {
         if self.mode != OverlayMode::InGame {
             return;
         }
+        // It asks again once the DLL is here; meanwhile the overlay goes over the game.
+        if self.dll.read(cx).release().is_none() {
+            return self.dll.update(cx, |dll, cx| dll.need(cx));
+        }
         let Some(process) = self.runs.read(cx).process().cloned() else { return };
-        let Some(way) = self.way.clone() else {
-            return self.arrived(self.generation, Err(Failure::new(FailureKind::Unsupported)), cx);
-        };
+        let files = self.dll.read(cx).files();
         self.asking = true;
         let bound = self.entered.as_ref() == Some(&process);
         let (generation, pid) = (self.generation, process.pid);
@@ -340,18 +350,27 @@ impl InGame {
                 cx.background_executor().timer(MAIN_WINDOW_POLL).await;
             }
             let game = process.clone();
-            let answer = if stale(&in_game, cx) { None } else { Some(unblock(move || way(&game)).await) };
+            let answer = if stale(&in_game, cx) { None } else { Some(unblock(move || files.enter(&game)).await) };
             in_game.update(cx, |in_game, cx| in_game.answered(generation, process, answer, cx)).ok();
         })
         .detach();
+    }
+
+    /// No DLL came for the canvas asked for: the HUD stays over the game.
+    fn missing(&mut self, cx: &mut Context<Self>) {
+        if self.mode == OverlayMode::InGame && self.runs.read(cx).process().is_some() {
+            self.arrived(self.generation, Err(Failure::new(FailureKind::SetupNeeded)), cx);
+        }
     }
 
     /// `answer` to the ask of `generation`, `None` when it was given up: a late one is asked again.
     fn answered(&mut self, generation: u64, process: Process, answer: Option<Result<Canvas, Failure>>, cx: &mut Context<Self>) {
         self.asking = false;
         let Some(answer) = answer.filter(|_| generation == self.generation) else { return self.ask(cx) };
-        if answer.is_ok() {
-            self.entered = Some(process);
+        match &answer {
+            Ok(_) => self.entered = Some(process),
+            Err(failure) if failure.kind == FailureKind::SetupNeeded => self.dll.update(cx, |dll, cx| dll.lost(cx)),
+            Err(_) => {}
         }
         self.arrived(generation, answer, cx);
     }

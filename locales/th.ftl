@@ -122,6 +122,7 @@ disclaimer-lead = Impulse เป็นแอปไม่เป็นทางก
 disclaimer-does = สิ่งที่ Impulse ทำ
 disclaimer-does-sign-in = ลงชื่อเข้าใช้บัญชีของคุณ
 disclaimer-does-ask = ดึงข้อมูลเกม เทรนเนอร์ และแผนที่จาก { $sources }
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = ดาวน์โหลดส่วนประกอบที่ขาดเฉพาะเมื่อคุณกดดาวน์โหลด
 disclaimer-does-local = เก็บข้อมูลการลงชื่อเข้าใช้และการตั้งค่าไว้ในพีซีเครื่องนี้
 disclaimer-not = สิ่งที่ Impulse ไม่ทำ
@@ -139,6 +140,8 @@ first-step-setup = ตั้งค่า
 engines-title = ให้ Impulse รันอะไรบ้าง?
 engines-body = เลือกอย่างใดอย่างหนึ่งหรือทั้งสองอย่าง เปลี่ยนทีหลังได้ใน ตั้งค่า, แหล่งที่มา เอนจินที่ปิดไว้จะไม่ถูกดาวน์โหลดหรือแสดง
 engines-needs = ต้องมี
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = ทั้งสองอย่าง: เกมสลับระหว่างกันได้
 first-setup-title = ตั้งค่า
 first-continue = ดำเนินการต่อ
@@ -944,6 +947,13 @@ overlay-mode = โหมด
 overlay-mode-hint = ในเกม: โอเวอร์เลย์ถูกวาดในภาพของเกมเมื่อเกมรองรับ และเกมยังคงโฟกัสอยู่
 overlay-mode-over = ทับเกม
 overlay-mode-in-game = ในเกม
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = โอเวอร์เลย์ในเกมใช้งานไม่ได้
 overlay-unavailable-body = ดูเหมือนโอเวอร์เลย์ในเกมจะใช้ไม่ได้กับเกมนี้บน Proton ให้ใช้แผงรีโมตแทน บนโทรศัพท์หรือในเบราว์เซอร์ของโอเวอร์เลย์ Steam (Shift+Tab)
 overlay-unavailable-off = ปิดโอเวอร์เลย์สำหรับเกมนี้
@@ -1000,8 +1010,8 @@ settings-about = เกี่ยวกับ
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = การปิดเอนจินจะเอาออกจากทุกเกม แต่สิ่งที่คุณสร้างไว้จะยังเก็บไว้เมื่อเปิดกลับมา
 sources-last-on = ต้องเปิดไว้อย่างน้อยหนึ่งเอนจิน
 sources-held = หยุดการทำงานก่อน
@@ -1124,7 +1134,7 @@ look-motion-none = ไม่มี
 look-motion-reduced = ลดลง
 look-motion-full = เต็มที่
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = เลื่อนนุ่มนวล
 look-smooth-hint = ความนุ่มนวลของการเลื่อนด้วยลูกกลิ้งเมื่อเปิดการเคลื่อนไหวเต็มที่ (0 = ปิด)
 look-theme = ธีม
@@ -1424,6 +1434,7 @@ answer-hotkeys-title = กดปุ่มลัดแล้วไม่ทำง
 answer-hotkeys-body = ปุ่มลัดใช้ได้เฉพาะตอนเทรนเนอร์รันอยู่ ตรวจในตั้งค่า > ปุ่มลัด ว่าเปิดอยู่หรือยัง และโหมดในเกมจะทำงานเฉพาะตอนเกมอยู่หน้าสุด
 answer-hotkeys-keywords = ปุ่มลัด คีย์บอร์ด ไม่ทำงาน hotkeys keys
 answer-overlay-title = โอเวอร์เลย์ไม่แสดง
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = ในโหมดเต็มจอแบบเอ็กซ์คลูซีฟ โอเวอร์เลย์อาจไม่แสดง ให้เปลี่ยนเกมเป็นหน้าต่างไร้ขอบ ตัวเลือกเกม (⋯) ใช้สลับโอเวอร์เลย์ระหว่างในเกมกับทับเกม
 answer-overlay-keywords = โอเวอร์เลย์ ไม่ขึ้น เต็มจอ ไร้ขอบ overlay hud fullscreen borderless
 

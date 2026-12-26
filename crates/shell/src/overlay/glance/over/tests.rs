@@ -11,12 +11,24 @@ use std::{
 use anyhow::{Context as _, ensure};
 use client::{Registry, storage::Paths};
 use gpui_kit::{Empty, WindowOptions, prelude::*};
-use model::{Cursor, Layers, Rect, Texture};
+use model::{Canvas, Cursor, Failure, Layers, OverlayDll, Process, Rect, Texture};
 
 use super::super::*;
 use crate::{
-    Assets, account::Account, engines::Engines, hotkeys::Hotkeys, input::Input, library::Library, overlay::over::window_of, run::Runs,
-    setup::Setup, sources::Sources, trainer::Trainers, ui::text::Texts,
+    Assets,
+    account::Account,
+    engines::Engines,
+    first_run::FirstRun,
+    hotkeys::Hotkeys,
+    input::Input,
+    library::Library,
+    overlay::{Dll, over::window_of},
+    run::Runs,
+    setup::Setup,
+    sources::Sources,
+    trainer::Trainers,
+    ui::text::Texts,
+    update::Updates,
 };
 
 /// Run alone on an interactive Windows desktop. DEMO: the path of impulse-overlay's demo.exe.
@@ -64,6 +76,20 @@ impl Layers for Shown {
     fn cursor(&self, _: u32, _: Cursor) {}
 }
 
+struct NoDll;
+
+impl OverlayDll for NoDll {
+    fn enter(&self, _: &Process) -> Result<Canvas, Failure> {
+        unreachable!("no game runs")
+    }
+    fn release(&self) -> Option<String> {
+        None
+    }
+    fn renew(&self) -> Result<bool, Failure> {
+        Ok(false)
+    }
+}
+
 const DOCKS: &[&Spec] = &[&TOASTS_DOCK];
 
 type Made = (Entity<Layer>, Entity<InGame>, Entity<Glance>);
@@ -78,6 +104,7 @@ async fn made(paths: Paths, cx: &mut AsyncApp) -> Result<Made> {
         let sources = cx.new(|cx| Sources::new(&registry, cx));
         let settings = cx.new(|cx| Settings::new(crate::PrefsFile::open(&paths), &paths, registry.clone(), &sources, cx));
         let engines = cx.new(|_| Engines::new(used.clone()));
+        let first_run = cx.new(|cx| FirstRun::new(false, engines.clone(), cx));
         let setup = cx.new(|cx| Setup::new(registry.clone(), &sources, cx));
         let library = cx.new(|cx| Library::new(registry.clone(), &paths, settings.clone(), &sources, engines, window, cx));
         let account = cx.new(|cx| Account::new(registry.clone(), &library, &setup, &sources, cx));
@@ -86,7 +113,9 @@ async fn made(paths: Paths, cx: &mut AsyncApp) -> Result<Made> {
         let maps = cx.new(|cx| Maps::new(registry.clone(), &paths, library.clone(), runs.clone(), trainers.clone(), &sources, cx));
         let input = cx.new(|cx| Input::new(&runs, cx));
         let hotkeys = cx.new(|cx| Hotkeys::new(&paths, &library, trainers.clone(), runs.clone(), input.clone(), window, cx));
-        let in_game = cx.new(|cx| InGame::new(None, &runs, &settings, &trainers, cx));
+        let updates = cx.new(|cx| Updates::new(settings.clone(), runs.clone(), &paths, cx));
+        let dll = cx.new(|cx| Dll::new(Arc::new(NoDll), &updates, first_run, cx));
+        let in_game = cx.new(|cx| InGame::new(dll, &runs, &settings, &trainers, cx));
         let layer = cx.new(|cx| Layer::new(&hotkeys, &runs, &settings, input, in_game.clone(), window, cx));
         let docks = cx.new(|_| Docks::load(&paths, DOCKS));
         let notes = cx.new(|cx| Notes::new(&layer, &docks, &TOASTS_DOCK, &maps, &runs, &settings, cx));

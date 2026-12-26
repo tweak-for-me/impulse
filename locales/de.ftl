@@ -131,6 +131,7 @@ disclaimer-lead = Impulse ist eine inoffizielle App für dein { $sources }-Konto
 disclaimer-does = Was Impulse tut
 disclaimer-does-sign-in = Meldet dich bei deinem Konto an.
 disclaimer-does-ask = Lädt deine Spiele, Trainer und Karten von { $sources }.
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = Lädt fehlende Komponenten nur herunter, wenn du auf „Herunterladen“ klickst.
 disclaimer-does-local = Speichert deine Anmeldung und Einstellungen auf diesem PC.
 disclaimer-not = Was Impulse nicht tut
@@ -148,6 +149,8 @@ first-step-setup = Einrichten
 engines-title = Was soll Impulse ausführen?
 engines-body = Wähle eine oder beide aus. Später unter Einstellungen > Quellen änderbar; deaktivierte Engines werden weder geladen noch angezeigt.
 engines-needs = Benötigt
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = Beide: Im Spiel lässt sich zwischen ihnen wechseln
 first-setup-title = Einrichten
 first-continue = Weiter
@@ -1002,6 +1005,13 @@ overlay-mode = Modus
 overlay-mode-hint = im Spiel wird das Overlay direkt ins Bild des Spiels gezeichnet, wo das Spiel es zulässt, und das Spiel behält den Fokus
 overlay-mode-over = Über dem Spiel
 overlay-mode-in-game = Im Spiel
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = In-Game-Overlay nicht verfügbar
 overlay-unavailable-body = Das In-Game-Overlay scheint für dieses Spiel unter Proton nicht verfügbar zu sein. Nutze stattdessen das Remote-Panel: auf dem Handy oder im Browser des Steam-Overlays (Shift+Tab).
 overlay-unavailable-off = Overlay für dieses Spiel deaktivieren
@@ -1058,8 +1068,8 @@ settings-about = Info
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Beim Ausschalten verschwindet eine Engine bei allen Spielen. Deine Daten dafür bleiben erhalten, falls du sie wieder einschaltest.
 sources-last-on = Eine Engine muss aktiv bleiben
 sources-held = Zuerst die Sitzung stoppen
@@ -1182,7 +1192,7 @@ look-motion-none = Keine
 look-motion-reduced = Reduziert
 look-motion-full = Voll
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = Weiches Scrollen
 look-smooth-hint = Sanftes Scrollen per Mausrad bei Bewegung „Voll“ (0 = Aus)
 look-theme = Theme
@@ -1482,6 +1492,7 @@ answer-hotkeys-title = Hotkeys reagieren nicht
 answer-hotkeys-body = Hotkeys funktionieren, während ein Trainer läuft. Prüfe unter Einstellungen > Hotkeys, ob sie aktiviert sind; „Im Spiel“ reagiert nur, wenn das Spielfenster aktiv ist.
 answer-hotkeys-keywords = hotkeys tasten tastatur funktioniert nicht geht nicht
 answer-overlay-title = Das Overlay wird nicht angezeigt
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = Im exklusiven Vollbild wird das Overlay eventuell nicht angezeigt: stelle das Spiel auf „Randloses Fenster“ um. In den Spieloptionen (⋯) schaltest du das Overlay zwischen „Im Spiel“ und „Über dem Spiel“ um.
 answer-overlay-keywords = overlay hud nicht sichtbar vollbild exklusiv randlos fenster
 

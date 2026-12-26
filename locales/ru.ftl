@@ -137,6 +137,7 @@ disclaimer-lead = Impulse не создан и не одобрен { $sources }:
 disclaimer-does = Что делает Impulse
 disclaimer-does-sign-in = Входит в ваш аккаунт.
 disclaimer-does-ask = Получает ваши игры, трейнеры и карты из { $sources }.
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = Скачивает недостающие компоненты только по нажатию кнопки «Скачать».
 disclaimer-does-local = Хранит данные входа и настройки на этом ПК.
 disclaimer-not = Чего Impulse не делает
@@ -154,6 +155,8 @@ first-step-setup = Настройка
 engines-title = Что будет запускать Impulse?
 engines-body = Выберите один или оба варианта. Позже это можно поменять в разделе «Настройки» → «Источники». Для выключенного движка ничего не скачивается и не показывается.
 engines-needs = Требуется
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = Оба: в игре можно переключаться между ними
 first-setup-title = Настройка
 first-continue = Продолжить
@@ -1049,6 +1052,13 @@ overlay-mode = Режим
 overlay-mode-hint = в режиме «В игре» оверлей рисуется прямо в изображении игры, если игра это позволяет, и фокус остаётся у игры
 overlay-mode-over = Поверх игры
 overlay-mode-in-game = В игре
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = Внутриигровой оверлей недоступен
 overlay-unavailable-body = Похоже, внутриигровой оверлей недоступен для этой игры под Proton. Используйте пульт: на телефоне или в браузере оверлея Steam (Shift+Tab).
 overlay-unavailable-off = Выключить оверлей для этой игры
@@ -1105,8 +1115,8 @@ settings-about = О программе
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Если отключить движок, он пропадёт из всех игр. Всё, что вы в нём настроили, сохранится и вернётся при повторном включении.
 sources-last-on = Один движок должен оставаться включённым
 sources-held = Сначала остановите трейнер
@@ -1229,7 +1239,7 @@ look-motion-none = Выкл
 look-motion-reduced = Уменьшенная
 look-motion-full = Полная
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = Плавная прокрутка
 look-smooth-hint = плавный ход колеса мыши при полной анимации (0 = выкл)
 look-theme = Тема
@@ -1529,6 +1539,7 @@ answer-hotkeys-title = Хоткеи не работают
 answer-hotkeys-body = Хоткеи работают только при запущенном трейнере. Проверьте в разделе «Настройки» → «Хоткеи», что они включены. Режим «В игре» срабатывает только тогда, когда окно игры на переднем плане.
 answer-hotkeys-keywords = хоткеи горячие клавиши клавиатура не работают
 answer-overlay-title = Оверлей не отображается
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = В полноэкранном режиме оверлей может не показываться: переключите игру в режим «Окно без рамки». В параметрах игры (⋯) можно переключать режим оверлея между «В игре» и «Поверх игры».
 answer-overlay-keywords = оверлей hud не видно не отображается полный экран без рамки
 

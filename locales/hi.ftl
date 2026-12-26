@@ -122,6 +122,7 @@ disclaimer-lead = Impulse आपके { $sources } अकाउंट के �
 disclaimer-does = Impulse क्या करता है
 disclaimer-does-sign-in = आपके अकाउंट में साइन इन करता है।
 disclaimer-does-ask = { $sources } से आपके गेम, ट्रेनर और मैप लाता है।
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = ज़रूरी हिस्से तभी डाउनलोड करता है जब आप डाउनलोड दबाते हैं।
 disclaimer-does-local = आपका साइन-इन और सेटिंग इसी PC पर रखता है।
 disclaimer-not = Impulse क्या नहीं करता
@@ -139,6 +140,8 @@ first-step-setup = सेटअप
 engines-title = Impulse को क्या चलाना चाहिए?
 engines-body = कोई एक या दोनों चुनें। इसे बाद में सेटिंग, सोर्स से बदला जा सकता है; जो इंजन बंद रहेगा उसका कुछ भी डाउनलोड नहीं होगा और न ही दिखेगा।
 engines-needs = ज़रूरी चीज़ें
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = दोनों: हर गेम में दोनों के बीच स्विच हो सकता है
 first-setup-title = सेटअप
 first-continue = जारी रखें
@@ -985,6 +988,13 @@ overlay-mode = मोड
 overlay-mode-hint = इन-गेम: जहाँ संभव हो गेम की तस्वीर के अंदर; गेम पर फ़ोकस बना रहता है
 overlay-mode-over = गेम के ऊपर
 overlay-mode-in-game = इन-गेम
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = इन-गेम ओवरले उपलब्ध नहीं है
 overlay-unavailable-body = लगता है Proton के तहत इस गेम के लिए इन-गेम ओवरले उपलब्ध नहीं है। इसके बजाय रिमोट पैनल इस्तेमाल करें: अपने फ़ोन पर, या Steam ओवरले के ब्राउज़र (Shift+Tab) में।
 overlay-unavailable-off = इस गेम के लिए ओवरले बंद करें
@@ -1041,8 +1051,8 @@ settings-about = जानकारी
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = इंजन बंद करने से वह हर गेम से हट जाता है। उससे आपने जो बनाया वह उसके वापस चालू होने के लिए सुरक्षित रहता है।
 sources-last-on = एक इंजन चालू रहता है
 sources-held = पहले सेशन रोकें
@@ -1165,7 +1175,7 @@ look-motion-none = कुछ नहीं
 look-motion-reduced = कम
 look-motion-full = पूरा
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = स्मूद स्क्रॉलिंग
 look-smooth-hint = पूरे मोशन में माउस व्हील का स्मूद स्क्रॉल (0 = बंद)
 look-theme = थीम
@@ -1465,6 +1475,7 @@ answer-hotkeys-title = हॉटकी कुछ नहीं कर रही�
 answer-hotkeys-body = ट्रेनर चलने के दौरान हॉटकी काम करती हैं। सेटिंग, हॉटकी में जाँचें कि वे चालू हैं; गेम में विकल्प केवल तब सुनता है जब गेम स्क्रीन के सामने हो।
 answer-hotkeys-keywords = hotkeys keys keyboard not working हॉटकी कुंजी कीबोर्ड काम नहीं
 answer-overlay-title = ओवरले नहीं दिख रहा
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = एक्सक्लूसिव फ़ुलस्क्रीन में हो सकता है ओवरले न दिखे: गेम को बॉर्डरलेस विंडोड पर बदलें। गेम के विकल्प (⋯) से ओवरले को इन-गेम और गेम के ऊपर के बीच बदला जा सकता है।
 answer-overlay-keywords = overlay hud not visible fullscreen exclusive borderless ओवरले फ़ुलस्क्रीन बॉर्डरलेस
 

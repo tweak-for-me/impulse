@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use client::Registry;
+use client::{Registry, profile::OverlayMode};
 use gpui_kit::{
     App, Context, Div, Entity, IntoElement, Render, SharedString, Window,
     component::{h_flex, v_flex},
@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, button, check_tile, steps, text},
+    widgets::{CheckTile, Press, Size, Variant, button, check_tile, steps, text},
 };
 
 use super::{FirstRun, Step, agree::Shown};
@@ -57,7 +57,7 @@ impl FirstRunView {
     pub fn new(first_run: Entity<FirstRun>, parts: Parts, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let Parts { settings, registry, engines, setup, folders, account, sign_in } = parts;
         cx.observe(&first_run, |view, _, cx| view.stepped(cx)).detach();
-        redraw_on(&[&engines, &setup, &folders, &account], cx);
+        redraw_on(&[&engines, &setup, &folders, &account, &settings], cx);
         // Back from installing a part by hand: Set up shows it found.
         cx.observe_window_activation(window, |view, window, cx| {
             let first_run = view.first_run.read(cx);
@@ -86,22 +86,26 @@ impl FirstRunView {
         let picked = self.first_run.read(cx).picked().clone();
         let tiles = self.engines.read(cx).list().iter().enumerate().map(|(at, (engine, _))| {
             let id = engine.id.clone();
-            let needs =
-                engine.needs.iter().map(|need| text(Text::Hint, format!("· {}", words::text(cx, need)), cx).text_color(tk.color.text_2));
-            let needs = v_flex()
-                .gap(tk.u(1.))
-                .pt(tk.u(1.))
-                .border_t_1()
-                .border_color(tk.color.stroke_1)
-                .child(text(Text::Eyebrow, t(cx, key::ENGINES_NEEDS), cx).text_color(tk.color.text_3).pt(tk.u(2.)))
-                .children(needs);
+            let texts = engine.needs.iter().map(|need| words::text(cx, need)).collect();
             check_tile(("engine", at), words::text(cx, &engine.name), picked.contains(&engine.id), cx)
                 .min_w_0()
                 .on_press(cx.listener(move |view, _, _, cx| view.first_run.update(cx, |first_run, cx| first_run.toggle(&id, cx))))
                 .child(text(Text::Body, words::text(cx, &engine.about), cx).text_color(tk.color.text_2))
-                .child(needs)
+                .child(needs(texts, cx))
         });
-        h_flex().gap(tk.u(4.)).items_stretch().children(tiles)
+        let engines = h_flex().gap(tk.u(4.)).items_stretch().children(tiles);
+        v_flex().gap(tk.u(4.)).child(engines).child(self.overlay_tile(cx))
+    }
+
+    fn overlay_tile(&self, cx: &mut Context<Self>) -> CheckTile {
+        let on = self.settings.read(cx).prefs().overlay() == OverlayMode::InGame;
+        let turned = if on { OverlayMode::Off } else { OverlayMode::InGame };
+        check_tile("first-overlay", t(cx, key::SETTINGS_OVERLAY), on, cx)
+            .on_press(cx.listener(move |view, _, _, cx| {
+                view.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.set_overlay(turned), cx));
+            }))
+            .child(text(Text::Body, t(cx, key::FIRST_OVERLAY), cx).text_color(tokens(cx).color.text_2))
+            .child(needs(vec![t(cx, key::FIRST_OVERLAY_NEEDS)], cx))
     }
 
     fn next(&self, cx: &App) -> (SharedString, bool) {
@@ -153,6 +157,19 @@ impl FirstRunView {
             .children(hint)
             .child(next)
     }
+}
+
+/// What a tile's choice asks for, one line each.
+fn needs(texts: Vec<SharedString>, cx: &App) -> Div {
+    let tk = tokens(cx);
+    let lines = texts.into_iter().map(|need| text(Text::Hint, format!("· {need}"), cx).text_color(tk.color.text_2));
+    v_flex()
+        .gap(tk.u(1.))
+        .pt(tk.u(1.))
+        .border_t_1()
+        .border_color(tk.color.stroke_1)
+        .child(text(Text::Eyebrow, t(cx, key::ENGINES_NEEDS), cx).text_color(tk.color.text_3).pt(tk.u(2.)))
+        .children(lines)
 }
 
 impl Render for FirstRunView {

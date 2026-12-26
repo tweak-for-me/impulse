@@ -131,6 +131,7 @@ disclaimer-lead = Impulse es una app no oficial para tu cuenta de { $sources }; 
 disclaimer-does = Qué hace Impulse
 disclaimer-does-sign-in = Inicia sesión en tu cuenta.
 disclaimer-does-ask = Obtiene tus juegos, trainers y mapas de { $sources }.
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = Descarga los componentes que faltan solo cuando pulsas Descargar.
 disclaimer-does-local = Guarda tu sesión y tus ajustes en este PC.
 disclaimer-not = Qué no hace Impulse
@@ -148,6 +149,8 @@ first-step-setup = Configurar
 engines-title = ¿Qué quieres que ejecute Impulse?
 engines-body = Elige uno o ambos. Puedes cambiarlo luego en Ajustes > Fuentes; no se descarga ni se muestra nada del motor que dejes desactivado.
 engines-needs = Necesita
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = Ambos: puedes cambiar entre ellos en cada juego
 first-setup-title = Configurar
 first-continue = Continuar
@@ -1029,6 +1032,13 @@ overlay-mode = Modo
 overlay-mode-hint = en juego, la superposición se dibuja dentro de la imagen del juego si el juego lo permite, y el juego conserva el foco
 overlay-mode-over = Sobre el juego
 overlay-mode-in-game = En juego
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = Overlay en juego no disponible
 overlay-unavailable-body = Parece que el overlay en juego no está disponible para este juego con Proton. Usa en su lugar el panel remoto: desde tu teléfono o en el navegador del overlay de Steam (Shift+Tab).
 overlay-unavailable-off = Desactivar el overlay para este juego
@@ -1085,8 +1095,8 @@ settings-about = Info
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Desactivar un motor lo quita de todos los juegos. Lo que creaste con él se conserva por si vuelve.
 sources-last-on = Al menos un motor debe seguir activo
 sources-held = Para la sesión primero
@@ -1209,7 +1219,7 @@ look-motion-none = Ninguno
 look-motion-reduced = Reducido
 look-motion-full = Completo
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = Desplazamiento suave
 look-smooth-hint = inercia de la rueda del ratón con movimiento Completo (0 = off)
 look-theme = Tema
@@ -1509,6 +1519,7 @@ answer-hotkeys-title = Los atajos no hacen nada
 answer-hotkeys-body = Los atajos funcionan mientras se ejecuta un trainer. En Ajustes > Atajos, comprueba que estén activados; En juego solo responde cuando el juego está en primer plano.
 answer-hotkeys-keywords = atajos teclas teclado no funciona
 answer-overlay-title = El overlay no aparece
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = En pantalla completa exclusiva el overlay puede no mostrarse: cambia el juego a ventana sin bordes. Las opciones del juego (⋯) cambian el overlay entre en juego y sobre el juego.
 answer-overlay-keywords = overlay hud no visible pantalla completa exclusiva sin bordes
 

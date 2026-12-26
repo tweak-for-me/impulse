@@ -1,0 +1,11 @@
+name: Check out impulse-overlay
+description: The sibling repository of the in-game overlay, whose SDK Impulse builds with (`../impulse-overlay`), at the release this build speaks.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v5
+      with:
+        repository: tweak-for-me/impulse-overlay
+        ref: v0.1.0
+        path: impulse-overlay

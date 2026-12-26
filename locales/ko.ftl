@@ -122,6 +122,7 @@ disclaimer-lead = Impulse는 { $sources } 계정을 위한 비공식 앱이며, 
 disclaimer-does = Impulse가 하는 일
 disclaimer-does-sign-in = 계정에 로그인합니다.
 disclaimer-does-ask = { $sources }에서 게임, 트레이너, 맵을 가져옵니다.
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = 누락된 구성 요소는 다운로드를 눌렀을 때만 받습니다.
 disclaimer-does-local = 로그인 정보와 설정을 이 PC에 저장합니다.
 disclaimer-not = Impulse가 하지 않는 일
@@ -139,6 +140,8 @@ first-step-setup = 설정
 engines-title = Impulse에서 무엇을 실행할까요?
 engines-body = 하나 또는 둘 다 선택하세요. 나중에 설정 > 소스에서 바꿀 수 있으며, 꺼 둔 엔진은 다운로드되거나 표시되지 않습니다.
 engines-needs = 필요 항목
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = 둘 다 사용: 게임에서 필요에 따라 전환
 first-setup-title = 설정
 first-continue = 계속
@@ -941,6 +944,13 @@ overlay-mode = 모드
 overlay-mode-hint = 인게임: 가능한 경우 게임 화면 내부에 표시되며, 게임이 포커스를 유지합니다
 overlay-mode-over = 게임 창 위
 overlay-mode-in-game = 인게임
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = 인게임 오버레이를 사용할 수 없습니다
 overlay-unavailable-body = Proton 환경의 이 게임에서는 인게임 오버레이를 사용할 수 없는 것 같습니다. 대신 휴대폰의 원격 패널이나 Steam 오버레이 브라우저(Shift+Tab)를 사용하세요.
 overlay-unavailable-off = 이 게임에서 오버레이 비활성화
@@ -997,8 +1007,8 @@ settings-about = 정보
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = 엔진을 끄면 모든 게임에서 제외됩니다. 기존에 만든 항목은 유지되며 엔진을 다시 켜면 복원됩니다.
 sources-last-on = 엔진 하나는 켜져 있어야 합니다
 sources-held = 먼저 실행을 중지하세요
@@ -1121,7 +1131,7 @@ look-motion-none = 없음
 look-motion-reduced = 줄임
 look-motion-full = 전체
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = 부드러운 스크롤
 look-smooth-hint = 전체 움직임에서 마우스 휠을 부드럽게 이동 (0 = 꺼짐)
 look-theme = 테마
@@ -1421,6 +1431,7 @@ answer-hotkeys-title = 단축키가 작동하지 않습니다
 answer-hotkeys-body = 단축키는 트레이너가 실행 중일 때 작동합니다. 설정 > 단축키에서 켜져 있는지 확인하세요. '게임 내' 옵션은 게임 창이 활성 상태일 때만 키 입력을 받습니다.
 answer-hotkeys-keywords = 단축키 키 키보드 작동 안 함 반응 없음
 answer-overlay-title = 오버레이가 표시되지 않습니다
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = 단독 전체 화면에서는 오버레이가 표시되지 않을 수 있습니다. 게임을 테두리 없는 창 모드로 전환하세요. 게임 옵션(⋯)에서 오버레이를 인게임과 게임 창 위 방식 간에 전환할 수 있습니다.
 answer-overlay-keywords = 오버레이 hud 표시 안 됨 전체 화면 단독 테두리 없음
 

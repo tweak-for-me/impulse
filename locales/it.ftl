@@ -125,6 +125,7 @@ disclaimer-lead = Impulse è un'app non ufficiale per il tuo account { $sources 
 disclaimer-does = Cosa fa Impulse
 disclaimer-does-sign-in = Accede al tuo account.
 disclaimer-does-ask = Recupera giochi, trainer e mappe da { $sources }.
+# outdated, English now: Downloads Wand's missing components only when you press Download.
 disclaimer-does-download = Scarica i componenti mancanti solo quando premi Scarica.
 disclaimer-does-local = Salva accesso e impostazioni su questo PC.
 disclaimer-not = Cosa non fa Impulse
@@ -142,6 +143,8 @@ first-step-setup = Configura
 engines-title = Cosa deve usare Impulse?
 engines-body = Scegline uno o entrambi. Puoi cambiarlo in seguito in Impostazioni, Fonti: di un motore spento non viene scaricato né mostrato nulla.
 engines-needs = Richiede
+# first-overlay = Mods, maps and notes right in the game, without Alt+Tab. Settings, Overlay turns it on or off later.
+# first-overlay-needs = a small DLL that Impulse downloads and loads into your games. Antivirus may ask about it.
 engines-both = Entrambi: puoi passare dall'uno all'altro per ogni gioco
 first-setup-title = Configura
 first-continue = Continua
@@ -1020,6 +1023,13 @@ overlay-mode = Modalità
 overlay-mode-hint = in gioco, l'overlay viene disegnato dentro l'immagine del gioco se il gioco lo consente, e il gioco mantiene il focus
 overlay-mode-over = Sopra il gioco
 overlay-mode-in-game = In gioco
+# overlay-dll = In-game overlay
+# overlay-dll-downloading = downloading...
+# overlay-dll-missing = downloads the first time a game needs it
+# overlay-dll-failed = not downloaded, { $why }
+# overlay-dll-downloaded = Overlay downloaded
+# overlay-dll-updated = Overlay updated
+# overlay-dll-note = Antivirus may ask about it
 overlay-unavailable = Overlay in gioco non disponibile
 overlay-unavailable-body = Sembra che l'overlay in gioco non sia disponibile per questo gioco con Proton. Usa invece il pannello remoto dal telefono o dal browser dell'overlay di Steam (Shift+Tab).
 overlay-unavailable-off = Disattiva l'overlay per questo gioco
@@ -1076,8 +1086,8 @@ settings-about = Info
 # sources-signed-out-hint = Trainers and maps need it.
 # sources-signing-in = Signing in...
 # sources-sign-out = Sign out
-# sources-sign-out-failed = Not signed out: { $why }
-# outdated, English now: Off: its trainers are gone from every game. What you made with them is kept.
+# sources-sign-out-failed = Not signed out, { $why }
+# outdated, English now: When off, its trainers are gone from every game. What you made with them is kept.
 sources-off-kept = Disattivare un motore lo rimuove da ogni gioco. Ciò che hai creato con esso resta salvato per quando lo riattivi.
 sources-last-on = Almeno un motore resta attivo
 sources-held = Ferma prima la sessione
@@ -1200,7 +1210,7 @@ look-motion-none = Nessuna
 look-motion-reduced = Ridotte
 look-motion-full = Complete
 # look-speed = Scroll speed
-# look-speed-hint = How far the mouse wheel goes: 100% is as set in Windows
+# look-speed-hint = How far the mouse wheel goes. 100% is as set in Windows
 look-smooth = Scorrimento fluido
 look-smooth-hint = Rotellina del mouse fluida con animazioni Complete (0 = off)
 look-theme = Tema
@@ -1500,6 +1510,7 @@ answer-hotkeys-title = Le hotkey non fanno nulla
 answer-hotkeys-body = Le hotkey funzionano mentre un trainer è avviato. In Impostazioni, Hotkey: controlla che siano attive; In gioco risponde solo con il gioco in primo piano.
 answer-hotkeys-keywords = hotkey tasti tastiera non funziona
 answer-overlay-title = L'overlay non si vede
+# outdated, English now: Check that it is not Off in Settings, Overlay. In exclusive fullscreen the overlay may not show. Switch the game to borderless windowed. The game's options (⋯) switch the overlay between in-game and over the game.
 answer-overlay-body = A schermo intero esclusivo l'overlay può non apparire: passa alla modalità finestra senza bordi nel gioco. Le opzioni del gioco (⋯) alternano l'overlay tra in gioco e sopra il gioco.
 answer-overlay-keywords = overlay hud non visibile schermo intero esclusivo finestra senza bordi
 

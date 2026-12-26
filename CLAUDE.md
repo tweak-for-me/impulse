@@ -28,7 +28,7 @@ Native Rust + GPUI client for the user's own Wand (WeMod) account and install. W
 - `wand` - everything WeMod/Wand; its one public item is the `Wand` source.
 - `model` - the contract the UI, a run and the sources share: ids, data, the capability traits.
 - `agent` - every operation on a game's process.
-- `overlay` - the overlay inside a game: loads the DLL of `../impulse-overlay` and drives its SDK. A window over a game is `shell`'s, by that repository's `overlay-window`.
+- `overlay` - the overlay inside a game: downloads and loads the DLL of `../impulse-overlay` and drives its SDK. A window over a game is `shell`'s, by that repository's `overlay-window`.
 - `launchers` - installed games from the launchers' own records.
 - `remote` - the remote panel's server: the embedded panel, pairing, the WebSocket; transport only.
 - `tables` - the cheat tables source: tables the user imports, run by their own Cheat Engine, hidden and driven over a local socket; everything that names CE.

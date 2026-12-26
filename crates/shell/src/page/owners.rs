@@ -16,7 +16,7 @@ use crate::{
     input::Input,
     library::{GamePicker, Library},
     map::Maps,
-    overlay::{InGame, Layer},
+    overlay::{Dll, InGame, Layer},
     plugins::Plugins,
     remote::Remote,
     resources::Resources,
@@ -51,6 +51,7 @@ pub(super) struct Owners {
     pub sync: Entity<Syncer>,
     pub ask: Entity<Ask>,
     pub picker: Entity<GamePicker>,
+    pub overlay_dll: Entity<Dll>,
     pub in_game: Entity<InGame>,
     pub layer: Entity<Layer>,
     pub cues: Entity<Cues>,
@@ -94,10 +95,11 @@ impl Owners {
         let sync = cx.new(|cx| Syncer::new(cloud.store, cloud.account, maps.clone(), hotkeys.clone(), settings.clone(), &paths, cx));
         let ask = cx.new(|cx| Ask::new(runs.clone(), settings.clone(), window, cx));
         let picker = cx.new(|_| GamePicker::new(library.clone()));
-        let in_game = cx.new(|cx| InGame::new(overlay, &runs, &settings, &trainers, cx));
+        let updates = cx.new(|cx| Updates::new(settings.clone(), runs.clone(), &paths, cx));
+        let overlay_dll = cx.new(|cx| Dll::new(overlay, &updates, first_run.clone(), cx));
+        let in_game = cx.new(|cx| InGame::new(overlay_dll.clone(), &runs, &settings, &trainers, cx));
         let layer = cx.new(|cx| Layer::new(&hotkeys, &runs, &settings, input, in_game.clone(), window, cx));
         let cues = cx.new(|cx| Cues::new(&runs, &trainers, &settings, cx));
-        let updates = cx.new(|cx| Updates::new(settings.clone(), runs.clone(), &paths, cx));
         let remote = serve.map(|serve| {
             let owners = (library.clone(), trainers.clone(), runs.clone(), maps.clone());
             cx.new(|cx| Remote::new(serve, settings.clone(), owners, &paths, cx))
@@ -122,6 +124,7 @@ impl Owners {
             sync,
             ask,
             picker,
+            overlay_dll,
             in_game,
             layer,
             cues,

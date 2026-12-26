@@ -33,7 +33,7 @@ const GRAPH: &[(&str, &[&str])] = &[
     ("launchers", &["disk", "model", "pe"]),
     ("logo", &[]),
     ("model", &[]),
-    ("overlay", &["agent", "disk", "model"]),
+    ("overlay", &["agent", "disk", "model", "pe", "updater"]),
     ("pe", &[]),
     ("plugins", &["disk", "fetch", "model", "sdk"]),
     ("remote", &["client"]),

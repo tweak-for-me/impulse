@@ -6,6 +6,7 @@
 
 mod caps;
 mod cards;
+mod dll;
 mod docks;
 mod glance;
 mod hud;
@@ -35,9 +36,10 @@ use crate::{
     settings::Settings,
 };
 pub use caps::{overlay_hotkey, pin_caps};
+pub use dll::{Dll, DllEvent};
 pub use hud::{Entered, Hud, Slices, bind_keys};
 use in_game::InGameEvent;
-pub use in_game::{Enter, InGame, modes};
+pub use in_game::{InGame, modes};
 use over::{fullscreen, inside, see_through, update_layer};
 pub use settings::OverlaySettings;
 use switch::{Ask, switch};

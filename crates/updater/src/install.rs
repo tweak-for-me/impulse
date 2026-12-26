@@ -24,7 +24,7 @@ use windows_sys::{
 };
 use zip::ZipArchive;
 
-use crate::feed::{Release, secure};
+use crate::feed::{File, Release, secure};
 
 /// The flag a restarted Impulse starts with, followed by the pid of the one it replaces.
 const RESTARTED: &str = "--restarted";
@@ -41,14 +41,26 @@ fn beside(exe: &Path, suffix: &str) -> PathBuf {
     exe.with_file_name(name)
 }
 
+impl File {
+    /// Its contents, `most` bytes at most: an error unless they are the digest's.
+    pub fn get(&self, most: u64) -> Result<Vec<u8>> {
+        get(&self.url, &self.sha256, most)
+    }
+}
+
+fn get(url: &str, sha256: &str, most: u64) -> Result<Vec<u8>> {
+    ensure!(secure(url), "the download is not https");
+    let stream = fetch::open(url)?;
+    ensure!(stream.status == 200, "the download answered {}", stream.status);
+    let body = disk::bounded(stream.body, most).context("read the download")?;
+    verify(&body, sha256)?;
+    Ok(body)
+}
+
 /// Downloads the release to `<exe>.new`, unzipped when the release is a zip. A body that is not the digest's is never
 /// written, nor opened as a zip.
 pub fn download(release: &Release, exe: &Path) -> Result<()> {
-    ensure!(secure(&release.url), "the download is not https");
-    let stream = fetch::open(&release.url)?;
-    ensure!(stream.status == 200, "the download answered {}", stream.status);
-    let body = disk::bounded(stream.body, MAX_SIZE).context("read the download")?;
-    verify(&body, &release.sha256)?;
+    let body = get(&release.url, &release.sha256, MAX_SIZE)?;
     let bytes = if release.zip { unzip(&body)? } else { body };
     disk::replace(&beside(exe, ".new"), &bytes)
 }
