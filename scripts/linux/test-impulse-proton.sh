@@ -83,6 +83,37 @@ grep -Fq "Steam runtime" "$data/launcher.log"
 export WINEDLLOVERRIDES='winemenubuilder.exe=d;dxgi='
 run 0 'runinprefix||winemenubuilder.exe=d;dxgi=;d3d11,dxgi=n,b'
 
+# Steam shows the game as running until nothing of its prefix does. Impulse is asked to quit once two looks found no game, and killed if deaf.
+printf '#!/bin/sh\nexec /bin/sleep 0.05\n' > "$tmp/bin/sleep"
+cat > "$tmp/bin/ps" <<'STUB'
+#!/bin/sh
+echo >> "$HOME/looks"
+printf '%s\n' 'C:\windows\system32\services.exe'
+[ "$(wc -l < "$HOME/looks")" -gt 3 ] || printf '%s\n' 'Z:\sample.exe'
+STUB
+cat > "$proton/proton" <<'STUB'
+#!/bin/sh
+[ "$2" != reg ] || exit 0
+echo "$3 after $(wc -l < "$HOME/looks") looks" >> "$HOME/calls"
+case $3 in
+    '') while [ -f "$HOME/open" ]; do sleep 1; done ;;
+    --quit) [ "$deaf" = yes ] || rm "$HOME/open" ;;
+    /f) rm "$HOME/open" ;;
+esac
+STUB
+chmod +x "$tmp/bin/sleep" "$tmp/bin/ps"
+for deaf in no yes; do
+    export deaf
+    : > "$HOME/looks"
+    : > "$HOME/calls"
+    touch "$HOME/open"
+    launch
+    if [ "$status" != 0 ] || [ -f "$HOME/open" ] || ! grep -Fxq -- '--quit after 5 looks' "$HOME/calls"; then
+        cat "$tmp/err" "$HOME/calls" >&2
+        exit 1
+    fi
+done
+
 # A disappearing process cannot supply a prefix. Never reuse one inherited from the desktop.
 : > "$tmp/proc/123/environ"
 : > "$HOME/calls"
