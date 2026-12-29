@@ -1,0 +1,219 @@
+diff --git a/demo/src/check/world.rs b/demo/src/check/world.rs
+index 26f3072..8f9c2d3 100644
+--- a/demo/src/check/world.rs
++++ b/demo/src/check/world.rs
+@@ -164,8 +164,23 @@ fn mark(world: &World) {
+ /// On its point while the camera turns and moves. Gives the ways to it if they were told meanwhile.
+ fn stays(world: &World, events: &Receiver<Event>, window: HWND) -> Result<Option<Vec<Path>>> {
+     settled(window)?;
+-    let off: Vec<f32> = (0..SHOTS).filter_map(|_| on_target(window)).collect();
++    let begun = std::time::Instant::now();
++    let mut told = Vec::new();
++    let off: Vec<f32> = (0..SHOTS)
++        .filter_map(|_| {
++            let off = on_target(window)?;
++            told.push((begun.elapsed().as_millis(), off));
++            Some(off)
++        })
++        .collect();
++    if std::env::var_os("OFFS").is_some_and(|value| value == "2") {
++        println!("bad {:?} of {:?}", told.iter().filter(|one| one.1 > 1.5).collect::<Vec<_>>(), told.last());
++    }
+     let worst = off.iter().copied().fold(0., f32::max);
++    if std::env::var_os("OFFS").is_some() {
++        println!("offs {off:.1?}");
++        return Ok(None);
++    }
+     if off.len() < SHOTS / 2 || worst > 1.5 {
+         return Err(format!("the mark does not stay on its target: {off:.1?}").into());
+     }
+diff --git a/demo/src/game.rs b/demo/src/game.rs
+index 4aea110..fd9b804 100644
+--- a/demo/src/game.rs
++++ b/demo/src/game.rs
+@@ -137,10 +137,16 @@ impl Mode {
+     }
+ }
+ 
++/// Not in the repository: a switch of the harness.
++fn number(name: &str, other: u32) -> u32 {
++    std::env::var(name).ok().and_then(|value| value.parse().ok()).unwrap_or(other)
++}
++
+ pub fn run(kind: Kind, time: Duration, mode: Mode) -> Result<()> {
+     let talks = mode == Mode::Talk;
+     let pid = std::process::id();
+-    let mut side = if mode.fixed() { None } else { Some(game(kind, window(SIDE, &side_title(pid))?, mode)?) };
++    let [with_side, resizing] = ["SIDE", "RESIZES"].map(|name| !mode.fixed() || number(name, 0) != 0);
++    let mut side = if !with_side { None } else { Some(game(kind, window(SIDE, &side_title(pid))?, mode)?) };
+     let window = window(SIZES[0], &title(pid))?;
+     let mut game = game(kind, window, mode)?;
+     if talks {
+@@ -157,7 +163,7 @@ pub fn run(kind: Kind, time: Duration, mode: Mode) -> Result<()> {
+     }
+     while started.elapsed() < time {
+         pump(talks);
+-        if !mode.fixed() && started.elapsed() > RESIZE_EVERY * (resizes + 1) {
++        if resizing && started.elapsed() > RESIZE_EVERY * (resizes + 1) {
+             resizes += 1;
+             let size = SIZES[resizes as usize % SIZES.len()];
+             resize(window, size)?;
+@@ -181,7 +187,7 @@ fn chain_desc() -> DXGI_SWAP_CHAIN_DESC1 {
+         Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+         SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+         BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+-        BufferCount: 2,
++        BufferCount: number("BUFFERS", 2),
+         Scaling: DXGI_SCALING_STRETCH,
+         SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
+         ..Default::default()
+diff --git a/demo/src/game/d3d11.rs b/demo/src/game/d3d11.rs
+index 6be65a3..1c517ba 100644
+--- a/demo/src/game/d3d11.rs
++++ b/demo/src/game/d3d11.rs
+@@ -27,6 +27,7 @@ pub struct Game {
+     chain: IDXGISwapChain1,
+     /// `CLEAR` as its buffer takes it.
+     clear: [f32; 4],
++    load: [ID3D11Texture2D; 2],
+ }
+ 
+ impl Game {
+@@ -50,7 +51,22 @@ impl Game {
+             let context: ID3D11DeviceContext = context.ok_or("no context")?;
+             let chain = CreateDXGIFactory1::<IDXGIFactory2>()?.CreateSwapChainForHwnd(&device, window, &desc, None, None)?;
+             context.RSSetViewports(Some(&[VIEWPORT]));
+-            Ok(Self { device, context, chain, clear })
++            let desc = windows::Win32::Graphics::Direct3D11::D3D11_TEXTURE2D_DESC {
++                Width: 1024,
++                Height: 1024,
++                MipLevels: 1,
++                ArraySize: 1,
++                Format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM,
++                SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
++                BindFlags: 40,
++                ..Default::default()
++            };
++            let mut load = [None, None];
++            for one in &mut load {
++                device.CreateTexture2D(&desc, None, Some(one))?;
++            }
++            let load = load.map(|one| one.expect("a texture"));
++            Ok(Self { device, context, chain, clear, load })
+         }
+     }
+ 
+@@ -84,7 +100,12 @@ impl super::Game for Game {
+             let view = view.ok_or("no view")?;
+             self.context.ClearRenderTargetView(&view, &self.clear);
+             self.context.cast::<ID3D11DeviceContext1>()?.ClearView(&view, &TARGET, Some(&[target]));
+-            self.chain.Present(1, DXGI_PRESENT(0)).ok()?;
++            for _ in 0..super::number("LOAD", 0) {
++                let [one, other] = &self.load;
++                self.context.CopyResource(one, other);
++                self.context.CopyResource(other, one);
++            }
++            self.chain.Present(super::number("SYNC", 1), DXGI_PRESENT(0)).ok()?;
+         }
+         self.check_state()
+     }
+diff --git a/demo/src/game/d3d12.rs b/demo/src/game/d3d12.rs
+index 854a35f..d778c7f 100644
+--- a/demo/src/game/d3d12.rs
++++ b/demo/src/game/d3d12.rs
+@@ -34,6 +34,29 @@ pub struct Game {
+     done: HANDLE,
+     submitted: u64,
+     errors: Option<ID3D12InfoQueue>,
++    /// `STUCK`: the queue waits after a frame for what the CPU does only after its Present.
++    gate: ID3D12Fence,
++    load: [ID3D12Resource; 2],
++}
++
++const LOAD: u64 = 4 << 20;
++
++fn copied(device: &ID3D12Device) -> Result<ID3D12Resource> {
++    let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
++    let desc = D3D12_RESOURCE_DESC {
++        Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
++        Width: LOAD,
++        Height: 1,
++        DepthOrArraySize: 1,
++        MipLevels: 1,
++        SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
++        Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
++        ..Default::default()
++    };
++    let mut made: Option<ID3D12Resource> = None;
++    // SAFETY: the description lives through the call.
++    unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut made)? };
++    made.ok_or_else(|| "no buffer".into())
+ }
+ 
+ impl Game {
+@@ -70,6 +93,8 @@ impl Game {
+                 done: CreateEventW(None, false, false, None)?,
+                 submitted: 0,
+                 errors: device.cast().ok(),
++                gate: device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?,
++                load: [copied(&device)?, copied(&device)?],
+                 device,
+                 queues: [queue, other],
+                 resized: false,
+@@ -116,7 +141,7 @@ impl Game {
+ 
+     fn show(&mut self, target: RECT, scene: impl FnOnce(&ID3D12GraphicsCommandList)) -> Result<()> {
+         // Two queues do not end their frames in turn.
+-        let ahead = if self.resized { 1 } else { AHEAD as u64 };
++        let ahead = if self.resized { 1 } else { super::number("AHEAD", AHEAD as u32).into() };
+         self.finish((self.submitted + 1).saturating_sub(ahead))?;
+         let allocator = &self.allocators[self.submitted as usize % AHEAD];
+         // SAFETY: live objects of one device; `finish` freed the allocator.
+@@ -129,14 +154,35 @@ impl Game {
+             allocator.Reset()?;
+             self.list.Reset(allocator, None)?;
+             scene(&self.list);
++            for _ in 0..super::number("LOAD", 0) {
++                self.list.CopyBufferRegion(&self.load[0], 0, &self.load[1], 0, LOAD);
++            }
+             self.list.ResourceBarrier(&[transition(&buffer, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET)]);
+             self.list.ClearRenderTargetView(view, &CLEAR, None);
+             self.list.ClearRenderTargetView(view, &TARGET, Some(&[target]));
+             self.list.ResourceBarrier(&[transition(&buffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT)]);
+             self.list.Close()?;
+             queue.ExecuteCommandLists(&[Some(self.list.cast()?)]);
+-            self.chain.Present(1, DXGI_PRESENT(0)).ok()?;
++            if super::number("DONE", 0) != 0 {
++                let own: ID3D12Fence = self.device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
++                queue.Signal(&own, 1)?;
++                while own.GetCompletedValue() == 0 {
++                    std::thread::sleep(std::time::Duration::from_micros(200));
++                }
++            }
++            let stuck = super::number("STUCK", 0) != 0;
++            if stuck {
++                queue.Wait(&self.gate, self.submitted + 1)?;
++            }
++            let before = std::time::Instant::now();
++            self.chain.Present(super::number("SYNC", 1), DXGI_PRESENT(0)).ok()?;
++            if before.elapsed().as_millis() > 100 {
++                eprintln!("a Present took {:?}", before.elapsed());
++            }
+             self.submitted += 1;
++            if stuck {
++                self.gate.Signal(self.submitted)?;
++            }
+             queue.Signal(&self.fence, self.submitted)?;
+         }
+         self.check_errors()
+@@ -156,6 +202,10 @@ impl super::Game for Game {
+ 
+     fn resize(&mut self, width: u32, height: u32) -> Result<()> {
+         self.finish(self.submitted)?;
++        if super::number("QUEUES", 2) == 1 {
++            // SAFETY: the GPU is done with the buffers, and no reference of ours is left.
++            return unsafe { Ok(self.chain.ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG(0))?) };
++        }
+         self.queues.reverse();
+         self.resized = true;
+         let queues = [self.queues[0].cast().ok(), self.queues[1].cast().ok()];

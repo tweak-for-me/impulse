@@ -307,7 +307,7 @@ index ba17881..8946f29 100644
 +    }
 +}
 diff --git a/crates/dll/src/present.rs b/crates/dll/src/present.rs
-index d46b865..3538a21 100644
+index 27e90ff..1c0ef8c 100644
 --- a/crates/dll/src/present.rs
 +++ b/crates/dll/src/present.rs
 @@ -39,7 +39,7 @@ pub fn install(report: impl Fn(String)) {
@@ -356,10 +356,10 @@ index 04f35f8..86a3661 100644
              factory.CreateSwapChainForHwnd(device, GetDesktopWindow(), &desc, None, None)
          } else {
 diff --git a/crates/dll/src/world.rs b/crates/dll/src/world.rs
-index 48a47f3..c10bb70 100644
+index dba5182..dfe2426 100644
 --- a/crates/dll/src/world.rs
 +++ b/crates/dll/src/world.rs
-@@ -78,5 +78,6 @@ impl World {
+@@ -81,5 +81,6 @@ impl World {
              scene.push(ATLAS, picture, quads);
          }
          block.shown.store(shown, Relaxed);
@@ -437,13 +437,13 @@ index 4aea110..7bc1180 100644
              Self::D3D12 => Api::D3D12,
              Self::Vulkan => Api::Vulkan,
 diff --git a/demo/src/game/d3d12.rs b/demo/src/game/d3d12.rs
-index 18260af..fb3b47e 100644
+index 854a35f..335314f 100644
 --- a/demo/src/game/d3d12.rs
 +++ b/demo/src/game/d3d12.rs
-@@ -142,8 +142,6 @@ impl super::Game for Game {
-     }
+@@ -156,8 +156,6 @@ impl super::Game for Game {
  
      fn resize(&mut self, width: u32, height: u32) -> Result<()> {
+         self.finish(self.submitted)?;
 -        self.queues.reverse();
 -        self.resized = true;
          let queues = [self.queues[0].cast().ok(), self.queues[1].cast().ok()];

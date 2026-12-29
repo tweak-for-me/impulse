@@ -8,9 +8,9 @@ This fifth pass went over in-game tracking: Impulse's `world-marks` and impulse-
 
 ### 1. Result
 
-On Windows' side the tracking was in good shape: the camera search, the marks and the picked point held in every check, and what I fixed there is small. On Linux it was not. Marks in Direct3D games swam while the camera turned, by up to 16 px; most of them gave no point under the crosshair; the ways to a camera were never kept, so each start searched again; and a game could freeze for good as the overlay or a trainer went into it. All four are fixed.
+On Windows' side the tracking was in good shape: the camera search, the marks and the picked point held in every check, and what I fixed there is small. On Linux it was not. Marks in Direct3D games swam while the camera turned, by up to 16 px, and by up to 30 in a game with several frames on their way; most of them gave no point under the crosshair, or a wrong one; the ways to a camera were never kept, so each start searched again; and a game could freeze for good as the overlay or a trainer went into it. All four are fixed.
 
-After the fixes every check of impulse-overlay's demo that this machine can run passes, each depth mode and each API. Under a stress of worlds, aims, marks and picks on a game that makes its depth and its buffers anew, about 6,200 picked points were right and none wrong, and the ring lay in its place in 234 worlds of 234.
+After the fixes the marks stand on their places in every Direct3D, Vulkan and OpenGL stand-in, no farther off than the pictures can tell (0.7 px), and each of the 17 depth modes gives the right point, the first click too. Four of the demo's checks still fail under Proton at their last step: a mark on a thing that moves, which no app can make yet (4). Under a stress of worlds, aims, marks and picks on a game that makes its depth and its buffers anew, about 8,700 picked points were right and none wrong, and the ring lay in its place in 363 worlds of 363.
 
 Impulse's own part costs about half of what it did: walking among 30 pins, a tick of the pins, four a second, takes 2.3 ms on average instead of 4.2, as it hands over 2.0 MB a change instead of 8.4. PIN THERE no longer draws all the time it is on.
 
@@ -18,12 +18,16 @@ Impulse's own part costs about half of what it did: walking among 30 pins, a tic
 
 ### 2. Shipped
 
-**impulse-overlay, `depth-pick`**, `7d33b39` to `7ebb18f`. The rows marked L act under Wine and Proton alone, the others on Windows too.
+**impulse-overlay, `depth-pick`**, `7d33b39` to `ea89d9d`. The rows marked L act under Wine and Proton alone, the others on Windows too.
 
 | Commit | Scenario | Before | After | Cost or risk |
 |---|---|---|---|---|
 | `7ebb18f` a game does not freeze as the DLL comes in, L | a thread started in a game again and again, 1,500 times | the game stood for good after 2 to 45 starts, in every run | none | 3 -> 8 ms a start. Wine makes such a thread inside a signal, on one of the game's own threads; one caught in its `malloc` never wakes. The start now waits for a thread at a safe place, a second at most. A game whose threads all sit in the graphics driver gets no such care |
-| `ca5d3af` marks stay on their places in Direct3D games, L | the farthest a mark is off while the camera turns: Direct3D 11, 9, 9Ex | 16.5, 10.5, 9.5 px | under 1.5 | The camera is read when the game asks for its frame, not when Vulkan shows it. The hooks for it come in up to a second after a game's camera is found for the first time |
+| `ca5d3af` marks stay on their places in Direct3D games, L | a game with one frame on its way, the farthest a mark is off while the camera turns: Direct3D 11, 9, 9Ex | 16.5, 10.5, 9.5 px | under 1.5 | The camera is read when the game asks for its frame, not when Vulkan shows it. The hooks for it come in up to half a second after a game's camera is found for the first time |
+| `27978ac` the same however many frames are on their way, L | Direct3D 12 with three on their way, 12 runs, half of them with a loaded GPU; at a 30 FPS cap with load, 3 runs | 9 of 12 off, by 10.5 to 29.5 px; 3 of 3, by 11.5 to 19.5 | 0.7 px in all 15 | The frames are counted. To start the count the game's Present waits once until its GPU is done, as a camera starts and after each new swap chain: mostly 1-20 ms here, 41 at the most with load, and never over 250 |
+| | `check world d3d12`, whose stand-in has three frames on their way since `ea89d9d` | 2 of 6 pass | 6 of 6 | |
+| `d690d6c` a click waits until the game's own frames are seen, L | the first click right after a game's camera is found, in 17 depth modes, three times each | 29 of 51 right, the others a wrong point or none | 51 of 51 | Such a click is answered up to half a second later |
+| | a Direct3D 11 game that clears its depth for the interface, 6 runs of 9 worlds: clicks that said "sky" | 32, in 5 of 6 runs | 0 | |
 | `5f6c716` a Direct3D game gives its depth where it draws, L | a point picked in 13 depth modes of Direct3D 11 and 12 | 10 fail | 13 pass | A second renderer, only while someone waits for a depth. 0.07 ms of CPU a frame for the DLL in all, 0.25-0.35 with PIN THERE's ring |
 | `039fc8a` the ways to a camera are found, L | a second start of the same game | the whole memory searched again | found by its ways in about 0.4 s | |
 | `c8112a6` the scene is found though the game clears its depth for the interface | such a game on Direct3D 12 or Vulkan | "sky" | the point | A test holds it |
@@ -56,17 +60,19 @@ Impulse's own part costs about half of what it did: walking among 30 pins, a tic
 2. **PresentMon with the marks on, with PIN THERE on, and without**: the DLL's part should be too small to see (inferred). The GPU's part of a looked-at frame, a copy of the depth and one dispatch, I could not time.
 3. **A game that turns its camera off** (a cutscene, a loading screen, a photo mode): how long until the marks are back.
 
-On a real Linux desktop: one Direct3D 11 and one Direct3D 12 game under Proton, the marks while turning, and a game started and joined ten times.
+On a real Linux desktop: one Direct3D 11 and one Direct3D 12 game under Proton, the marks while turning, a click with PIN THERE as the first thing, and a game started and joined ten times.
 
 ### 4. Found but not shipped
 
-- **Under Proton, for up to a second after a game's camera is found for the first time**, its Present is not heard yet: marks can swim as before, and a click with PIN THERE in a Direct3D 11 game that clears its depth for the interface says "sky" (5 of 118 picks, all in the first 1.3 s). Hearing it sooner needs a wake from the drawing thread for one second in a game's life.
+- **Under Proton, for up to half a second after a game's camera is found for the first time**, its Present is not heard yet, and marks can lead by the frames on their way. A click waits for it. Hearing it sooner needs a wake from the drawing thread for half a second in a game's life.
+- **A mark on a thing that moves leads by the frames on their way, under Proton**: the thing's place is read as the frame is shown. By 2.5 to 7.5 px at the worst in the last step of the demo's `check d3d9, d3d9ex, d3d11, d3d12`, 11 of 12 runs over the limit of 1.5. Only the demo makes such a mark, the SDK has no call for it. Before it gets one, the place should be read as the game asks, like the camera.
+- **The depth of a Direct3D 9 game under Proton** is still looked at in Vulkan, where the game's frame begins and ends anywhere, so a point can be a neighbour frame's (inferred: the demo has no such game).
 - **The first show of the pins** takes 31-56 ms with 30 pins, 125 ms with 100, once, on the UI thread: all pictures are drawn at once.
 - **A camera lost with no known way** (a game's first run): a search that falls into a loading screen follows stale copies, and the next comes after 10, 20, 40, then 60 s. Cutting it short did not help, see 5.
 - **`Fit` accepts a constant offset** below a quarter of the player's distance from the world's zero. A trainer that tells a position with an offset would put the pins that much off; I know of none.
 - **No depth, so no PIN THERE**: a Vulkan game with a unified image layout or a multisampled depth; a Direct3D 11 device of feature level 10, which has no compute shader.
 - **An app of the SDK whose aim moves every few milliseconds** sees no ring until it rests for about three frames. Impulse's aim stands still.
-- **Small**: all recording threads of a game share one lock in a frame that is looked at; the search samples at normal priority while tens of thousands of copies are left; a full atlas, a new frame size or a lost camera ends an edit under way; labels of near pins overlap.
+- **Small**: all recording threads of a game share one lock in a frame that is looked at; the search samples at normal priority while tens of thousands of copies are left; a full atlas, a new frame size or a lost camera ends an edit under way; labels of near pins overlap; two Direct3D swap chains inside one window of a game under Proton would be counted as one (not tried).
 - **`Cargo.lock` on `master`** still names impulse-overlay's crates 0.1.0 beside 0.1.1: a build with `--locked` fails, and any other rewrites the file.
 
 ### 5. Disproved
@@ -76,6 +82,9 @@ On a real Linux desktop: one Direct3D 11 and one Direct3D 12 game under Proton, 
 - **`Fit` should stop at the first frame that fits.** Noise. Taken back.
 - **The overlay leaks while it draws.** The game grew by 76-128 KB/s with anything drawn. It is the software GPU, which keeps one block of 536 bytes a frame: the DLL's own heap stands at 7,408 bytes in 14 blocks over 10,000 frames.
 - **The marks hold the game's Present for 17-19 ms.** The software GPU again; the overlay's part is in 2.
+- **`ca5d3af` broke `check d3d12`.** It failed before as well, 2 of 2: for the mark on the thing that moves, see 4, and for the stand-in's second queue, see the last one here.
+- **A 30 FPS cap shows a frame twice and upsets the count.** Not with this Proton, on Direct3D 9, 11 and 12.
+- **A new size upsets the count in Direct3D 12.** With the ordinary `ResizeBuffers`, a new size each second: 0.7 px in 6 series. The stand-in itself then takes a queue for each buffer, which hardly a game does, and marks are up to 32 px off in single pictures: vkd3d shows a buffer the other queue has not drawn yet, so the game's own picture is an old one. When the stand-in waits for that queue before its Present, all are at 0.7.
 
 ### 6. Not covered
 
@@ -83,10 +92,10 @@ GPU time and memory, FPS, private working set. Windows' own DXGI and real driver
 
 ### Gates
 
-- **impulse-overlay, `depth-pick`**: fmt and clippy clean in four variants (with and without the depth, 64 and 32 bits). The demo's checks: all 17 depth modes, marks on six APIs, input, regions; 13 of the depth modes and the drawing in Direct3D 9, 9Ex, 11 and 12 again with the DLL behaving as on Windows. Under Proton `check d3d9, d3d9ex, d3d11, d3d12` fail at their last step, before and after: a mark on a thing that moves is read as the frame is shown, a frame or two late. `check sdk` needs shared textures. Unit tests: only those that cannot hold under Wine fail, the same before and after.
+- **impulse-overlay, `depth-pick`**, on `ea89d9d`: fmt and clippy clean in four variants (with and without the depth, 64 and 32 bits). The demo's checks under Proton: 44 of 44, that is marks on six APIs, picks in all 17 depth modes, alone and with marks, input, regions, Vulkan and OpenGL. `check d3d9, d3d9ex, d3d11, d3d12` fail there at their last step, before and after, see 4 and 5. With the DLL behaving as on Windows 30 of 33 pass, those four among them; the other three are `check sdk`, which needs shared textures. `check over` needs DirectComposition, which Wine does not have. Unit tests: 91 of the DLL's pass, one more than before, and the same 28 of all crates fail before and after, each for what Wine lacks.
 - **Impulse, `world-marks`**: fmt, `checks`, clippy, clippy without default features: clean. `client` and `shell`: 571 tests pass.
 - **Impulse beside the walking game**, on the merged trees: the camera lost and back, at another address, the game ended and started three times (threads, handles and heap steady), the height told second, other hotkeys, an own map, 100 pins in 400 m, PIN THERE put, edited, moved, saved and deleted, the map's tabs turned during a run.
-- **`master` merged into both branches**, kept here and not pushed: 3 files conflicted in Impulse, 8 in impulse-overlay. The merged trees pass the same gates: 1,173 tests pass under Wine and 47 fail, the same as in the older reports.
+- **`master` merged into both branches**, kept here and not pushed: 3 files conflicted in Impulse, 8 in impulse-overlay. The overlay's is made on the final state, with `8376a0e` in it: 44 of 44 checks, and with a second window of the game 0.7 px in 6 of 6 runs, where the merge before `27978ac` was off in all 6 by 9.6 to 25.5. The merged trees pass the same gates. In Impulse 1,173 tests pass under Wine and 47 fail, the same as in the older reports.
 - **`perf/audit`**: fmt, `checks`, clippy clean in both; the agent's tests, the launcher's test with dash and with bash, `check input`.
 - **Release build** of the merged Impulse, cross-built here in 7.5 minutes: it starts under Wine with an empty profile, its first run stands on the screen after 2.5 s, minimized it takes no CPU and wakes 2.2 times a second, and it comes back whole.
 

@@ -1,15 +1,22 @@
-check d3d11
-check d3d12
-check d3d9
-check d3d9ex
 check input
 check opengl
-check over
+check pick d3d11
+check pick d3d11-clear
+check pick d3d11-clear-copy
+check pick d3d11-copy
+check pick d3d11-corner
+check pick d3d11-dynamic
+check pick d3d11-samples
+check pick d3d11-upside-down
+check pick d3d12
+check pick d3d12-corner
+check pick d3d12-dynamic
+check pick d3d12-enhanced
+check pick d3d12-generated
 check pick vulkan
 check pick vulkan-corner
 check pick vulkan-dynamic
 check pick vulkan-passes
-check sdk vulkan
 check vulkan
 check world d3d11
 check world d3d12

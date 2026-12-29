@@ -169,7 +169,7 @@ index f9352ae..aff8fb1 100644
          }
      }
 diff --git a/demo/src/game/d3d12/pick.rs b/demo/src/game/d3d12/pick.rs
-index a759b2e..90dcdbd 100644
+index a759b2e..93a2d51 100644
 --- a/demo/src/game/d3d12/pick.rs
 +++ b/demo/src/game/d3d12/pick.rs
 @@ -97,10 +97,10 @@ pub fn run(window: HWND, mut walk: Walk, mode: &Mode) -> Result<()> {
@@ -185,7 +185,7 @@ index a759b2e..90dcdbd 100644
          let heap: ID3D12DescriptorHeap = game.device.CreateDescriptorHeap(&heap)?;
          let first = heap.GetCPUDescriptorHandleForHeapStart();
          let step = game.device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV) as usize;
-@@ -116,7 +116,20 @@ pub fn run(window: HWND, mut walk: Walk, mode: &Mode) -> Result<()> {
+@@ -116,7 +116,21 @@ pub fn run(window: HWND, mut walk: Walk, mode: &Mode) -> Result<()> {
          unsafe { list.RSSetViewports(&[view]) };
      };
      let slope: Vec<_> = mode.slope().map(|(row, part)| ([row], part)).collect();
@@ -193,6 +193,7 @@ index a759b2e..90dcdbd 100644
      while walk.step().is_some() {
 +        frames += 1;
 +        if churn && frames % 60 == 0 {
++            game.finish(game.submitted)?;
 +            (scene, other) = (depth(&game.device, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, mode)?, depth(&game.device, DXGI_FORMAT_D32_FLOAT, mode)?);
 +            // SAFETY: the GPU is done with the last frame; the views are written anew.
 +            unsafe {

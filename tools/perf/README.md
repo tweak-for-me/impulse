@@ -82,12 +82,13 @@ Two things to run there, beside `proton/env.sh`'s: impulse-overlay's own demo an
 | Script | What |
 |---|---|
 | `standin.py <checkout>`, `build.sh <checkout> <name> [tests]` | the shaders from `OVERLAY_SHADERS`, as a cross build has no `fxc`; the DLL with the depth, the demo and every crate's tests |
-| `lanes.sh <name> checks.txt`, `check.sh <name> <check>`, `units.sh <name>` | the demo's checks two at a time, one of them, the unit tests |
-| `native.patch`, on `stress.patch` | on Windows the DLL draws in Direct3D itself, here only through Vulkan. This makes it behave as on Windows on top of DXVK and vkd3d: its own hooks and renderers of Direct3D 9, 11 and 12. This machine shares no textures between devices, so the pictures go over as pixels. It also counts the DLL's heap, a line every 10 s |
+| `lanes.sh <name> checks.txt`, `check.sh <name> <check>`, `units.sh <name>` | the demo's checks two at a time, those that can pass under Proton; one of them; the unit tests. To compare two states with the same demo, put the older DLL beside the newer `demo.exe` |
+| `native.patch`, on `stress.patch` | on Windows the DLL draws in Direct3D itself, here only through Vulkan. This makes it behave as on Windows on top of DXVK and vkd3d: its own hooks and renderers of Direct3D 9, 11 and 12. This machine shares no textures between devices, so the pictures go over as pixels. It also counts the DLL's heap, a line every 10 s. Its checks are in `native.txt`; `check sdk` cannot pass here |
 | `stress.patch`, `lanes.sh <name> stress.txt` | `demo stress <mode> <seconds>`: worlds, aims, marks and picks over and over on a game that makes its depth and its buffers anew; every picked point and ring is checked. `TURN` ms a world, `WITHOUT` leaves parts out |
+| `switches.patch`, `offs.sh <times> <d3d9, d3d9ex, d3d11, d3d12> <name>...` | how far a mark is off while the camera turns, in builds of two states with the same demo; switches for the game: frames on their way, a load for its GPU, the interval, a queue that waits for the CPU, a second window, a new size each second, see the file |
 | `leak.sh`, `smaps.py`, `leaks.c` | how the game's memory grows with one part left out at a time; which mappings do; which blocks nobody frees and who asked for them (`cc -shared -fPIC leaks.c -ldl`, `LD_PRELOAD`) |
 | `freeze.sh build`, `freeze.sh run` | a thread started in the stand-in game again and again, by `overlay-inject` or by Impulse's `agent`: after how many starts the game stands for good |
-| `follow.py`, `takes.py`, `frame.py` | counters and timers for one part each: the search's reads of still copies, the images made only to ask for a size, the parts of a drawn frame |
+| `follow.py`, `takes.py`, `frame.py`, `asked.py` | counters and timers for one part each: the search's reads of still copies, the images made only to ask for a size, the parts of a drawn frame, the count of frames on their way and its one wait |
 | `reads/` | what reading a game's memory costs the game's own threads |
 | `walk/build.sh`, `walkrun.sh <build> <name> <seconds>` | the game with the hills; Impulse beside it: what it draws, allocates and costs, with a picture. `DO='. $W/there.sh'` and the like play a scenario, see the file |
 | `pins.py <checkout>` | what a tick of the pins costs on the UI thread, by part, into the log |
