@@ -1,0 +1,226 @@
+diff --git a/crates/dll/Cargo.toml b/crates/dll/Cargo.toml
+index 2da3566..5027788 100644
+--- a/crates/dll/Cargo.toml
++++ b/crates/dll/Cargo.toml
+@@ -60,4 +60,3 @@ windows = { workspace = true, features = ["Win32_System_Kernel"] }
+ [build-dependencies]
+ embed-resource = "3"
+ naga = { version = "31", features = ["wgsl-in", "spv-out"] }
+-windows = { workspace = true, features = ["Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc"] }
+diff --git a/crates/dll/build.rs b/crates/dll/build.rs
+index 8f99d57..b6f8e56 100644
+--- a/crates/dll/build.rs
++++ b/crates/dll/build.rs
+@@ -4,13 +4,6 @@
+ 
+ use std::{env, fs, path::Path};
+ 
+-use windows::{
+-    Win32::Graphics::Direct3D::{
+-        D3D_SHADER_MACRO,
+-        Fxc::{D3DCOMPILE_OPTIMIZATION_LEVEL3, D3DCompile},
+-    },
+-    core::{PCSTR, s},
+-};
+ 
+ fn main() {
+     let out = env::var("OUT_DIR").expect("OUT_DIR");
+@@ -49,38 +42,8 @@ fn vulkan(out: &Path) {
+ }
+ 
+ fn direct3d(out: &Path) {
+-    let source = shader("quad.hlsl");
+-    // A root signature is for Direct3D 12 and its shader model alone.
+-    let rooted = [D3D_SHADER_MACRO { Name: s!("ROOTED"), Definition: s!("1") }, D3D_SHADER_MACRO::default()];
+-    let plain = [D3D_SHADER_MACRO::default()];
+-    let models =
+-        [(c"vertex", c"vs_5_0", &rooted[..]), (c"pixel", c"ps_5_0", &plain), (c"vertex", c"vs_4_0", &plain), (c"pixel", c"ps_4_0", &plain)];
+-    for (entry, target, macros) in models {
+-        let (mut code, mut errors) = (None, None);
+-        // SAFETY: the pointers are to live data for the length of the call.
+-        let result = unsafe {
+-            D3DCompile(
+-                source.as_ptr().cast(),
+-                source.len(),
+-                PCSTR::null(),
+-                Some(macros.as_ptr()),
+-                None,
+-                PCSTR(entry.as_ptr().cast()),
+-                PCSTR(target.as_ptr().cast()),
+-                D3DCOMPILE_OPTIMIZATION_LEVEL3,
+-                0,
+-                &mut code,
+-                Some(&mut errors),
+-            )
+-        };
+-        // SAFETY: a blob's pointer and size describe its own memory.
+-        let bytes = |blob: &windows::Win32::Graphics::Direct3D::ID3DBlob| unsafe {
+-            std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize()).to_vec()
+-        };
+-        if result.is_err() {
+-            panic!("quad.hlsl: {}", errors.as_ref().map(|blob| String::from_utf8_lossy(&bytes(blob)).into_owned()).unwrap_or_default());
+-        }
+-        let name = format!("{}.dxbc", target.to_str().expect("ascii"));
+-        fs::write(out.join(name), bytes(code.as_ref().expect("code"))).expect("write");
++    let from = env::var("OVERLAY_SHADERS").expect("OVERLAY_SHADERS");
++    for name in ["vs_5_0", "ps_5_0", "vs_4_0", "ps_4_0"] {
++        fs::copy(Path::new(&from).join(format!("{name}.dxbc")), out.join(format!("{name}.dxbc"))).expect("copy");
+     }
+ }
+diff --git a/crates/dll/src/draw/vulkan/renderer.rs b/crates/dll/src/draw/vulkan/renderer.rs
+index f9077d6..765667c 100644
+--- a/crates/dll/src/draw/vulkan/renderer.rs
++++ b/crates/dll/src/draw/vulkan/renderer.rs
+@@ -22,6 +22,41 @@ use crate::{
+     process::driver::{Driver, error},
+ };
+ 
++mod steps {
++    use std::{cell::RefCell, fmt::Write as _, time::Instant};
++
++    #[derive(Default)]
++    struct Steps { last: Option<Instant>, sums: Vec<(&'static str, u128, u128)>, draws: u32 }
++    thread_local!(static STEPS: RefCell<Steps> = RefCell::default());
++
++    pub fn begin() { STEPS.with_borrow_mut(|s| s.last = Some(Instant::now())); }
++
++    pub fn mark(name: &'static str) {
++        STEPS.with_borrow_mut(|s| {
++            let now = Instant::now();
++            let Some(last) = s.last.replace(now) else { return };
++            let ns = (now - last).as_nanos();
++            match s.sums.iter_mut().find(|(known, ..)| *known == name) {
++                Some((_, sum, worst)) => { *sum += ns; *worst = (*worst).max(ns); }
++                None => s.sums.push((name, ns, ns)),
++            }
++        });
++    }
++
++    pub fn end() {
++        STEPS.with_borrow_mut(|s| {
++            s.draws += 1;
++            if s.draws.is_multiple_of(100) {
++                let mut text = format!("draws {}\n", s.draws);
++                for (name, sum, worst) in &s.sums {
++                    let _ = writeln!(text, "{name:12} mean {:.1} us, longest {:.1} us", *sum as f64 / s.draws as f64 / 1000., *worst as f64 / 1000.);
++                }
++                let _ = std::fs::write("Z:\\tmp\\dllsteps.txt", text);
++            }
++        });
++    }
++}
++
+ /// For the GPU to be done with our lists before what they use goes. A game ends its own work first, so there is nothing to wait for.
+ const LIMIT: Duration = Duration::from_secs(1);
+ /// Semaphores of one Present. No game has more than a few.
+@@ -175,6 +210,7 @@ impl Renderer {
+ 
+     /// Never waits: false when the GPU is so far behind that nothing is free.
+     fn submit(&mut self, image: &Image, scene: &mut Scene, block: &protocol::Block) -> Result<bool> {
++        steps::begin();
+         let ready = |at: usize, _| signalled(&self.device, self.fences[at]);
+         if image.waits.len() > WAITS {
+             // Drain earlier reads without consuming any of the game's waits.
+@@ -194,6 +230,7 @@ impl Renderer {
+         };
+         let release = |pictures| self.retirement.as_mut().and_then(|worker| worker.retire(pictures));
+         let now = self.surfaces.prepare(scene, block, &mut self.turns, ready, open, release)?;
++        steps::mark("prepare");
+         let Some(free) = now else { return Ok(false) };
+         let chain = self.see(&image.chain)?;
+         let Some(target) = self.chains[chain].images.get(image.index as usize) else { return Ok(false) };
+@@ -206,10 +243,12 @@ impl Renderer {
+         unsafe {
+             std::ptr::copy_nonoverlapping(scene.quads.as_ptr(), self.quads_at.add(now * MAX_QUADS), scene.quads.len().min(MAX_QUADS));
+         }
++        steps::mark("quads");
+         if reuse.is_none() {
+             self.write(list, now, &key)?;
+             self.lists[bank][now].recording = Some(key);
+         }
++        steps::mark("record");
+         let stages = [vk::PipelineStageFlags::ALL_COMMANDS; WAITS];
+         let signal = (image.signal)()?;
+         let submit = vk::SubmitInfo::default()
+@@ -219,15 +258,20 @@ impl Renderer {
+             .signal_semaphores(from_ref(&signal));
+         // SAFETY: the queue is ours to use until the game's Present returns; the fence is of a turn the GPU is done with.
+         unsafe {
++            steps::mark("signal");
+             self.device.reset_fences(&[fence]).map_err(error)?;
++            steps::mark("reset fence");
+             if let Err(failed) = self.device.queue_submit(self.queue, &[submit], fence) {
+                 // Nothing will signal it, and we go with this error.
+                 self.device.destroy_fence(self.fences.swap_remove(now), None);
+                 return Err(error(failed));
+             }
+         }
++        steps::mark("queue submit");
+         self.surfaces.submit(&mut self.turns, now, &scene.batches);
+         image.sent.set(Some(signal));
++        steps::mark("rest");
++        steps::end();
+         Ok(true)
+     }
+ 
+diff --git a/demo/src/game.rs b/demo/src/game.rs
+index 8080d61..f5dbe89 100644
+--- a/demo/src/game.rs
++++ b/demo/src/game.rs
+@@ -132,11 +132,19 @@ impl Mode {
+     }
+ }
+ 
++/// Temporary: `STANDIN=1600x900` is a window in front, at 60 frames a second.
++fn standin() -> Option<(u32, u32)> {
++    let size = std::env::var("STANDIN").ok()?;
++    let (width, height) = size.split_once('x')?;
++    Some((width.parse().ok()?, height.parse().ok()?))
++}
++
+ pub fn run(kind: Kind, time: Duration, mode: Mode) -> Result<()> {
+     let talks = mode == Mode::Talk;
+     let pid = std::process::id();
+     let mut side = if mode.fixed() { None } else { Some(game(kind, window(SIDE, &side_title(pid))?, mode)?) };
+-    let window = window(SIZES[0], &title(pid))?;
++    let first = standin().unwrap_or(SIZES[0]);
++    let window = window(first, &title(pid))?;
+     let mut game = game(kind, window, mode)?;
+     if talks {
+         talk::start(window)?;
+@@ -166,7 +174,10 @@ pub fn run(kind: Kind, time: Duration, mode: Mode) -> Result<()> {
+         if let Some(side) = &mut side {
+             side.frame(RECT { left: 0, top: 0, right: 8, bottom: 8 })?;
+         }
+-        let size = SIZES[resizes as usize % SIZES.len()];
++        let size = if mode.fixed() { first } else { SIZES[resizes as usize % SIZES.len()] };
++        if standin().is_some() {
++            std::thread::sleep(Duration::from_millis(14));
++        }
+         game.frame(scene.step(started.elapsed().as_secs_f32(), size, grid))?;
+     }
+     Ok(())
+@@ -203,8 +214,9 @@ fn window(size: (u32, u32), title: &HSTRING) -> Result<HWND> {
+         unsafe { DefWindowProcW(window, message, wparam, lparam) }
+     }
+     // Windows clamps a resizable frame to the desktop. Vulkan needs the exact load extent.
++    let standin = standin().is_some() && size != SIDE;
+     let (style, (width, height)) =
+-        if size.0 > SIZES[0].0 { (WS_POPUP, (size.0 as i32, size.1 as i32)) } else { (WS_OVERLAPPEDWINDOW, outer(size)?) };
++        if standin || size.0 > SIZES[0].0 { (WS_POPUP, (size.0 as i32, size.1 as i32)) } else { (WS_OVERLAPPEDWINDOW, outer(size)?) };
+     // The small one beside the others: under Wine a picture shows what lies above.
+     let left = if size == SIDE { 1000 } else { 60 };
+     let name = w!("impulse-overlay-test");
+@@ -218,6 +230,12 @@ fn window(size: (u32, u32), title: &HSTRING) -> Result<HWND> {
+             lpszClassName: name,
+             ..Default::default()
+         });
++        if standin {
++            let window = CreateWindowExW(Default::default(), name, w!("AuditGame"), style, 0, 0, width, height, None, None, Some(instance), None)?;
++            let _ = ShowWindow(window, windows::Win32::UI::WindowsAndMessaging::SW_SHOW);
++            let _ = windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(window);
++            return Ok(window);
++        }
+         let window = CreateWindowExW(WS_EX_NOACTIVATE, name, title, style, left, 60, width, height, None, None, Some(instance), None)?;
+         SetWindowPos(window, Some(HWND_BOTTOM), 0, 0, width, height, SWP_NOMOVE | SWP_NOACTIVATE)?;
+         let _ = ShowWindow(window, SW_SHOWNOACTIVATE);

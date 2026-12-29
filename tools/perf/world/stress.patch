@@ -1,0 +1,255 @@
+diff --git a/demo/Cargo.toml b/demo/Cargo.toml
+index 1ff1d03..8b4f801 100644
+--- a/demo/Cargo.toml
++++ b/demo/Cargo.toml
+@@ -38,6 +38,7 @@ windows = { workspace = true, features = [
+     "Win32_System_LibraryLoader",
+     "Win32_System_Memory",
+     "Win32_System_Performance",
++    "Win32_System_ProcessStatus",
+     "Win32_System_Threading",
+     "Win32_System_WindowsProgramming",
+     "Win32_UI_Input",
+diff --git a/demo/src/check/world.rs b/demo/src/check/world.rs
+index 26f3072..6096d6f 100644
+--- a/demo/src/check/world.rs
++++ b/demo/src/check/world.rs
+@@ -189,3 +189,86 @@ fn picked(world: &World, events: &Receiver<Event>, pixel: [u32; 2]) -> Result<Pi
+         _ => None,
+     })
+ }
++
++/// Worlds, aims, marks and picks, over and over, on a game that makes its depth and its buffers anew: what a pick says, and what the
++/// game holds more of.
++pub fn stress(mode: &Mode, seconds: u64) -> Result<()> {
++    use std::{collections::BTreeMap, thread::sleep, time::Instant};
++    let length = (seconds + 20).to_string();
++    let mut game = Running(built::game()?.args(["pick", &length, mode.name]).env("CHURN", "1").stdout(Stdio::piped()).spawn()?);
++    let [matrix, _] = game.addresses()?;
++    let pid = game.0.id();
++    let window = until(LIMIT, "the stand-in", || find(&game::title(pid)))?;
++    let paths = Memory::of(pid)?.paths_to(&[matrix as usize])?;
++    let start = Instant::now();
++    let (mut points, mut wrong, mut rounds, mut ringed, mut looks) = (0, 0, 0, 0, 0);
++    let mut others = BTreeMap::<String, usize>::new();
++    let dot = Sprite { corner: [5; 2], size: [6; 2], anchor: [3; 2] };
++    let distance = Some(Distance { ends: [dot; 2], digits: [dot; 10], from: [0.; 3], scale: [1.; 3] });
++    let mut founds = Vec::new();
++    let left_out = std::env::var("WITHOUT").unwrap_or_default();
++    let without = |what: &str| left_out.contains(what);
++    while start.elapsed() < Duration::from_secs(seconds) {
++        let (overlay, events) = open(pid, false)?;
++        for _ in 0..3 {
++            let world = overlay.world(paths.clone(), Start::InPlay)?;
++            world.atlas((picture::ATLAS, picture::ATLAS), picture::atlas());
++            let (turn, mut n) = (Instant::now(), 0u32);
++            while turn.elapsed() < Duration::from_millis(std::env::var("TURN").ok().and_then(|ms| ms.parse().ok()).unwrap_or(1500)) && start.elapsed() < Duration::from_secs(seconds) {
++                n += 1;
++                let at = [PIXEL[0] + n % 40 - 20, PIXEL[1] + n % 30 - 15];
++                let aim = Aim { at, edge: dot, line: dot, middle: dot, distance, reach: 100., button: 0 };
++                if !without("aims") {
++                    world.aim((n % 50 < 40).then_some(aim));
++                }
++                let most = if left_out.contains("changes") { 50 } else { n % 100 };
++                let marks = (0..most).map(|i| {
++                    let off = i as f32 / 10. - 5.;
++                    Mark { at: [POINT[0] + 1., POINT[1] + off, POINT[2] - off], sprite: dot }
++                });
++                if !without("marks") && !(n > 1 && without("updates")) {
++                    world.marks(marks.collect::<Vec<_>>());
++                }
++                if n % 4 == 0 && !without("picks") {
++                    world.pick(PIXEL);
++                }
++                for event in events.try_iter() {
++                    match event {
++                        Event::Picked { pick: Pick::Point(at), .. } => {
++                            points += 1;
++                            wrong += usize::from(camera::length([0, 1, 2].map(|i| at[i] - POINT[i])) > 0.1);
++                        }
++                        Event::Picked { pick, .. } => {
++                            if format!("{pick:?}") == "Sky" {
++                                eprintln!("sky at {:?}, world {rounds}, {:?} into it", start.elapsed(), turn.elapsed());
++                            }
++                            *others.entry(format!("{pick:?}")).or_default() += 1
++                        }
++                        Event::Sight(Sight::Found) => founds.push(turn.elapsed().as_millis()),
++                        Event::Sight(_) => {}
++                        event => *others.entry(format!("{event:?}").chars().take(160).collect()).or_default() += 1,
++                    }
++                }
++                sleep(Duration::from_millis(8));
++            }
++            // The ring lies where the last aim is.
++            let aim = Aim { at: PIXEL, edge: dot, line: dot, middle: dot, distance, reach: 100., button: 0 };
++            world.marks(Vec::new());
++            world.aim(Some(aim));
++            looks += 1;
++            let ring = || {
++                let shot = Shot::take(window).ok()?;
++                let [blue, green, red, _] = picture::DISC_COLOUR;
++                [(0, 0), (-11, 0), (11, 0)].iter().all(|(x, y)| shot.at(PIXEL[0] as i32 + x, PIXEL[1] as i32 + y) == [blue, green, red]).then_some(())
++            };
++            ringed += usize::from(until(Duration::from_secs(1), "a ring", ring).is_ok());
++            rounds += 1;
++        }
++        drop(overlay);
++        if let Some(code) = game.0.try_wait()? {
++            return Err(format!("the game ended with {code} after {:?}, {rounds} worlds", start.elapsed()).into());
++        }
++    }
++    println!("{}: {rounds} worlds, {points} points, {wrong} wrong, ring {ringed} of {looks}, others {others:?}", mode.name);
++    if !founds.is_empty() && (wrong > 0 || ringed < looks) { Err("not as it should be".into()) } else { Ok(()) }
++}
+diff --git a/demo/src/game/d3d11/pick.rs b/demo/src/game/d3d11/pick.rs
+index f9352ae..aff8fb1 100644
+--- a/demo/src/game/d3d11/pick.rs
++++ b/demo/src/game/d3d11/pick.rs
+@@ -40,22 +40,27 @@ pub fn run(window: HWND, mut walk: Walk, mode: &Mode) -> Result<()> {
+     // Upside down the triangle shows its back.
+     let sides =
+         D3D11_RASTERIZER_DESC { FillMode: D3D11_FILL_SOLID, CullMode: D3D11_CULL_NONE, DepthClipEnable: true.into(), ..Default::default() };
+-    let (mut target, mut vertex, mut constants, mut raster) = (None, None, None, None);
++    let (mut vertex, mut constants, mut raster) = (None, None, None);
+     // SAFETY: a single thread owns the context. The window and both targets stay the same size.
+     unsafe {
+-        let buffer: ID3D11Texture2D = game.chain.GetBuffer(0)?;
+-        device.CreateRenderTargetView(&buffer, None, Some(&mut target))?;
++        let show = || -> Result<ID3D11RenderTargetView> {
++            let mut target = None;
++            let buffer: ID3D11Texture2D = game.chain.GetBuffer(0)?;
++            device.CreateRenderTargetView(&buffer, None, Some(&mut target))?;
++            target.ok_or_else(|| "no back buffer view".into())
++        };
+         let make = || -> Result<ID3D11DepthStencilView> {
+             let (mut texture, mut depth) = (None, None);
+             device.CreateTexture2D(&desc, None, Some(&mut texture))?;
+             device.CreateDepthStencilView(&texture.ok_or("no depth texture")?, Some(&dsv), Some(&mut depth))?;
+             depth.ok_or_else(|| "no depth view".into())
+         };
+-        let (depth, other) = (make()?, make()?);
++        let (mut depth, mut other) = (make()?, make()?);
+         device.CreateVertexShader(shader::bytes(&code), None, Some(&mut vertex))?;
+         device.CreateBuffer(&cb, None, Some(&mut constants))?;
+         device.CreateRasterizerState(&sides, Some(&mut raster))?;
+-        let target = target.ok_or("no back buffer view")?;
++        let mut target = Some(show()?);
++        let (churn, mut frames) = (std::env::var_os("CHURN").is_some(), 0u32);
+         let constants = constants.ok_or("no camera buffer")?;
+         let clear: ID3D11DeviceContext1 = context.cast()?;
+         context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+@@ -73,6 +78,18 @@ pub fn run(window: HWND, mut walk: Walk, mode: &Mode) -> Result<()> {
+         let bind = |view: &ID3D11DepthStencilView| context.OMSetRenderTargets(None, view);
+         let erase = |view: &ID3D11DepthStencilView, value| context.ClearDepthStencilView(view, D3D11_CLEAR_DEPTH.0, value, 0);
+         while let Some(camera) = walk.step() {
++            frames += 1;
++            if churn && frames % 60 == 0 {
++                (depth, other) = (make()?, make()?);
++                if frames % 180 == 0 {
++                    target = None;
++                    context.OMSetRenderTargets(None, None);
++                    context.Flush();
++                    game.chain.ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, Default::default())?;
++                    target = Some(show()?);
++                }
++            }
++            let target = target.as_ref().ok_or("no target")?;
+             look(mode.view());
+             context.UpdateSubresource(&constants, 0, None, camera.as_ptr().cast(), 0, 0);
+             erase(&other, 0.25);
+@@ -86,8 +103,8 @@ pub fn run(window: HWND, mut walk: Walk, mode: &Mode) -> Result<()> {
+                 erase(&depth, 1.);
+             }
+             look(FIXED);
+-            context.ClearRenderTargetView(&target, &CLEAR);
+-            clear.ClearView(&target, &TARGET, Some(&[square()]));
++            context.ClearRenderTargetView(target, &CLEAR);
++            clear.ClearView(target, &TARGET, Some(&[square()]));
+             game.chain.Present(1, DXGI_PRESENT(0)).ok()?;
+         }
+     }
+diff --git a/demo/src/game/d3d12/pick.rs b/demo/src/game/d3d12/pick.rs
+index a759b2e..90dcdbd 100644
+--- a/demo/src/game/d3d12/pick.rs
++++ b/demo/src/game/d3d12/pick.rs
+@@ -97,10 +97,10 @@ pub fn run(window: HWND, mut walk: Walk, mode: &Mode) -> Result<()> {
+         // SAFETY: the list lives through the call.
+         unsafe { errors.AddStorageFilterEntries(&D3D12_INFO_QUEUE_FILTER { DenyList: deny, ..Default::default() })? };
+     }
+-    let (scene, other) = (depth(&game.device, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, mode)?, depth(&game.device, DXGI_FORMAT_D32_FLOAT, mode)?);
++    let (mut scene, mut other) = (depth(&game.device, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, mode)?, depth(&game.device, DXGI_FORMAT_D32_FLOAT, mode)?);
+     let heap = D3D12_DESCRIPTOR_HEAP_DESC { Type: D3D12_DESCRIPTOR_HEAP_TYPE_DSV, NumDescriptors: 2, ..Default::default() };
+     // SAFETY: two views in a heap of two.
+-    let (_heap, views) = unsafe {
++    let (heap, views) = unsafe {
+         let heap: ID3D12DescriptorHeap = game.device.CreateDescriptorHeap(&heap)?;
+         let first = heap.GetCPUDescriptorHandleForHeapStart();
+         let step = game.device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV) as usize;
+@@ -116,7 +116,20 @@ pub fn run(window: HWND, mut walk: Walk, mode: &Mode) -> Result<()> {
+         unsafe { list.RSSetViewports(&[view]) };
+     };
+     let slope: Vec<_> = mode.slope().map(|(row, part)| ([row], part)).collect();
++    let (churn, mut frames) = (std::env::var_os("CHURN").is_some(), 0u32);
+     while walk.step().is_some() {
++        frames += 1;
++        if churn && frames % 60 == 0 {
++            (scene, other) = (depth(&game.device, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, mode)?, depth(&game.device, DXGI_FORMAT_D32_FLOAT, mode)?);
++            // SAFETY: the GPU is done with the last frame; the views are written anew.
++            unsafe {
++                game.device.CreateDepthStencilView(&scene, None, heap.GetCPUDescriptorHandleForHeapStart());
++                game.device.CreateDepthStencilView(&other, None, views[1]);
++                if frames % 180 == 0 {
++                    game.chain.ResizeBuffers(0, 0, 0, windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_UNKNOWN, Default::default())?;
++                }
++            }
++        }
+         let point = walk.depth();
+         game.show(square(), |list| {
+             // SAFETY: live objects of one device, each left in the state it began in.
+diff --git a/demo/src/game/pick.rs b/demo/src/game/pick.rs
+index 21042e8..12426a3 100644
+--- a/demo/src/game/pick.rs
++++ b/demo/src/game/pick.rs
+@@ -120,6 +120,12 @@ impl Walk {
+ 
+     /// The next frame's, until the time is over.
+     pub fn step(&mut self) -> Option<&[f32; 20]> {
++        // What this process holds, every five seconds.
++        static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++        let now = self.start.elapsed().as_secs() / 5;
++        if LAST.swap(now, std::sync::atomic::Ordering::Relaxed) != now && std::env::var_os("CHURN").is_some() {
++            eprintln!("{:3} s: {}", now * 5, held());
++        }
+         pump(false);
+         // A two-frame cycle could hide a two-frame readback lag.
+         self.ahead = if self.ahead >= 20. { 16. } else { self.ahead + 0.25 };
+@@ -160,3 +166,17 @@ pub fn run(time: Duration, mode: &Mode) -> Result<()> {
+         _ => d3d11::pick::run(window, walk, mode),
+     }
+ }
++
++fn held() -> String {
++    use windows::Win32::System::{
++        ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX},
++        Threading::{GetCurrentProcess, GetProcessHandleCount},
++    };
++    let (mut handles, mut memory) = (0, PROCESS_MEMORY_COUNTERS_EX::default());
++    // SAFETY: plain queries of this process.
++    unsafe {
++        let _ = GetProcessHandleCount(GetCurrentProcess(), &mut handles);
++        let _ = GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut memory).cast::<PROCESS_MEMORY_COUNTERS>(), size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32);
++    }
++    format!("{handles} handles, {:.1} MB private, {:.1} MB working set", memory.PrivateUsage as f64 / 1e6, memory.WorkingSetSize as f64 / 1e6)
++}
+diff --git a/demo/src/lib.rs b/demo/src/lib.rs
+index 965ddf7..40a951b 100644
+--- a/demo/src/lib.rs
++++ b/demo/src/lib.rs
+@@ -46,6 +46,7 @@ pub fn run() -> Result<()> {
+         ["check", "input"] => check::input::run(),
+         ["check", "over"] => check::over::run(),
+         ["check", "sdk", way] => check::sdk::run(way),
++        ["stress", how, ref rest @ ..] => check::world::stress(game::pick::Mode::parse(how)?, rest.first().map_or(Ok(30), |s| s.parse())?),
+         ["check", "world", "over"] => check::world::over(),
+         ["check", "world", kind] => check::world::run(Kind::parse(kind)?),
+         ["check", "world", "pick", how] => check::world::pick(game::pick::Mode::parse(how)?),

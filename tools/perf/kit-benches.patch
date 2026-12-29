@@ -1,0 +1,304 @@
+diff --git a/vendor/gpui/crates/gpui/examples/audit_regions.rs b/vendor/gpui/crates/gpui/examples/audit_regions.rs
+new file mode 100644
+index 0000000..6425310
+--- /dev/null
++++ b/vendor/gpui/crates/gpui/examples/audit_regions.rs
+@@ -0,0 +1,113 @@
++//! What a map's region outlines cost a frame: stroked, binned, copied for the GPU.
++use gpui::{ContentMask, PaintedPath, PathBuilder, Pixels, Point, black, bounds, point, px, size};
++use std::{
++    alloc::{GlobalAlloc, Layout, System},
++    sync::atomic::{AtomicUsize, Ordering::Relaxed},
++    time::{Duration, Instant},
++};
++
++struct Counting;
++static BYTES: AtomicUsize = AtomicUsize::new(0);
++static CALLS: AtomicUsize = AtomicUsize::new(0);
++unsafe impl GlobalAlloc for Counting {
++    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
++        BYTES.fetch_add(layout.size(), Relaxed);
++        CALLS.fetch_add(1, Relaxed);
++        unsafe { System.alloc(layout) }
++    }
++    unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
++        unsafe { System.dealloc(at, layout) }
++    }
++    unsafe fn realloc(&self, at: *mut u8, layout: Layout, new: usize) -> *mut u8 {
++        BYTES.fetch_add(new.saturating_sub(layout.size()), Relaxed);
++        CALLS.fetch_add(1, Relaxed);
++        unsafe { System.realloc(at, layout, new) }
++    }
++}
++#[global_allocator]
++static ALLOC: Counting = Counting;
++
++fn ring(corners: usize, center: (f32, f32), radius: f32) -> Vec<Point<Pixels>> {
++    (0..corners)
++        .map(|n| {
++            let turn = n as f32 / corners as f32 * std::f32::consts::TAU;
++            let reach = radius * (1. + 0.12 * (turn * 9.).sin());
++            point(
++                px(center.0 + reach * turn.cos()),
++                px(center.1 + reach * turn.sin()),
++            )
++        })
++        .collect()
++}
++
++fn main() {
++    // (regions, corners, radius in view pixels): whole map in view, then zoomed in.
++    for (regions, corners, radius) in [
++        (12, 60, 90.),
++        (12, 60, 600.),
++        (40, 400, 90.),
++        (40, 400, 600.),
++        (12, 300, 90.),
++        (12, 300, 2000.),
++    ] {
++        let rings: Vec<_> = (0..regions)
++            .map(|n| {
++                ring(
++                    corners,
++                    (100. + (n * 173 % 1000) as f32, 100. + (n * 97 % 600) as f32),
++                    radius,
++                )
++            })
++            .collect();
++        let mask = ContentMask {
++            bounds: bounds(point(px(0.), px(0.)), size(px(1200.), px(800.))),
++        };
++        let mut times = [Duration::ZERO; 3];
++        let mut bytes = [0usize; 3];
++        let (mut paints, mut curves, mut tiles) = (Vec::new(), Vec::new(), Vec::new());
++        const FRAMES: u32 = 200;
++        for _ in 0..FRAMES {
++            let mut step = |at: usize, started: Instant, before: usize| {
++                times[at] += started.elapsed();
++                bytes[at] += BYTES.load(Relaxed) - before;
++            };
++            let (started, before) = (Instant::now(), BYTES.load(Relaxed));
++            let paths: Vec<_> = rings
++                .iter()
++                .map(|ring| {
++                    let mut builder = PathBuilder::stroke(px(2.));
++                    builder.move_to(ring[0]);
++                    ring[1..].iter().for_each(|corner| builder.line_to(*corner));
++                    builder.close();
++                    builder.build().unwrap()
++                })
++                .collect();
++            step(0, started, before);
++            let (started, before) = (Instant::now(), BYTES.load(Relaxed));
++            let painted: Vec<_> = paths
++                .into_iter()
++                .map(|path| PaintedPath::new(path, 1., mask.clone(), black().into()))
++                .collect();
++            step(1, started, before);
++            let (started, before) = (Instant::now(), BYTES.load(Relaxed));
++            (paints.clear(), curves.clear(), tiles.clear());
++            painted
++                .iter()
++                .for_each(|path| path.append_to(&mut paints, &mut curves, &mut tiles));
++            step(2, started, before);
++        }
++        let ms = times.map(|t| t.as_secs_f64() * 1000. / f64::from(FRAMES));
++        let kb = bytes.map(|b| b / FRAMES as usize / 1024);
++        println!(
++            "{regions} x {corners}, radius {radius}: stroke {:.3} ms {} KB, bin {:.3} ms {} KB, copy {:.3} ms {} KB; {} curves {} tiles",
++            ms[0],
++            kb[0],
++            ms[1],
++            kb[1],
++            ms[2],
++            kb[2],
++            curves.len(),
++            tiles.len()
++        );
++    }
++}
+diff --git a/vendor/gpui/crates/gpui/src/scene.rs b/vendor/gpui/crates/gpui/src/scene.rs
+index c0c02b1..d4eaf04 100644
+--- a/vendor/gpui/crates/gpui/src/scene.rs
++++ b/vendor/gpui/crates/gpui/src/scene.rs
+@@ -2190,4 +2190,110 @@ mod tests {
+         assert_eq!(nested.underlines.len(), first.underlines.len());
+         assert_eq!(nested.native_views.len(), first.native_views.len());
+     }
++
++    /// `perf/audit-tools`: a page of text and boxes replayed as a cached view, as each frame beside a moving view does.
++    /// `cargo test --release -p gpui --lib scene::tests::audit_replay -- --ignored --nocapture`
++    #[test]
++    #[ignore]
++    fn audit_replay() {
++        let glyph = |x: f32| MonochromeSprite {
++            order: 0,
++            animation: SpriteAnimationId::NONE,
++            bounds: square(x),
++            content_mask: ContentMask { bounds: square(x) },
++            color: Hsla::default(),
++            tile: AtlasTile {
++                texture_id: AtlasTextureId {
++                    index: 0,
++                    kind: AtlasTextureKind::Monochrome,
++                },
++                tile_id: TileId(0),
++                padding: 0,
++                bounds: Bounds::default(),
++            },
++            transformation: TransformationMatrix::unit(),
++        };
++        let mut page = Scene::default();
++        for row in 0..60 {
++            let y = row as f32 * 40.;
++            page.insert_primitive(quad(y));
++            for line in 0..3 {
++                page.push_layer();
++                for at in 0..24 {
++                    page.insert_primitive(glyph(y + line as f32 * 11. + at as f32 * 0.1));
++                }
++                page.pop_layer();
++            }
++        }
++        page.finish();
++        let mut next = Scene::default();
++        let mut times: Vec<_> = (0..2000)
++            .map(|_| {
++                next.clear();
++                let start = std::time::Instant::now();
++                next.replay(0..page.len(), &page);
++                start.elapsed()
++            })
++            .collect();
++        times.sort();
++        next.finish();
++        assert_eq!(next.monochrome_sprites.len(), page.monochrome_sprites.len());
++        println!(
++            "{} operations, replay median {:?}, p95 {:?}",
++            page.len(),
++            times[1000],
++            times[1900]
++        );
++    }
++
++    /// `perf/audit-tools`: what a dotted background of one quad per dot costs each frame it is replayed.
++    /// `cargo test --release -p gpui --lib scene::tests::audit_dots -- --ignored --nocapture`
++    #[test]
++    #[ignore]
++    fn audit_dots() {
++        for (width, height) in [(1280, 800), (1920, 1080), (2560, 1440), (3840, 2160)] {
++            let mut page = Scene::default();
++            page.push_layer();
++            for y in (10..height).step_by(22) {
++                for x in (10..width).step_by(22) {
++                    let bounds = Bounds::new(
++                        point(ScaledPixels(x as f32), ScaledPixels(y as f32)),
++                        size(ScaledPixels(2.), ScaledPixels(2.)),
++                    );
++                    page.insert_primitive(Quad {
++                        bounds,
++                        content_mask: ContentMask { bounds },
++                        ..Default::default()
++                    });
++                }
++            }
++            page.pop_layer();
++            page.finish();
++            let mut next = Scene::default();
++            let mut upload = vec![Quad::default(); page.quads.len()];
++            let mut times: Vec<_> = (0..1000)
++                .map(|_| {
++                    next.clear();
++                    let start = std::time::Instant::now();
++                    next.replay(0..page.len(), &page);
++                    next.finish();
++                    upload.copy_from_slice(&next.quads);
++                    start.elapsed()
++                })
++                .collect();
++            times.sort();
++            std::hint::black_box(&upload);
++            let scenes = 2
++                * (next.quads.capacity() * size_of::<Quad>()
++                    + next.paint_operations.capacity() * size_of::<PaintOperation>());
++            println!(
++                "{width}x{height}: {} dots, replay + finish + copy median {:?}, p95 {:?}, {} KB of instances a frame, {} KB in the two scenes",
++                page.quads.len(),
++                times[500],
++                times[950],
++                page.quads.len() * size_of::<Quad>() / 1024,
++                scenes / 1024
++            );
++        }
++    }
+ }
+diff --git a/vendor/gpui/crates/gpui/src/taffy.rs b/vendor/gpui/crates/gpui/src/taffy.rs
+index adac4d7..1fa4b28 100644
+--- a/vendor/gpui/crates/gpui/src/taffy.rs
++++ b/vendor/gpui/crates/gpui/src/taffy.rs
+@@ -1643,4 +1643,65 @@ mod tests {
+             taffy::style::LengthPercentage::length(2.0)
+         );
+     }
++
++    /// `perf/audit-tools`: where every element of a page landed, asked once each as prepaint does.
++    /// `cargo test --release -p gpui --lib taffy::tests::audit_bounds -- --ignored --nocapture`
++    #[test]
++    #[ignore]
++    fn audit_bounds() {
++        let mut engine = TaffyLayoutEngine::new();
++        let (style, scope) = (Style::default(), PathHash::EMPTY);
++        let mut order = Vec::new();
++        let rows: Vec<_> = (0..120)
++            .map(|_| {
++                let cells: Vec<_> = (0..4)
++                    .map(|_| {
++                        let texts: Vec<_> = (0..3)
++                            .map(|_| engine.request_layout(scope, &style, px(16.), 1., &[]))
++                            .collect();
++                        let cell = engine.request_layout(scope, &style, px(16.), 1., &texts);
++                        order.push((cell, texts));
++                        cell
++                    })
++                    .collect();
++                engine.request_layout(scope, &style, px(16.), 1., &cells)
++            })
++            .collect();
++        let page = engine.request_layout(scope, &style, px(16.), 1., &rows);
++        let ids: Vec<_> = std::iter::once(page)
++            .chain(rows)
++            .chain(
++                order
++                    .into_iter()
++                    .flat_map(|(cell, texts)| std::iter::once(cell).chain(texts)),
++            )
++            .collect();
++        engine
++            .taffy
++            .compute_layout(
++                page.into(),
++                taffy::geometry::Size {
++                    width: taffy::style::AvailableSpace::MaxContent,
++                    height: taffy::style::AvailableSpace::MaxContent,
++                },
++            )
++            .unwrap();
++        let mut times: Vec<_> = (0..2000)
++            .map(|_| {
++                engine.absolute_layouts.clear();
++                let start = std::time::Instant::now();
++                for id in &ids {
++                    std::hint::black_box(engine.layout_bounds(*id, 1.25));
++                }
++                start.elapsed()
++            })
++            .collect();
++        times.sort();
++        println!(
++            "{} elements: median {:?}, best {:?}",
++            ids.len(),
++            times[1000],
++            times[0]
++        );
++    }
+ }

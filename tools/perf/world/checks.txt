@@ -1,0 +1,37 @@
+check d3d11
+check d3d12
+check d3d9
+check d3d9ex
+check input
+check opengl
+check over
+check pick vulkan
+check pick vulkan-corner
+check pick vulkan-dynamic
+check pick vulkan-passes
+check sdk vulkan
+check vulkan
+check world d3d11
+check world d3d12
+check world d3d9
+check world d3d9ex
+check world opengl
+check world pick d3d11
+check world pick d3d11-clear
+check world pick d3d11-clear-copy
+check world pick d3d11-copy
+check world pick d3d11-corner
+check world pick d3d11-dynamic
+check world pick d3d11-samples
+check world pick d3d11-upside-down
+check world pick d3d12
+check world pick d3d12-corner
+check world pick d3d12-dynamic
+check world pick d3d12-enhanced
+check world pick d3d12-generated
+check world pick vulkan
+check world pick vulkan-corner
+check world pick vulkan-dynamic
+check world pick vulkan-passes
+check world vulkan
+regions vulkan check

@@ -1,0 +1,4 @@
+stress d3d11-clear 60
+stress d3d12 60
+stress vulkan 60
+stress vulkan-passes 60

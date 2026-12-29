@@ -1,0 +1,4 @@
+#!/bin/sh
+# Wine 11: 9.0 lacks DirectWrite calls GPUI needs. A TMPDIR Wine cannot map aborts it at start.
+unset TMPDIR
+exec ${WINE:-/opt/wine-stable/bin/wine} "$@"

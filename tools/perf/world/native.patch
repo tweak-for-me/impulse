@@ -1,0 +1,451 @@
+diff --git a/crates/dll/src/draw/d3d11.rs b/crates/dll/src/draw/d3d11.rs
+index 6368154..77dc1e8 100644
+--- a/crates/dll/src/draw/d3d11.rs
++++ b/crates/dll/src/draw/d3d11.rs
+@@ -9,7 +9,7 @@ use windows::{
+     Win32::Graphics::{
+         Direct3D::D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP,
+         Direct3D11::*,
+-        Dxgi::{Common::DXGI_FORMAT_R32G32B32A32_FLOAT, DXGI_SHARED_RESOURCE_READ, DXGI_SWAP_CHAIN_DESC, IDXGISwapChain},
++        Dxgi::{Common::DXGI_FORMAT_R32G32B32A32_FLOAT, DXGI_SWAP_CHAIN_DESC, IDXGISwapChain},
+     },
+     core::Interface,
+ };
+@@ -73,6 +73,8 @@ impl Drop for Locked<'_> {
+ struct Surface {
+     number: u32,
+     pictures: Vec<ID3D11ShaderResourceView>,
++    textures: Vec<ID3D11Texture2D>,
++    has: [u64; protocol::SLOTS as usize],
+ }
+ 
+ impl Renderer {
+@@ -181,6 +183,15 @@ impl Renderer {
+                 self.surfaces[batch.layer] = Some(surface);
+             }
+         }
++        for batch in &scene.batches {
++            if let (Some(surface), Some((revision, bytes))) = (self.surfaces[batch.layer].as_mut(), self.reads.bytes(batch.layer, batch.slot))
++                && surface.has[batch.slot] != revision
++            {
++                // SAFETY: a whole picture of ours.
++                unsafe { self.context.UpdateSubresource(&surface.textures[batch.slot], 0, None, bytes.as_ptr().cast(), batch.size.0 * 4, 0) };
++                surface.has[batch.slot] = revision;
++            }
++        }
+         // SAFETY: live objects of one device, on the thread that presents, which owns the context; the buffer holds `MAX_QUADS`.
+         unsafe {
+             self.colour(scene.output);
+@@ -213,6 +224,7 @@ impl Renderer {
+                 context.End(&self.events[(self.submitted % count) as usize]);
+             });
+         }
++        crate::counted::drawn(scene.quads.len());
+         self.submitted += 1;
+         self.reads.submitted(|serial| *serial = self.submitted);
+         Ok(true)
+@@ -231,18 +243,32 @@ impl Renderer {
+     }
+ 
+     fn open(&self, batch: &Batch) -> Result<Surface> {
++        let mut textures = Vec::new();
+         let pictures = texture_names(batch)
+-            .map(|name| {
++            .map(|_| {
+                 let mut view = None;
+-                // SAFETY: a texture shared by the host under this name.
++                let desc = D3D11_TEXTURE2D_DESC {
++                    Width: batch.size.0,
++                    Height: batch.size.1,
++                    MipLevels: 1,
++                    ArraySize: 1,
++                    Format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
++                    SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
++                    BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
++                    ..Default::default()
++                };
++                // SAFETY: a texture of ours.
+                 unsafe {
+-                    let texture: ID3D11Texture2D = self.device1.OpenSharedResourceByName(&name, DXGI_SHARED_RESOURCE_READ.0)?;
++                    let mut texture = None;
++                    self.device.CreateTexture2D(&desc, None, Some(&mut texture))?;
++                    let texture = texture.ok_or_else(Error::empty)?;
+                     self.device.CreateShaderResourceView(&texture, None, Some(&mut view))?;
++                    textures.push(texture);
+                 }
+                 view.ok_or_else(Error::empty)
+             })
+             .collect::<Result<_>>()?;
+-        Ok(Surface { number: batch.surface, pictures })
++        Ok(Surface { number: batch.surface, pictures, textures, has: Default::default() })
+     }
+ 
+     fn set_up(&self) -> Result<()> {
+diff --git a/crates/dll/src/draw/d3d12.rs b/crates/dll/src/draw/d3d12.rs
+index 0cb60d6..df577de 100644
+--- a/crates/dll/src/draw/d3d12.rs
++++ b/crates/dll/src/draw/d3d12.rs
+@@ -8,7 +8,7 @@ use std::mem::{ManuallyDrop, transmute_copy};
+ 
+ use windows::{
+     Win32::{
+-        Foundation::{CloseHandle, GENERIC_ALL, HANDLE, RECT},
++        Foundation::{HANDLE, RECT},
+         Graphics::{
+             Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP,
+             Direct3D12::*,
+@@ -52,7 +52,7 @@ pub struct Renderer {
+     surfaces: Surfaces<Textures>,
+ }
+ 
+-type Textures = [Option<ID3D12Resource>; protocol::SLOTS as usize];
++type Textures = [Option<(ID3D12Resource, u64)>; protocol::SLOTS as usize];
+ 
+ // SAFETY: D3D12 objects are free-threaded, an event serves any thread.
+ unsafe impl Send for Renderer {}
+@@ -139,6 +139,16 @@ impl Renderer {
+             return Err(windows::core::Error::from(windows::Win32::Graphics::Dxgi::DXGI_ERROR_DEVICE_REMOVED).into());
+         }
+         let Some(now) = now else { return Ok(false) };
++        for batch in &scene.batches {
++            if let (Some(textures), Some((revision, bytes))) = (self.surfaces.textures_mut(batch.layer), self.turns.bytes(batch.layer, batch.slot))
++                && let Some((texture, has)) = &mut textures[batch.slot]
++                && *has != revision
++            {
++                // SAFETY: a whole picture of ours, which no list reads: its slot was free.
++                unsafe { texture.WriteToSubresource(0, None, bytes.as_ptr().cast(), batch.size.0 * 4, bytes.len() as u32)? };
++                *has = revision;
++            }
++        }
+         let count = scene.quads.len().min(MAX_QUADS);
+         // SAFETY: live objects of one device; the GPU is done with this turn's allocator and part of the buffer, and the game keeps the
+         // back buffer until it presents.
+@@ -187,6 +197,7 @@ impl Renderer {
+             // Execution already owns the slot even if the signal fails.
+             queue.Signal(&turn.fence, self.surfaces.submit(&mut self.turns, now, &scene.batches))?;
+         }
++        crate::counted::drawn(count);
+         Ok(true)
+     }
+ 
+@@ -217,13 +228,29 @@ fn open(device: &ID3D12Device, pictures: &ID3D12DescriptorHeap, batch: &Batch, s
+     unsafe {
+         let mut view = pictures.GetCPUDescriptorHandleForHeapStart();
+         view.ptr += stride * place;
+-        for (slot, name) in texture_names(batch).enumerate() {
+-            let handle = device.OpenSharedHandleByName(&name, GENERIC_ALL.0)?;
+-            let opened = device.OpenSharedHandle(handle, &mut textures[slot]);
+-            let _ = CloseHandle(handle);
+-            opened?;
+-            let texture = textures[slot].as_ref().ok_or_else(Error::empty)?;
+-            device.CreateShaderResourceView(texture, None, view);
++        for (slot, _) in texture_names(batch).enumerate() {
++            let desc = D3D12_RESOURCE_DESC {
++                Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
++                Width: batch.size.0 as u64,
++                Height: batch.size.1,
++                DepthOrArraySize: 1,
++                MipLevels: 1,
++                Format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
++                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
++                ..Default::default()
++            };
++            let heap = D3D12_HEAP_PROPERTIES {
++                Type: D3D12_HEAP_TYPE_CUSTOM,
++                CPUPageProperty: D3D12_CPU_PAGE_PROPERTY_WRITE_COMBINE,
++                MemoryPoolPreference: D3D12_MEMORY_POOL_L0,
++                ..Default::default()
++            };
++            let mut made: Option<ID3D12Resource> = None;
++            device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut made)?;
++            let texture = made.ok_or_else(Error::empty)?;
++            texture.Map(0, None, None)?;
++            device.CreateShaderResourceView(&texture, None, view);
++            textures[slot] = Some((texture, 0));
+             view.ptr += stride;
+         }
+     }
+diff --git a/crates/dll/src/draw/d3d12/queue.rs b/crates/dll/src/draw/d3d12/queue.rs
+index a1d18e5..0af762d 100644
+--- a/crates/dll/src/draw/d3d12/queue.rs
++++ b/crates/dll/src/draw/d3d12/queue.rs
+@@ -52,9 +52,11 @@ impl Queues {
+     pub fn of(&mut self, chain: &IDXGISwapChain3, buffer: u32) -> Result<ID3D12CommandQueue> {
+         let Place { offset, step, vtable } = self.place;
+         let [held, class] = self.readers.get_mut(buffer as usize).ok_or_else(Error::empty)?;
+-        let queue = held.read(chain.as_raw() as usize + offset + buffer as usize * step);
++        let inner: Option<usize> = held.read(chain.as_raw() as usize + offset);
++        let queue: Option<usize> = inner.and_then(|inner| read(inner + step));
++        let seen = format!("offset {offset:x} step {step:x} inner {inner:x?} queue {queue:x?} class {:x?} vtable {vtable:x}", queue.and_then(|queue| read(queue)));
+         let queue = queue.filter(|&queue| class.read(queue) == Some(vtable));
+-        let queue = queue.ok_or_else(|| Error::new("no queue in the swap chain"))? as *mut c_void;
++        let queue = queue.ok_or_else(|| Error::new(format!("no queue in the swap chain: {seen}")))? as *mut c_void;
+         // SAFETY: an object with a queue's vtable, which the swap chain keeps alive.
+         unsafe { ID3D12CommandQueue::from_raw_borrowed(&queue) }.cloned().ok_or_else(Error::empty)
+     }
+@@ -66,7 +68,7 @@ fn find() -> Result<(IDXGISwapChain1, Place)> {
+     let (chain, own) = d3d12_chain()?;
+     let chain: IDXGISwapChain3 = chain.cast()?;
+     let mut queues = vec![own];
+-    if !wine() {
++    if wine() {
+         // SAFETY: a live queue; a mask and a queue for each of the two buffers.
+         unsafe {
+             let mut device = None;
+@@ -78,9 +80,14 @@ fn find() -> Result<(IDXGISwapChain1, Place)> {
+         }
+     }
+     let (address, queues) = (chain.as_raw() as usize, queues.iter().map(|queue| queue.as_raw() as usize).collect::<Vec<_>>());
+-    let held: Vec<usize> = words(address, WORDS).collect();
+-    match (held.windows(queues.len()).position(|those| those == queues), read(queues[0])) {
+-        (Some(index), Some(vtable)) => Ok((chain.cast()?, Place { offset: index * WORD, step: (queues.len() - 1) * WORD, vtable })),
++    // DXVK's swap chain holds vkd3d's, and that one its queue.
++    let deeper = words(address, WORDS).enumerate().find_map(|(at, inner)| {
++        let known = class_module(inner).is_some_and(|module| module.starts_with("d3d12"));
++        let inside = known.then(|| words(inner, 64).position(|word| word == queues[0]))??;
++        Some((at * WORD, inside * WORD))
++    });
++    match (deeper, read(queues[0])) {
++        (Some((offset, step)), Some(vtable)) => Ok((chain.cast()?, Place { offset, step, vtable })),
+         _ => {
+             let of = |object| class_module(object).unwrap_or_default();
+             Err(Error::new(format!("a swap chain of {} does not hold its queues of {}", of(address), of(queues[0]))))
+diff --git a/crates/dll/src/draw/pixels.rs b/crates/dll/src/draw/pixels.rs
+index ea1d121..8a03b5f 100644
+--- a/crates/dll/src/draw/pixels.rs
++++ b/crates/dll/src/draw/pixels.rs
+@@ -83,6 +83,13 @@ impl<P: Default> Reads<P> {
+         (0..SLOTS as usize).map(move |slot| view.map_or(0, |view| view.handle(slot)))
+     }
+ 
++    /// Of a slot that is held: its revision and pixels.
++    pub fn bytes(&self, layer: usize, slot: usize) -> Option<(u64, &[u8])> {
++        let read = self.0[layer].as_ref()?;
++        let (ticket, _) = read.slots.held[slot].as_ref()?;
++        Some((ticket.revision, read.surface.view.held(slot)))
++    }
++
+     pub fn publication(&self) -> Option<protocol::Publication> {
+         let ui = self.0[UI].as_ref()?;
+         let (ticket, _) = ui.slots.held[ui.slots.active?].as_ref()?;
+diff --git a/crates/dll/src/draw/turns.rs b/crates/dll/src/draw/turns.rs
+index b830dc0..a618c6b 100644
+--- a/crates/dll/src/draw/turns.rs
++++ b/crates/dll/src/draw/turns.rs
+@@ -25,6 +25,10 @@ pub struct Turns {
+ }
+ 
+ impl Turns {
++    pub fn bytes(&self, layer: usize, slot: usize) -> Option<(u64, &[u8])> {
++        self.reads.bytes(layer, slot)
++    }
++
+     pub fn publication(&self) -> Option<protocol::Publication> {
+         self.reads.publication()
+     }
+@@ -163,6 +167,10 @@ impl<T> Surfaces<T> {
+         first_place(layer, self.now[layer].as_ref().map_or(0, |surface| surface.half)) + slot
+     }
+ 
++    pub fn textures_mut(&mut self, layer: usize) -> Option<&mut T> {
++        self.now[layer].as_mut().map(|surface| &mut surface.textures)
++    }
++
+     pub fn textures(&self, layer: usize) -> Option<&T> {
+         self.now[layer].as_ref().map(|surface| &surface.textures)
+     }
+diff --git a/crates/dll/src/lib.rs b/crates/dll/src/lib.rs
+index ba17881..8946f29 100644
+--- a/crates/dll/src/lib.rs
++++ b/crates/dll/src/lib.rs
+@@ -68,3 +68,47 @@ fn serve(module: usize) {
+         attach.wait();
+     }
+ }
++
++/// The stand-in counts what this DLL holds.
++mod counted {
++    use std::{
++        alloc::{GlobalAlloc, Layout, System},
++        sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed},
++    };
++    pub static LIVE: AtomicI64 = AtomicI64::new(0);
++    pub static BLOCKS: AtomicI64 = AtomicI64::new(0);
++    pub static CALLS: AtomicU64 = AtomicU64::new(0);
++    pub static DRAWN: AtomicU64 = AtomicU64::new(0);
++    pub static QUADS: AtomicU64 = AtomicU64::new(0);
++    pub fn drawn(quads: usize) {
++        DRAWN.fetch_add(1, Relaxed);
++        QUADS.fetch_add(quads as u64, Relaxed);
++    }
++    struct Counted;
++    // SAFETY: the system's own calls.
++    unsafe impl GlobalAlloc for Counted {
++        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
++            LIVE.fetch_add(layout.size() as i64, Relaxed);
++            BLOCKS.fetch_add(1, Relaxed);
++            CALLS.fetch_add(1, Relaxed);
++            unsafe { System.alloc(layout) }
++        }
++        unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
++            LIVE.fetch_sub(layout.size() as i64, Relaxed);
++            BLOCKS.fetch_sub(1, Relaxed);
++            unsafe { System.dealloc(at, layout) }
++        }
++    }
++    #[global_allocator]
++    static ALL: Counted = Counted;
++
++    pub fn tell() {
++        static LAST: AtomicU64 = AtomicU64::new(0);
++        static FRAMES: AtomicU64 = AtomicU64::new(0);
++        let frames = FRAMES.fetch_add(1, Relaxed);
++        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs()) / 10;
++        if LAST.swap(now, Relaxed) != now {
++            eprintln!("dll: {} bytes in {} blocks, {} allocations, {frames} frames, {} drawn, {} quads", LIVE.load(Relaxed), BLOCKS.load(Relaxed), CALLS.load(Relaxed), DRAWN.load(Relaxed), QUADS.load(Relaxed));
++        }
++    }
++}
+diff --git a/crates/dll/src/present.rs b/crates/dll/src/present.rs
+index d46b865..3538a21 100644
+--- a/crates/dll/src/present.rs
++++ b/crates/dll/src/present.rs
+@@ -39,7 +39,7 @@ pub fn install(report: impl Fn(String)) {
+         }
+     }
+     // SAFETY: this is just a presence check, the handle is not retained.
+-    if wine() || unsafe { GetModuleHandleW(w!("vulkan-1.dll")) }.is_ok() {
++    if false && unsafe { GetModuleHandleW(w!("vulkan-1.dll")) }.is_ok() {
+         hooked("Vulkan", vulkan::install());
+     }
+     #[cfg(feature = "world")]
+diff --git a/crates/dll/src/process/library.rs b/crates/dll/src/process/library.rs
+index b478d7d..861fa6e 100644
+--- a/crates/dll/src/process/library.rs
++++ b/crates/dll/src/process/library.rs
+@@ -1,6 +1,6 @@
+ //! The libraries in the game: found, never brought in, as a game must not load an API it does not use because of us.
+ 
+-use std::{ffi::CStr, fs::File, os::windows::io::AsRawHandle, path::Path, sync::OnceLock};
++use std::{ffi::CStr, fs::File, os::windows::io::AsRawHandle, path::Path};
+ 
+ use windows::{
+     Win32::{
+@@ -35,8 +35,8 @@ pub fn loaded(name: &str) -> Option<HMODULE> {
+ 
+ /// The game runs under Wine, as in Proton.
+ pub fn wine() -> bool {
+-    static WINE: OnceLock<bool> = OnceLock::new();
+-    *WINE.get_or_init(|| function("ntdll.dll", c"wine_get_version").is_ok())
++    // The stand-in: everything as on Windows.
++    false
+ }
+ 
+ pub fn function(dll: &str, name: &CStr) -> Result<unsafe extern "system" fn() -> isize> {
+diff --git a/crates/dll/src/process/probe.rs b/crates/dll/src/process/probe.rs
+index 04f35f8..86a3661 100644
+--- a/crates/dll/src/process/probe.rs
++++ b/crates/dll/src/process/probe.rs
+@@ -142,7 +142,7 @@ fn small_chain(device: &IUnknown) -> Result<IDXGISwapChain1> {
+         let mut factory: Option<IDXGIFactory2> = None;
+         create(&IDXGIFactory2::IID, (&raw mut factory).cast()).ok()?;
+         let factory = factory.ok_or_else(Error::empty)?;
+-        let chain = if wine() {
++        let chain = if !wine() {
+             // It makes none without a window. Nothing is ever shown in this one.
+             factory.CreateSwapChainForHwnd(device, GetDesktopWindow(), &desc, None, None)
+         } else {
+diff --git a/crates/dll/src/world.rs b/crates/dll/src/world.rs
+index 48a47f3..c10bb70 100644
+--- a/crates/dll/src/world.rs
++++ b/crates/dll/src/world.rs
+@@ -78,5 +78,6 @@ impl World {
+             scene.push(ATLAS, picture, quads);
+         }
+         block.shown.store(shown, Relaxed);
++        crate::counted::tell();
+     }
+ }
+diff --git a/crates/protocol/src/lib.rs b/crates/protocol/src/lib.rs
+index 4ce72c5..8c746e4 100644
+--- a/crates/protocol/src/lib.rs
++++ b/crates/protocol/src/lib.rs
+@@ -175,7 +175,7 @@ impl Api {
+     }
+ 
+     pub fn supports_pixels(self) -> bool {
+-        matches!(self, Self::OpenGl | Self::D3D9)
++        matches!(self, Self::OpenGl | Self::D3D9 | Self::D3D11 | Self::D3D12)
+     }
+ }
+ 
+diff --git a/crates/protocol/src/pixels.rs b/crates/protocol/src/pixels.rs
+index fe999b3..67116d3 100644
+--- a/crates/protocol/src/pixels.rs
++++ b/crates/protocol/src/pixels.rs
+@@ -211,7 +211,7 @@ impl View {
+     /// An abandoned GPU read stays busy until the surface is replaced.
+     pub fn acquire(&self, slot: usize) -> Option<Ticket> {
+         let lease = self.claim(slot)?;
+-        if self.len != 0 || lease.revision == 0 {
++        if lease.revision == 0 {
+             return None;
+         }
+         let ticket = Ticket { slot, revision: lease.revision };
+@@ -219,11 +219,15 @@ impl View {
+         Some(ticket)
+     }
+ 
++    /// Of a slot with a ticket.
++    pub fn held(&self, slot: usize) -> &[u8] {
++        // SAFETY: the ticket excludes all writes to this slot.
++        unsafe { std::slice::from_raw_parts(self.payload(slot), self.len) }
++    }
++
+     /// Only after the corresponding GPU read or write completes.
+     pub fn release(&self, ticket: Ticket) {
+-        if self.len == 0 {
+-            self.header().slots[ticket.slot].revision.store(ticket.revision, Release);
+-        }
++        self.header().slots[ticket.slot].revision.store(ticket.revision, Release);
+     }
+ 
+     #[track_caller]
+diff --git a/demo/src/check.rs b/demo/src/check.rs
+index ed75689..20badc3 100644
+--- a/demo/src/check.rs
++++ b/demo/src/check.rs
+@@ -124,7 +124,7 @@ fn square(window: HWND) -> Option<i32> {
+ 
+ fn settled(window: HWND) -> Result<()> {
+     until(Duration::from_secs(8), "a mark", || on_target(window)).map_err(|error| format!("{error}, {}", seen(window)))?;
+-    if ::gpu::wine() {
++    if false {
+         // There the DLL hears the game ask for its frames only a moment later.
+         sleep(Duration::from_secs(1));
+     }
+diff --git a/demo/src/game.rs b/demo/src/game.rs
+index 4aea110..7bc1180 100644
+--- a/demo/src/game.rs
++++ b/demo/src/game.rs
+@@ -84,7 +84,6 @@ impl Kind {
+     pub fn api(self) -> Api {
+         match self {
+             Self::OpenGl | Self::OpenGlCore => Api::OpenGl,
+-            _ if gpu::wine() => Api::Vulkan,
+             Self::D3D11 | Self::D3D11Old => Api::D3D11,
+             Self::D3D12 => Api::D3D12,
+             Self::Vulkan => Api::Vulkan,
+diff --git a/demo/src/game/d3d12.rs b/demo/src/game/d3d12.rs
+index 18260af..fb3b47e 100644
+--- a/demo/src/game/d3d12.rs
++++ b/demo/src/game/d3d12.rs
+@@ -142,8 +142,6 @@ impl super::Game for Game {
+     }
+ 
+     fn resize(&mut self, width: u32, height: u32) -> Result<()> {
+-        self.queues.reverse();
+-        self.resized = true;
+         let queues = [self.queues[0].cast().ok(), self.queues[1].cast().ok()];
+         // SAFETY: the GPU is done with the buffers, no reference of ours is left, and there is a queue for each of the two.
+         unsafe {

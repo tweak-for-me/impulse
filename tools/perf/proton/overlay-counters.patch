@@ -1,0 +1,163 @@
+diff --git a/crates/gpu/src/audit.rs b/crates/gpu/src/audit.rs
+new file mode 100644
+index 0000000..c09defa
+--- /dev/null
++++ b/crates/gpu/src/audit.rs
+@@ -0,0 +1,19 @@
++//! TEMPORARY counters, never merged: what the overlay's thread does with what the app shows.
++use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
++
++macro_rules! counters {
++    ($($name:ident)*) => {
++        $(pub static $name: AtomicU64 = AtomicU64::new(0);)*
++        pub fn report() -> String {
++            [$((stringify!($name), &$name)),*].map(|(name, count)| format!("ov.{}={}", name.to_lowercase(), count.load(Relaxed))).join(" ")
++        }
++    };
++}
++// Pictures the app gave; turns of the overlay's thread; pictures drawn anew, the parts and the pixels copied for them;
++// microseconds waited for the GPU, and in all in a draw.
++// And of the DLL in the game: its Presents, those drawn, the CPU time of these and the longest hold of one.
++counters!(SHOWS TURNS ROUNDS PARTS PIXELS WAITED DREW REFUSED MIRRORED DLLSEEN DLLDREW DLLNS DLLWORST);
++
++pub fn add(counter: &AtomicU64, by: u64) {
++    counter.fetch_add(by, Relaxed);
++}
+diff --git a/crates/gpu/src/lib.rs b/crates/gpu/src/lib.rs
+index f92d5f9..7a7ac10 100644
+--- a/crates/gpu/src/lib.rs
++++ b/crates/gpu/src/lib.rs
+@@ -1,5 +1,6 @@
+ //! What an overlay needs of D3D11, inside a game or over it.
+ 
++pub mod audit;
+ mod completion;
+ mod device;
+ mod priority;
+diff --git a/crates/gpu/src/shared.rs b/crates/gpu/src/shared.rs
+index 26a9e2c..6de14dc 100644
+--- a/crates/gpu/src/shared.rs
++++ b/crates/gpu/src/shared.rs
+@@ -22,7 +22,8 @@ pub struct Source {
+ 
+ impl Source {
+     pub fn open(device: &ID3D11Device, layer: &Layer) -> Result<Self> {
+-        let image = open_shared(device, layer.texture)?;
++        // TEMPORARY: a software GPU shares no textures between devices; a grey one stands in, only what is copied counts.
++        let image = open_shared(device, layer.texture).or_else(|_| grey(device, layer.texture))?;
+         let fence = layer.ready.map(|fence| fence.handle);
+         let mut ready = None;
+         if let Some(handle) = fence.filter(|&handle| handle != 0) {
+@@ -78,3 +79,21 @@ pub fn open_shared(device: &ID3D11Device, texture: Shared) -> Result<ID3D11Textu
+     }
+     Ok(source)
+ }
++
++fn grey(device: &ID3D11Device, Shared { width, height, .. }: Shared) -> Result<ID3D11Texture2D> {
++    let desc = D3D11_TEXTURE2D_DESC {
++        Width: width,
++        Height: height,
++        MipLevels: 1,
++        ArraySize: 1,
++        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
++        SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
++        BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
++        ..Default::default()
++    };
++    let pixels = vec![0x80_u8; width as usize * height as usize * 4];
++    let data = D3D11_SUBRESOURCE_DATA { pSysMem: pixels.as_ptr().cast(), SysMemPitch: width * 4, SysMemSlicePitch: 0 };
++    let mut image = None;
++    unsafe { device.CreateTexture2D(&desc, Some(&data), Some(&mut image))? };
++    Ok(image.ok_or("no texture")?)
++}
+diff --git a/crates/host/src/layers.rs b/crates/host/src/layers.rs
+index 09e5535..1c68903 100644
+--- a/crates/host/src/layers.rs
++++ b/crates/host/src/layers.rs
+@@ -138,6 +138,7 @@ impl Host {
+     }
+ 
+     fn draw_layers(&mut self, layers: &[Layer]) -> Result<bool> {
++        let started = std::time::Instant::now();
+         let shown = self.layers.shown.as_ref();
+         let pack = Pack::new(layers, shown.map(|shown| &shown.pack));
+         let regions = pack.regions(layers, false).ok_or("a layer without a place")?;
+@@ -165,10 +166,19 @@ impl Host {
+             // SAFETY: the device is ours and never leaves this thread.
+             let drawn = unsafe { self.render_on(&copier.device, pack.size, draw)? };
+             if drawn {
++                let waiting = std::time::Instant::now();
+                 self.wait_with(told)?;
++                gpu::audit::add(&gpu::audit::WAITED, waiting.elapsed().as_micros() as u64);
+             }
+             drawn
+         };
++        {
++            use gpu::audit::*;
++            add(&DREW, started.elapsed().as_micros() as u64);
++            add(if drawn { &ROUNDS } else { &REFUSED }, 1);
++            add(&PARTS, pack.parts.len() as u64);
++            add(&PIXELS, pack.parts.iter().map(|(layer, _)| layer.texture.width as u64 * layer.texture.height as u64).sum());
++        }
+         if drawn {
+             self.layers.shown = Some(Shown { pack, regions });
+         }
+diff --git a/crates/host/src/publisher.rs b/crates/host/src/publisher.rs
+index 374bf04..95383de 100644
+--- a/crates/host/src/publisher.rs
++++ b/crates/host/src/publisher.rs
+@@ -53,9 +53,12 @@ impl Publisher {
+         let current = Some(layer(block).snapshot());
+         // SAFETY: a plain query.
+         let adapter = gpu::id_of(&unsafe { device.cast::<IDXGIDevice>()?.GetAdapter()? })?;
+-        if adapter == 0 || block.adapter.load(Acquire) != adapter {
++        // TEMPORARY: a software GPU under Wine does not say which one it is.
++        let known = block.adapter.load(Acquire);
++        if adapter == 0 || known != 0 && known != adapter {
+             return Err("producer and renderer adapters differ".into());
+         }
++        let adapter = known;
+         let picture = Picture::new(api, number, width, height);
+         let mapping = Mapping::new(session, picture)?;
+         mapping.view().set_generation(generation);
+diff --git a/crates/host/src/session.rs b/crates/host/src/session.rs
+index a490796..9e25413 100644
+--- a/crates/host/src/session.rs
++++ b/crates/host/src/session.rs
+@@ -288,6 +288,12 @@ impl Host {
+     /// Returns early on input, taken or given back, a `Waker`, another renderer or frame size, or a failure of the renderer. Take all of `input`
+     /// first: several events may be one wake.
+     pub fn wait_for_input(&self, limit: Duration) {
++        {
++            use gpu::audit::*;
++            let block = self.session.block();
++            let all = [(&DLLSEEN, &block.presents), (&DLLDREW, &block.drawn), (&DLLNS, &block.cost_ns), (&DLLWORST, &block.worst_ns)];
++            all.map(|(ours, theirs)| ours.store(theirs.load(Relaxed), Relaxed));
++        }
+         let millis = limit.as_millis().min(u128::from(u32::MAX - 1)) as u32;
+         // SAFETY: the session owns the event.
+         unsafe { WaitForSingleObject(self.session.events.handle(), millis) };
+diff --git a/crates/sdk/src/desk.rs b/crates/sdk/src/desk.rs
+index 7614839..464a3c3 100644
+--- a/crates/sdk/src/desk.rs
++++ b/crates/sdk/src/desk.rs
+@@ -104,6 +104,7 @@ impl Desk {
+     pub fn wish(&self, key: Key, fresh: bool, change: impl FnOnce(&mut Wish)) {
+         self.change(|state| {
+             state.fresh |= fresh;
++            gpu::audit::add(&gpu::audit::SHOWS, u64::from(fresh));
+             state.wishes.get_mut(&key).map(change)
+         });
+     }
+diff --git a/crates/sdk/src/serve.rs b/crates/sdk/src/serve.rs
+index b399c85..2c7e55b 100644
+--- a/crates/sdk/src/serve.rs
++++ b/crates/sdk/src/serve.rs
+@@ -74,6 +74,7 @@ pub fn serve<W: Way>(mut way: W, desk: &Desk, alive: impl Fn() -> Result<bool>,
+                 None => break,
+             }
+         }
++        gpu::audit::add(&gpu::audit::TURNS, 1);
+         if desk.changed() {
+             way.pace();
+             order = desk.order();
