@@ -13,6 +13,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - The overlay stays open when you click in it while the game runs in a window. The click used to go to Impulse's own window, and the overlay closed. In openbox, the overlay's hotkey closes it over a fullscreen game too.
 - On KDE with X11, a second minimap no longer covers the corner of a fullscreen game.
 - A hotkey that comes all at once, as from a controller's button or a macro, works after a pause too. Impulse missed about half of them.
+- A game no longer freezes at times when a trainer starts or the overlay goes into it.
 
 ### Games
 

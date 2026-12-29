@@ -2,6 +2,7 @@
 //! x64 and x86 (WOW64) targets, each with an image of its own architecture.
 
 // Children: they use the loader's private memory and module helpers, and nothing else may.
+mod held;
 mod imports;
 mod shim;
 
@@ -172,6 +173,7 @@ fn overwrite(process: &Handle, at: usize, data: &[u8]) -> Result<()> {
 
 /// Starts a thread at `start(arg)` in the process; it runs on if the handle is dropped.
 fn spawn(process: &Handle, start: ThreadStart, arg: *mut c_void) -> Result<Handle> {
+    let _held = held::hold(process);
     unhook::create_thread(process.0, start, arg)
 }
 

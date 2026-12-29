@@ -170,7 +170,7 @@ fn is_inline_hook(bytes: &[u8; STUB_LEN]) -> bool {
     bytes[0] == 0xE9 && bytes[5..8] == [0xCC, 0xCC, 0xCC]
 }
 
-fn ntdll_export(name: &CStr) -> Option<(HMODULE, *mut c_void)> {
+pub(crate) fn ntdll_export(name: &CStr) -> Option<(HMODULE, *mut c_void)> {
     const NTDLL: [u16; 10] =
         [b'n' as u16, b't' as u16, b'd' as u16, b'l' as u16, b'l' as u16, b'.' as u16, b'd' as u16, b'l' as u16, b'l' as u16, 0];
     // SAFETY: `NTDLL` is NUL-terminated.
