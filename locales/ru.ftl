@@ -572,6 +572,7 @@ hotkeys-group-pins = Точки на карте
 hotkeys-pin-here-hint = ставит точку там, где вы находитесь
 hotkeys-pin-shot-hint = ставит точку там, где вы находитесь, со скриншотом
 hotkeys-pin-there-hint = показывает, куда встанет точка, пока не нажмёте ещё раз
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = ставит точку туда, где кольцо; игра этого нажатия не получает
 hotkeys-reset-app = Сбросить хоткеи приложения
 hotkeys-reset-app-ask = Все хоткеи приложения вернутся к значениям по умолчанию.
@@ -1078,6 +1079,7 @@ overlay-ready-open = Нажмите, чтобы открыть
 overlay-pin-saved = Точка сохранена
 overlay-mod-changed = Мод изменён
 world-focus = Точка под прицелом
+# outdated, English now: Moving a pin
 world-editing = Перемещение точки - одиночные клавиши
 world-found = Найдено
 world-unfound = Не найдено
@@ -1207,6 +1209,7 @@ overlay-other-gpu = Impulse и игра работают на разных ви�
 overlay-unavailable-off = Выключить оверлей для этой игры
 overlay-unavailable-ok = OK
 overlay-hotkey = Хоткей
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = сочетание Ctrl, Shift, Alt или Win с одной клавишей, не занятое другими приложениями или модами; работает, только пока окно игры на переднем плане
 overlay-minimap-hotkey = Хоткей миникарты
 overlay-minimap-hotkey-hint = показывает и скрывает миникарту; работает, только пока окно игры на переднем плане

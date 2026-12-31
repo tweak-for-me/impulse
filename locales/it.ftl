@@ -555,6 +555,7 @@ hotkeys-group-pins = Pin sulla mappa
 hotkeys-pin-here-hint = piazza un pin dove ti trovi
 hotkeys-pin-shot-hint = piazza un pin dove ti trovi, con uno screenshot
 hotkeys-pin-there-hint = mostra dove andrebbe il pin, finché non premi di nuovo
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = piazza il pin dov'è l'anello. Il gioco non riceve questa pressione
 hotkeys-reset-app = Ripristina hotkey dell'app
 hotkeys-reset-app-ask = Ogni hotkey dell'app torna al valore predefinito.
@@ -1048,6 +1049,7 @@ overlay-ready-open = Premi per aprire
 overlay-pin-saved = Pin salvato
 overlay-mod-changed = Mod modificata
 world-focus = Pin nel mirino
+# outdated, English now: Moving a pin
 world-editing = Spostamento pin - tasti singoli
 world-found = Segna trovato
 world-unfound = Da trovare
@@ -1175,6 +1177,7 @@ overlay-other-gpu = Impulse e il gioco usano GPU diverse. Per usare In gioco, sc
 overlay-unavailable-off = Disattiva l'overlay per questo gioco
 overlay-unavailable-ok = OK
 overlay-hotkey = Hotkey
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = scegli una combinazione non usata da altre app o mod: modificatori come Ctrl e un solo altro tasto; attiva solo con il gioco in primo piano
 overlay-minimap-hotkey = Hotkey minimappa
 overlay-minimap-hotkey-hint = mostra o nasconde la minimappa solo con il gioco in primo piano

@@ -202,7 +202,12 @@ impl WorldPins {
         if !wheel {
             self.close_wheel(cx);
         }
-        let pinning = Pinning { aiming: self.interaction.aiming(), editing: self.interaction.draft().is_some(), wheel };
+        let pinning = Pinning {
+            aiming: self.interaction.aiming(),
+            editing: self.interaction.draft().is_some(),
+            focused: self.interaction.hints().map(|hints| hints.shortcuts).unwrap_or_default(),
+            wheel,
+        };
         let previous = self.game.layer.update(cx, |layer, cx| layer.set_pinning(pinning, cx));
         if previous.aiming != pinning.aiming {
             self.game.notes.update(cx, |notes, cx| if pinning.aiming { notes.aiming(cx) } else { notes.aimed(cx) });

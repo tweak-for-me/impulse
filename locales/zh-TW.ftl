@@ -488,6 +488,7 @@ hotkeys-group-pins = 地圖標記
 hotkeys-pin-here-hint = 在目前位置放置標記
 hotkeys-pin-shot-hint = 在目前位置放置標記並截圖
 hotkeys-pin-there-hint = 顯示標記的放置位置，直到再次按下
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = 在圓環處放置標記，遊戲不會收到此按鍵輸入
 hotkeys-reset-app = 重設應用程式快捷鍵
 hotkeys-reset-app-ask = 所有應用程式快捷鍵都會恢復為預設值。
@@ -958,6 +959,7 @@ overlay-ready-open = 按下以開啟
 overlay-pin-saved = 已儲存標記
 overlay-mod-changed = 修改項目已變更
 world-focus = 準星下的標記
+# outdated, English now: Moving a pin
 world-editing = 正在移動標記 - 單鍵操作
 world-found = 標記為已找到
 world-unfound = 未找到
@@ -1084,6 +1086,7 @@ overlay-other-gpu = Impulse 與遊戲使用不同的 GPU。若要使用「遊戲
 overlay-unavailable-off = 停用此遊戲的重疊介面
 overlay-unavailable-ok = 確定
 overlay-hotkey = 快捷鍵
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = 修飾鍵搭配單一按鍵，且未與其他程式或修改項目衝突；只在遊戲位於前景時生效
 overlay-minimap-hotkey = 小地圖快捷鍵
 overlay-minimap-hotkey-hint = 顯示或隱藏小地圖；只在遊戲位於前景時生效

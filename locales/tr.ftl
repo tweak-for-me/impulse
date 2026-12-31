@@ -522,6 +522,7 @@ hotkeys-group-pins = Harita işaretleri
 hotkeys-pin-here-hint = bulunduğun yere işaret bırakır
 hotkeys-pin-shot-hint = bulunduğun yere ekran görüntülü işaret bırakır
 hotkeys-pin-there-hint = tekrar basana kadar işaretin konacağı yeri gösterir
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = işareti halkanın olduğu yere koyar; bu tuş basımı oyuna gitmez
 hotkeys-reset-app = Uygulama kısayollarını sıfırla
 hotkeys-reset-app-ask = Tüm uygulama kısayolları varsayılanına döner.
@@ -1012,6 +1013,7 @@ overlay-ready-open = Açmak için bas
 overlay-pin-saved = İşaret kaydedildi
 overlay-mod-changed = Hile değişti
 world-focus = Nişangahtaki işaret
+# outdated, English now: Moving a pin
 world-editing = İşaret taşınıyor - tek tuşlar
 world-found = Bulundu işaretle
 world-unfound = Bulunmadı
@@ -1139,6 +1141,7 @@ overlay-other-gpu = Impulse ve oyun farklı GPU'larda çalışıyor. Oyun içi m
 overlay-unavailable-off = Bu oyun için overlay'i kapat
 overlay-unavailable-ok = Tamam
 overlay-hotkey = Kısayol
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = Ctrl, Shift veya Alt ile bir tuş seç. Başka uygulamalarda ya da hilelerde kullanılan bir kısayol olmasın. Sadece oyun penceresi öndeyken çalışır.
 overlay-minimap-hotkey = Mini harita kısayolu
 overlay-minimap-hotkey-hint = mini haritayı açıp kapatır; sadece oyun penceresi öndeyken çalışır

@@ -65,7 +65,11 @@ impl Overlay {
     }
 
     fn saved_key(&self, global: Global) -> Option<Key> {
-        self.saved(global).as_ref().and_then(|vks| Key::from_vks(vks.iter().copied()))
+        let vks: Vec<_> = self.saved(global).as_ref()?.iter().copied().map(u16::from).collect();
+        let key = Key::from_chord(Chord::from_vks(&vks)?)?;
+        let (modifiers, bare) = key.parts();
+        // The old file only allowed a modified keyboard key.
+        (modifiers != model::Modifiers::default() && bare.vks().count() == 1 && !bare.chord().uses_mouse()).then_some(key)
     }
 
     /// The key it gave `global`: a default gave way to a key the user held elsewhere.
@@ -137,7 +141,7 @@ mod tests {
     #[test]
     fn a_pin_here_key_of_0_7_stays_with_the_shot_and_an_empty_one_is_none() {
         let saved = overlay(r#"{"pin_here":[162,160,75],"zoom_in":[]}"#);
-        assert_eq!(saved.key(Global::PinShot), Key::from_vks([162, 160, 75]));
+        assert_eq!(saved.key(Global::PinShot).map(Key::chord), Chord::from_vks(&[162, 160, 75]));
         assert_eq!(saved.key(Global::PinHere), Global::PinHere.default_key());
         assert_eq!(saved.key(Global::ZoomIn), None);
     }
@@ -164,7 +168,7 @@ mod tests {
         let layer = &saved.trainers[&Ref::parse("s:g").unwrap()];
         assert_eq!(layer.kept("a/0", 0), Some(&Kept::Unbound));
         assert_eq!(layer.chord("a/1", 0, None), Chord::from_vks(&[17, 113]));
-        assert_eq!(saved.global.key(Global::Overlay), Key::from_vks([162, 164, 79]));
+        assert_eq!(saved.global.key(Global::Overlay).map(Key::chord), Chord::from_vks(&[162, 164, 79]));
         assert_eq!(saved.global.kept("minimap", 0), Some(&Kept::Unbound));
         assert_eq!(saved.global.kept("zoom-in", 0), None, "a default stays the base's");
         assert_eq!(fs::read_to_string(paths.hotkeys()).unwrap(), hotkeys, "never written");

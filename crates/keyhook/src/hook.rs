@@ -8,7 +8,7 @@ use std::{
     thread,
 };
 
-use model::mouse::{LBUTTON, MBUTTON, RBUTTON, XBUTTON1, XBUTTON2};
+use model::mouse::BUTTONS;
 use windows_sys::Win32::{
     Foundation::{LPARAM, LRESULT, WPARAM},
     System::{
@@ -129,9 +129,7 @@ impl Hooks {
         unsafe { PeekMessageW(&mut msg, ptr::null_mut(), WM_USER, WM_USER, PM_NOREMOVE) };
         let mut hooks = Self { pointer: None, _keyboard: HookHandle::new(WH_KEYBOARD_LL, Some(keyboard))? };
         // After the hook and before the loop that runs it: a release from now on reaches it.
-        for vk in held_keys() {
-            KEYS.with_borrow_mut(|keys| keys.as_mut().map(|keys| keys.seed(vk)));
-        }
+        seed((1..=0xFE).filter(|&vk| !model::mouse::is_mouse(vk) && !model::is_generic(vk)));
         hooks.set_pointer(mouse)?;
         Ok(hooks)
     }
@@ -160,6 +158,9 @@ impl Hooks {
     fn set_pointer(&mut self, on: bool) -> io::Result<()> {
         if on != self.pointer.is_some() {
             self.pointer = on.then(|| HookHandle::new(WH_MOUSE_LL, Some(pointer))).transpose()?;
+            if on {
+                seed(BUTTONS);
+            }
         }
         Ok(())
     }
@@ -200,11 +201,14 @@ fn time(at: u32) {
     }
 }
 
-// The keyboard keys down now, by the sided codes the hook reports.
-fn held_keys() -> impl Iterator<Item = u8> {
-    let keyboard = (1..=0xFE).filter(|&vk| !model::mouse::is_mouse(vk) && !model::is_generic(vk));
-    // SAFETY: a plain query of the system's key state.
-    keyboard.filter(|&vk| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0)
+// A shortcut can become active after the player has pressed one of its keys or buttons.
+fn seed(codes: impl IntoIterator<Item = u8>) {
+    for vk in codes {
+        // SAFETY: a plain query of the system's key state.
+        if unsafe { GetAsyncKeyState(i32::from(vk)) } < 0 {
+            KEYS.with_borrow_mut(|keys| keys.as_mut().map(|keys| keys.seed(vk)));
+        }
+    }
 }
 
 /// Whether Caps Lock is on, as the system has it; read on a thread that takes no keyboard messages (the hook's).
@@ -230,7 +234,7 @@ pub fn foreground_pid() -> u32 {
 
 // A button held when the mouse hook goes off would never be seen up.
 fn release_buttons() {
-    for vk in [LBUTTON, RBUTTON, MBUTTON, XBUTTON1, XBUTTON2] {
+    for vk in BUTTONS {
         feed(vk, false, 0);
     }
 }
@@ -259,7 +263,7 @@ unsafe extern "system" fn pointer(code: i32, wparam: WPARAM, lparam: LPARAM) -> 
         let info = unsafe { &*(lparam as *const MSLLHOOKSTRUCT) };
         if let Some((vk, down)) = mouse::input(wparam as u32, info.mouseData) {
             let hide = feed(vk, down, 0);
-            if mouse::is_notch(vk) {
+            if model::mouse::is_notch(vk) {
                 feed(vk, false, 0);
             }
             if hide {

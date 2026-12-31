@@ -9,7 +9,7 @@ use std::{
 use foreground::Held;
 use futures::channel::mpsc;
 use keyhook::{Capture, Matcher, Step, Stroke};
-use model::{Modifiers, mouse};
+use model::{Modifiers, Trigger, mouse};
 
 use super::{Action, Bound, Config, Hud, HudKey, Scope, Shared};
 
@@ -20,8 +20,7 @@ pub(super) struct Judge {
     typing: mpsc::UnboundedSender<HudKey>,
     shared: Arc<Shared>,
     configs: Receiver<Config>,
-    /// The releases owed, by the key whose up they wait for.
-    holding: Vec<(u8, Action)>,
+    holding: Vec<(Trigger, Action)>,
     /// The keys whose down went to the HUD: their repeats follow it.
     typed: [bool; 256],
     /// The modifiers held, as told last.
@@ -99,26 +98,22 @@ impl Judge {
             // A click it passes on still reaches the window and ends the capture there.
             return down && step.is_some();
         }
-        if !down && !repeat {
-            self.release(vk);
-        }
         let hidden = !repeat && self.fire(vk, down, &now);
-        self.tell_modifiers();
+        let modifiers = self.tell_modifiers();
+        if !down {
+            for (_, release) in self.holding.extract_if(.., |(trigger, _)| trigger.requires(vk, modifiers)) {
+                release();
+            }
+        }
         self.type_inside(stroke, hidden, &now)
     }
 
-    fn tell_modifiers(&mut self) {
+    fn tell_modifiers(&mut self) -> Modifiers {
         let (held, (was, tell)) = (self.matcher.modifiers(), &mut self.told);
         if std::mem::replace(was, held) != held {
             let _ = tell.unbounded_send(held);
         }
-    }
-
-    /// What waited for the up of `vk`.
-    fn release(&mut self, vk: u8) {
-        for (_, release) in self.holding.extract_if(.., |(held, _)| *held == vk) {
-            release();
-        }
+        held
     }
 
     /// Fires the bindings `vk` completes; whether one hides it.
@@ -128,7 +123,7 @@ impl Judge {
             (bound.action)();
             // Judged as it fires: a key the user hid from the game still reaches another app in front.
             hide |= bound.hide && now.in_game();
-            holding.extend(bound.release.clone().map(|release| (vk, release)));
+            holding.extend(bound.release.clone().map(|release| (bound.trigger, release)));
         };
         matcher.key(vk, down, |bound| now.acts(bound.scope), fire) || hide
     }
@@ -172,9 +167,35 @@ mod tests {
     use std::sync::mpsc::channel;
 
     use keyhook::Binding;
-    use model::{Chord, Trigger};
+    use model::{Chord, Key};
 
     use super::*;
+
+    #[test]
+    fn a_mixed_hold_ends_once_when_any_required_key_goes_up() {
+        let mut judge = Judge::new(Arc::default(), channel().1, mpsc::unbounded().0, mpsc::unbounded().0);
+        let (sent, events) = channel();
+        let tell = |down| -> Action {
+            let sent = sent.clone();
+            Arc::new(move || sent.send(down).unwrap())
+        };
+        let trigger = Trigger::of(Key::from_chord(Chord::from_vks(&[0x11, 0x58, 5]).unwrap()).unwrap());
+        let bound = Bound { trigger, scope: Scope::Anywhere, hide: false, action: tell(true), release: Some(tell(false)) };
+        judge.apply(Config { bound: vec![(trigger, Binding { action: bound, block: false })], capture: None });
+        let mut key = |vk, down| judge.stroke(Stroke { vk, down, repeat: false, held: false, scan: 0 });
+        key(0xA2, true);
+        key(b'X', true);
+        key(5, true);
+        key(0xA3, true);
+        key(0xA2, false);
+        assert_eq!(events.try_iter().collect::<Vec<_>>(), [true]);
+        key(b'X', false);
+        assert_eq!(events.try_iter().collect::<Vec<_>>(), [false]);
+        key(b'X', true);
+        key(0xA3, false);
+        key(5, false);
+        assert_eq!(events.try_iter().collect::<Vec<_>>(), [true, false]);
+    }
 
     #[test]
     fn a_sibling_changing_does_not_release_a_held_key_but_a_rebind_does() {

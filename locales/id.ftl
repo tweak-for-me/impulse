@@ -501,6 +501,7 @@ hotkeys-group-pins = Pin peta
 hotkeys-pin-here-hint = memasang pin di posisi Anda berdiri
 hotkeys-pin-shot-hint = memasang pin di posisi Anda berdiri, dengan tangkapan layar
 hotkeys-pin-there-hint = menampilkan lokasi pin yang akan dipasang, sampai ditekan lagi
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = memasang pin di posisi cincin; game tidak menerima penekanan tombol ini
 hotkeys-reset-app = Reset hotkey aplikasi
 hotkeys-reset-app-ask = Semua hotkey aplikasi kembali ke pengaturan default.
@@ -969,6 +970,7 @@ overlay-ready-open = Tekan untuk membuka
 overlay-pin-saved = Pin tersimpan
 overlay-mod-changed = Mod berubah
 world-focus = Pin yang dibidik
+# outdated, English now: Moving a pin
 world-editing = Memindahkan pin - tombol tunggal
 world-found = Tandai ditemukan
 world-unfound = Belum ditemukan
@@ -1095,6 +1097,7 @@ overlay-other-gpu = Impulse dan game berjalan di GPU berbeda. Untuk menggunakan 
 overlay-unavailable-off = Nonaktifkan overlay untuk game ini
 overlay-unavailable-ok = OK
 overlay-hotkey = Hotkey
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = tombol pengubah dan tombol bebas; hanya saat game berada di depan
 overlay-minimap-hotkey = Hotkey minimap
 overlay-minimap-hotkey-hint = menampilkan atau menyembunyikan minimap

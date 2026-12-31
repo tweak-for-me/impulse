@@ -567,6 +567,7 @@ hotkeys-group-pins = Marcadores del mapa
 hotkeys-pin-here-hint = coloca un marcador donde estás
 hotkeys-pin-shot-hint = coloca un marcador donde estás, con captura de pantalla
 hotkeys-pin-there-hint = muestra dónde iría el marcador hasta que lo vuelvas a pulsar
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = coloca el marcador donde está el anillo; el juego no recibe esta pulsación
 hotkeys-reset-app = Restablecer atajos de la app
 hotkeys-reset-app-ask = Todos los atajos de la app volverán a su valor predeterminado.
@@ -1057,6 +1058,7 @@ overlay-ready-open = Pulsa para abrir
 overlay-pin-saved = Marcador guardado
 overlay-mod-changed = Mod modificado
 world-focus = Marcador en la mira
+# outdated, English now: Moving a pin
 world-editing = Moviendo un marcador - teclas sueltas
 world-found = Marcar encontrado
 world-unfound = Desmarcar
@@ -1184,6 +1186,7 @@ overlay-other-gpu = Impulse y el juego usan GPU distintas. Para usar En juego, e
 overlay-unavailable-off = Desactivar el overlay para este juego
 overlay-unavailable-ok = OK
 overlay-hotkey = Atajo
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = combina una tecla con uno o más modificadores; elige un atajo que no usen otras apps o mods; solo funciona con el juego en primer plano
 overlay-minimap-hotkey = Ver minimapa
 overlay-minimap-hotkey-hint = muestra u oculta el minimapa; solo funciona con el juego en primer plano

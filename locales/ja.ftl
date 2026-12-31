@@ -488,6 +488,7 @@ hotkeys-group-pins = マップピン
 hotkeys-pin-here-hint = 現在地にピンを追加します
 hotkeys-pin-shot-hint = スクリーンショット付きで現在地にピンを追加します
 hotkeys-pin-there-hint = もう一度押すまでピンの設置位置を表示します
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = リングの位置にピンを置きます。このキー入力はゲームに送信されません
 hotkeys-reset-app = アプリのホットキーをリセット
 hotkeys-reset-app-ask = アプリのホットキーをすべて初期設定に戻します。
@@ -958,6 +959,7 @@ overlay-ready-open = 押して開く
 overlay-pin-saved = ピンを保存しました
 overlay-mod-changed = チート項目の変更
 world-focus = 照準のピン
+# outdated, English now: Moving a pin
 world-editing = ピンを移動中 - 単一キー
 world-found = 発見済みにする
 world-unfound = 未発見にする
@@ -1084,6 +1086,7 @@ overlay-other-gpu = Impulseとゲームが異なるGPUで動作しています�
 overlay-unavailable-off = このゲームのオーバーレイを無効にする
 overlay-unavailable-ok = OK
 overlay-hotkey = ホットキー
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = 他のアプリやチート項目で使用されていない修飾キーと1つのキーの組み合わせ。ゲームが最前面にある間のみ有効
 overlay-minimap-hotkey = ミニマップのホットキー
 overlay-minimap-hotkey-hint = ミニマップの表示・非表示を切り替えます。ゲームが最前面にある間のみ有効

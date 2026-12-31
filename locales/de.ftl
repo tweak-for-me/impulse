@@ -540,6 +540,7 @@ hotkeys-group-pins = Karten-Marker
 hotkeys-pin-here-hint = setzt einen Marker an deiner aktuellen Position
 hotkeys-pin-shot-hint = setzt einen Marker an deiner aktuellen Position, mit Screenshot
 hotkeys-pin-there-hint = zeigt, wo der Marker gesetzt wird, bis du erneut drückst
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = setzt den Marker dorthin, wo der Ring ist. Das Spiel erhält diesen Tastendruck nicht
 hotkeys-reset-app = App-Hotkeys zurücksetzen
 hotkeys-reset-app-ask = Alle App-Hotkeys werden auf ihre Standardwerte zurückgesetzt.
@@ -1030,6 +1031,7 @@ overlay-ready-open = Drücken zum Öffnen
 overlay-pin-saved = Marker gespeichert
 overlay-mod-changed = Mod geändert
 world-focus = Marker im Visier
+# outdated, English now: Moving a pin
 world-editing = Marker verschieben - Einzeltasten
 world-found = Als gefunden markieren
 world-unfound = Nicht gefunden
@@ -1157,6 +1159,7 @@ overlay-other-gpu = Impulse und das Spiel laufen auf verschiedenen GPUs. Für �
 overlay-unavailable-off = Overlay für dieses Spiel deaktivieren
 overlay-unavailable-ok = OK
 overlay-hotkey = Hotkey
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = Mindestens eine Taste aus Ctrl, Shift, Alt und Win plus eine weitere Taste. Die Kombination darf nicht schon in anderen Apps oder Mods belegt sein. Sie wirkt nur bei aktivem Spielfenster.
 overlay-minimap-hotkey = Minimap-Hotkey
 overlay-minimap-hotkey-hint = blendet die Minimap ein oder aus, nur bei aktivem Spielfenster

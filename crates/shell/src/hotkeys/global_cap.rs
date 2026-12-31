@@ -162,5 +162,5 @@ pub fn setting(global: Global) -> Setting {
 
 /// A key as a cap prints it; a dash for none.
 pub fn key_text(key: Option<Key>) -> SharedString {
-    key.and_then(Key::chord).map_or_else(|| "-".into(), |chord| chord.to_string().into())
+    key.map_or_else(|| "-".into(), |key| key.chord().to_string().into())
 }

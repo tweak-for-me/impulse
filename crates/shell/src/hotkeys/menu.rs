@@ -80,7 +80,7 @@ impl Hotkeys {
     /// `target`'s keys now, its default and its cheat's kind.
     fn keys(&self, target: &Target, cx: &App) -> (Option<Chord>, Option<Chord>, Option<Kind>) {
         let (trainer, cheat) = match target {
-            Target::Global(global) => return (self.global(*global).and_then(Key::chord), global.default_key().and_then(Key::chord), None),
+            Target::Global(global) => return (self.global(*global).map(Key::chord), global.default_key().map(Key::chord), None),
             Target::Collection { trainer, id } => {
                 let kept = self.trainers.read(cx).profiles().trainer(trainer).collection(*id);
                 return (kept.and_then(Collection::chord), None, None);

@@ -215,9 +215,7 @@ impl Store {
         });
     }
 
-    /// Binds `choice` to `target`; `false` when refused: an app's key takes a modifier and one key, the overlay's own is
-    /// never unbound, and a collection keeps its own.
-    /// A value key has no default: `Default` unbinds it too.
+    /// Required shortcuts cannot be cleared. A value key has no default: `Default` unbinds it too.
     pub fn choose(&mut self, target: &Target, choice: Choice) -> bool {
         if let Target::Value { .. } = target {
             let keys = match choice {
@@ -231,7 +229,7 @@ impl Store {
             (_, Choice::Default) => Kept::Base,
             (Target::Global(global), Choice::Unbound) if global.required() => return false,
             (_, Choice::Unbound) => Kept::Unbound,
-            (Target::Global(global), Choice::Bound(chord)) => match global.key(chord.vks()) {
+            (Target::Global(global), Choice::Bound(chord)) => match global.key(chord) {
                 Some(key) => Kept::bound(key.vks()),
                 None => return false,
             },

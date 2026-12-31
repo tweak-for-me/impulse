@@ -580,6 +580,7 @@ hotkeys-group-pins = Pinezki na mapie
 hotkeys-pin-here-hint = stawia pinezkę w miejscu, w którym stoisz
 hotkeys-pin-shot-hint = stawia pinezkę w miejscu, w którym stoisz, ze zrzutem ekranu
 hotkeys-pin-there-hint = pokazuje, gdzie trafi pinezka, aż naciśniesz ponownie
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = stawia pinezkę w miejscu pierścienia; gra nie otrzymuje tego naciśnięcia
 hotkeys-reset-app = Resetuj skróty aplikacji
 hotkeys-reset-app-ask = Wszystkie skróty aplikacji wrócą do ustawień domyślnych.
@@ -1086,6 +1087,7 @@ overlay-ready-open = Naciśnij, aby otworzyć
 overlay-pin-saved = Zapisano pinezkę
 overlay-mod-changed = Zmiana moda
 world-focus = Pinezka na celowniku
+# outdated, English now: Moving a pin
 world-editing = Przenoszenie pinezki - pojedyncze klawisze
 world-found = Oznacz jako znalezioną
 world-unfound = Odznacz
@@ -1215,6 +1217,7 @@ overlay-other-gpu = Impulse i gra działają na różnych kartach graficznych. A
 overlay-unavailable-off = Wyłącz nakładkę dla tej gry
 overlay-unavailable-ok = OK
 overlay-hotkey = Skrót
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = połączenie klawiszy takich jak Ctrl, Shift lub Alt z jednym innym klawiszem, nieużywane przez inne aplikacje ani mody; skrót jest zajęty tylko w aktywnym oknie gry
 overlay-minimap-hotkey = Skrót minimapy
 overlay-minimap-hotkey-hint = pokazuje lub ukrywa minimapę; skrót jest zajęty tylko w aktywnym oknie gry

@@ -45,38 +45,30 @@ impl<T> Matcher<T> {
         }
     }
 
-    /// A down fires the longest active chords that hold the key and whose keys are all held: a held
-    /// Shift does not stop `F1`, yet `CTRL+F1` beats `F1`, unless it is not `active`. A `Key` fires on
-    /// the down of its own key with exactly its modifiers held, whatever the chords do. `active` is
-    /// asked only of bindings that match. Returns whether to hide the down.
+    /// Fires all longest active matches. Returns whether to hide the down.
     pub fn key(&mut self, vk: u8, down: bool, active: impl Fn(&T) -> bool, mut fire: impl FnMut(&T)) -> bool {
         self.track(vk, down);
         if !down {
             return false;
         }
-        // The chord's length, none for a `Key`, which the longest rule leaves alone.
-        let mut hits: Vec<(usize, Option<usize>)> = Vec::new();
-        for (at, (trigger, binding)) in self.bindings.iter().enumerate() {
-            let len = match *trigger {
-                Trigger::Chord(chord) => {
-                    (chord.contains(vk) && chord.vks().all(|key| self.is_held(key))).then(|| Some(chord.vks().count()))
-                }
-                Trigger::Key(key) => key.pressed(vk, |key| self.is_held(key)).then_some(None),
-            };
-            if let Some(len) = len
+        let mut hits = Vec::new();
+        let mut longest = 0;
+        for (trigger, binding) in &self.bindings {
+            if let Some(len) = trigger.pressed(vk, |key| self.is_held(key))
+                && len >= longest
                 && active(&binding.action)
             {
-                hits.push((at, len));
+                if len > longest {
+                    hits.clear();
+                    longest = len;
+                }
+                hits.push(binding);
             }
         }
-        let longest = hits.iter().filter_map(|&(_, len)| len).max();
         let mut block = false;
-        for (at, len) in hits {
-            if len.is_none() || len == longest {
-                let binding = &self.bindings[at].1;
-                fire(&binding.action);
-                block |= binding.block;
-            }
+        for binding in hits {
+            fire(&binding.action);
+            block |= binding.block;
         }
         block
     }
@@ -164,15 +156,13 @@ mod tests {
         assert_eq!(fired, ['a']);
     }
 
-    /// What fires as `vks` go down in order, then up, with `a` and `b` bound alone.
+    /// Only the final press counts: a shorter prefix might have fired earlier.
     fn fired(a: Trigger, b: Trigger, vks: &[u8]) -> Vec<char> {
         let mut matcher = matcher(&[(a, 'a', false), (b, 'b', false)]);
         let mut fired = Vec::new();
         for &vk in vks {
+            fired.clear();
             matcher.key(vk, true, |_| true, |&action| fired.push(action));
-        }
-        for &vk in vks.iter().rev() {
-            matcher.key(vk, false, |_| true, |_| {});
         }
         fired
     }
@@ -184,7 +174,7 @@ mod tests {
             Trigger::Key(key) => key,
         };
         let vks: Vec<u8> = key.vks().collect();
-        let (modifiers, main) = vks.split_at(vks.len() - 1);
+        let (modifiers, main) = vks.split_at(vks.len() - key.parts().1.vks().count());
         (0..1 << modifiers.len())
             .map(|sides: usize| {
                 let right = |at: usize, vk: u8| if sides & (1 << at) != 0 { vk + 1 } else { vk };
@@ -193,9 +183,25 @@ mod tests {
             .collect()
     }
 
+    fn app(vks: &[u16]) -> Trigger {
+        Trigger::of(Key::from_chord(Chord::from_vks(vks).unwrap()).unwrap())
+    }
+
+    #[test]
+    fn a_mixed_shortcut_needs_every_key_and_beats_the_shorter_matches() {
+        let mixed = app(&[0x11, 0x58, 5]);
+        for short in [app(&[0x11, 5]), chord(&[5]), chord(&[0x58, 5])] {
+            assert_eq!(fired(mixed, short, &[RCTRL, b'X', 5]), ['a']);
+            assert_eq!(fired(mixed, short, &[LCTRL, 5, b'X']), ['a']);
+        }
+        assert_eq!(fired(mixed, app(&[0x11, 5]), &[LCTRL, 5]), ['b']);
+        assert_eq!(fired(mixed, app(&[0x11, 5]), &[b'X', 5, RCTRL]), ['a']);
+        assert_eq!(fired(mixed, app(&[0x11, 5]), &[b'X', 5, RCTRL, LCTRL]), []);
+        assert_eq!(fired(app(&[0x10, 1]), chord(&[1]), &[LSHIFT, 1]), ['a']);
+    }
+
     #[test]
     fn co_firing_is_what_the_matcher_does_with_the_two_alone() {
-        let key = |vks: [u8; 2]| Trigger::Key(Key::from_vks(vks).unwrap());
         let triggers = [
             chord(&[0x70]),
             chord(&[0xA2, 0x70]),
@@ -203,9 +209,14 @@ mod tests {
             chord(&[0xA0, 0x70]),
             chord(&[0xA2, 0xA0, 0x70]),
             chord(&[0x41, 0x70]),
-            key([0xA2, 0x70]),
-            key([0xA0, 0x70]),
-            Trigger::Key(Key::from_vks([0xA2, 0xA0, 0x70]).unwrap()),
+            app(&[0xA2, 0x70]),
+            app(&[0xA0, 0x70]),
+            app(&[0xA2, 0xA0, 0x70]),
+            app(&[0xA2, 0x58, 5]),
+            app(&[0xA3, 5, 0x58]),
+            chord(&[0xA3, 0x58, 5]),
+            app(&[0xA2, 5]),
+            chord(&[5]),
         ];
         for a in triggers {
             for b in triggers {

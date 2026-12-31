@@ -5,11 +5,6 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
-/// A notch has no release of its own: the hook adds one.
-pub(crate) fn is_notch(vk: u8) -> bool {
-    matches!(vk, WHEEL_UP | WHEEL_DOWN)
-}
-
 /// The code and whether it went down, from a `WH_MOUSE_LL` message and its `mouseData`; a notch is a down.
 pub(crate) fn input(message: u32, data: u32) -> Option<(u8, bool)> {
     let high = (data >> 16) as u16;

@@ -60,6 +60,12 @@ impl Chord {
         self.vks().count() == other.vks().count() && self.vks().all(|vk| other.contains(vk))
     }
 
+    /// A click that exits capture instead of recording a shortcut.
+    pub fn is_plain_click(self) -> bool {
+        let mut keys = self.vks();
+        keys.next().is_some_and(mouse::requires_companion) && keys.next().is_none()
+    }
+
     /// It needs the mouse hook.
     pub fn uses_mouse(self) -> bool {
         self.keys().any(mouse::is_mouse)
@@ -82,8 +88,15 @@ impl Chord {
     }
 }
 
-fn bit(vk: u8) -> Option<u8> {
-    MODIFIERS.iter().find(|modifier| modifier.vk == vk).map(|modifier| modifier.bit)
+const fn bit(vk: u8) -> Option<u8> {
+    let mut i = 0;
+    while i < MODIFIERS.len() {
+        if MODIFIERS[i].vk == vk {
+            return Some(MODIFIERS[i].bit);
+        }
+        i += 1;
+    }
+    None
 }
 
 /// The keys held now, tracked as Easymic's `KeyChord` does.
@@ -97,10 +110,10 @@ impl Held {
         bit(vk).is_some() || !self.chord().is_some_and(|chord| chord.keys().count() == MAX_KEYS || chord.contains(vk))
     }
 
-    pub fn press(&mut self, vk: u8) {
+    pub const fn press(&mut self, vk: u8) {
         match bit(vk) {
-            Some(bit) => self.0 |= u64::from(bit),
-            None => self.0 = ((self.0 & !0xFF) << 8) | (u64::from(vk) << 8) | (self.0 & 0xFF),
+            Some(bit) => self.0 |= bit as u64,
+            None => self.0 = ((self.0 & !0xFF) << 8) | ((vk as u64) << 8) | (self.0 & 0xFF),
         }
     }
 

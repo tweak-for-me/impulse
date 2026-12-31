@@ -147,14 +147,9 @@ impl Layer {
         }
     }
 
-    /// `chord` for one of the app's own keys, read as a `Key`.
     pub fn key(&self, global: Global) -> Option<Key> {
-        match self.kept(global.name(), 0) {
-            Some(Kept::Bound(vks)) => global.key(vks.iter().filter_map(|&vk| u8::try_from(vk).ok())),
-            Some(Kept::Unbound) => None,
-            Some(Kept::Base) => global.default_key(),
-            None => global.default_key().filter(|_| !self.blank(0)),
-        }
+        let default = global.default_key().map(Key::chord);
+        global.key(self.chord(global.name(), 0, default)?)
     }
 }
 

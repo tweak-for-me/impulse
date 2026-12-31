@@ -501,6 +501,7 @@ hotkeys-group-pins = 맵 핀
 hotkeys-pin-here-hint = 현재 위치에 핀을 추가합니다
 hotkeys-pin-shot-hint = 현재 위치에 스크린샷과 함께 핀을 추가합니다
 hotkeys-pin-there-hint = 다시 누를 때까지 핀이 놓일 위치를 표시합니다
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = 링이 있는 위치에 핀을 놓습니다. 이 키 입력은 게임에 전달되지 않습니다
 hotkeys-reset-app = 앱 단축키 초기화
 hotkeys-reset-app-ask = 모든 앱 단축키가 기본값으로 돌아갑니다.
@@ -969,6 +970,7 @@ overlay-ready-open = 눌러서 열기
 overlay-pin-saved = 핀 저장됨
 overlay-mod-changed = 모드 변경됨
 world-focus = 조준한 핀
+# outdated, English now: Moving a pin
 world-editing = 핀 이동 중 - 단일 키
 world-found = 발견 표시
 world-unfound = 미발견
@@ -1095,6 +1097,7 @@ overlay-other-gpu = Impulse와 게임이 서로 다른 GPU에서 실행 중입�
 overlay-unavailable-off = 이 게임에서 오버레이 비활성화
 overlay-unavailable-ok = 확인
 overlay-hotkey = 단축키
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = 조합 키와 빈 키; 게임 창이 활성 상태일 때만 작동
 overlay-minimap-hotkey = 미니맵 단축키
 overlay-minimap-hotkey-hint = 미니맵을 표시하거나 숨깁니다

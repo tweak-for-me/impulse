@@ -453,7 +453,7 @@ hotkeys-group-pins a1f52ab13da0b182
 hotkeys-pin-here-hint 21a6eb49ada3ebcc
 hotkeys-pin-shot-hint 3eeea2a73d753e2d
 hotkeys-pin-there-hint c7cb7969962f7029
-hotkeys-pin-put-hint 11ff37844fdaa9a8
+hotkeys-pin-put-hint f15e5e81848bd679
 hotkeys-reset-app ef571151f5118922
 hotkeys-reset-app-ask 48242ee400991bf8
 hotkeys-unset-app 68463c2859c09f96
@@ -904,7 +904,7 @@ overlay-ready-open 61b112df772241af
 overlay-pin-saved b73a1a908c15d8b2
 overlay-mod-changed cefb91de741c7c2e
 world-focus 5deb888fc12b08b0
-world-editing 0dfb4d20c1dd8518
+world-editing 8847422cfcf1634d
 world-found 9b66be9fe31a92c8
 world-unfound 9001939369ba3779
 world-track 46bade48c5c5bead
@@ -1028,7 +1028,7 @@ overlay-other-gpu 5bb938ea82be89ff
 overlay-unavailable-off 8a6787e7e6ca3df4
 overlay-unavailable-ok 5200f30e0934970a
 overlay-hotkey e16af70f2e07edbf
-overlay-hotkey-hint f3b3d0275bf8926d
+overlay-hotkey-hint 8b5174d31fa77e0c
 overlay-minimap-hotkey ecfb5dd7631c872a
 overlay-minimap-hotkey-hint 23f465378f9939bb
 overlay-zoom-in-hotkey f2a2e08f4bfe6268

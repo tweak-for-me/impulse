@@ -46,7 +46,7 @@ pub enum Hud {
 pub type Action = Arc<dyn Fn() + Send + Sync>;
 
 /// A key bound, and where it acts. `hide`: its press is hidden from every app while the live game is in front; a `Hud`
-/// key's always is. `release`: what the up of the key that fired it does.
+/// key's always is. `release` runs when the combination is no longer held.
 #[derive(Clone)]
 pub struct Bound {
     pub trigger: Trigger,

@@ -1,6 +1,6 @@
-//! A hotkey as RegisterHotKey matched it, and what fires on the same press as another.
+//! App shortcuts accept either side of a modifier. Trainer chords distinguish them.
 
-use super::Chord;
+use super::{Chord, Held};
 
 const CONTROL: u8 = 1;
 const SHIFT: u8 = 2;
@@ -57,72 +57,56 @@ impl Modifiers {
     }
 }
 
-/// A hotkey as RegisterHotKey matched it: modifiers of either side, exactly, and one key.
+/// An app shortcut. Modifiers match on either side, including Win.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Key {
     modifiers: u8,
-    vk: u8,
+    keys: Chord,
 }
 
 impl Key {
+    /// Factory bindings can also use a modifier by itself.
     pub const fn new(modifiers: Modifiers, vk: u8) -> Self {
-        Self { modifiers: modifiers.bits(), vk }
+        let mut keys = Held(0);
+        keys.press(vk);
+        Self { modifiers: modifiers.bits(), keys: Chord(keys.0) }
     }
 
-    /// `None` without a modifier and exactly one key, or with a mouse button or wheel notch: a lone key
-    /// would be taken from every app.
-    pub fn from_vks(vks: impl IntoIterator<Item = u8>) -> Option<Self> {
-        Self::any(vks).filter(|key| key.modifiers != 0 && !super::mouse::is_mouse(key.vk))
-    }
-
-    /// A lone key or a mouse button too, for a hotkey bound only while it is waited for.
-    pub fn any(vks: impl IntoIterator<Item = u8>) -> Option<Self> {
-        let (mut modifiers, mut key) = (0, None);
-        for vk in vks {
+    pub fn from_chord(chord: Chord) -> Option<Self> {
+        let (mut modifiers, mut keys) = (0, Held::default());
+        for vk in chord.vks() {
             match modifier(vk) {
                 Some(bit) => modifiers |= bit,
-                None if vk == 0 || key.replace(vk).is_some() => return None,
-                None => {}
+                None => keys.press(vk),
             }
         }
-        Some(Self { modifiers, vk: key? })
+        Some(Self { modifiers, keys: keys.chord()? })
     }
 
-    /// The modifiers by their left keys, then the key.
+    /// The modifiers by their left keys, then the other keys in press order.
     pub fn vks(self) -> impl Iterator<Item = u8> {
         let modifiers = MODIFIERS.into_iter().filter(move |&(bit, ..)| self.modifiers & bit != 0).map(|(_, [left, _], _)| left);
-        modifiers.chain([self.vk])
+        modifiers.chain(self.keys.vks())
     }
 
-    /// Its modifiers, and the key without them.
     pub fn parts(self) -> (Modifiers, Self) {
         (Modifiers::of(self.modifiers), Self { modifiers: 0, ..self })
     }
 
-    pub fn chord(self) -> Option<Chord> {
-        Chord::from_vks(&self.vks().map(u16::from).collect::<Vec<_>>())
+    pub fn chord(self) -> Chord {
+        let mut held = Held::default();
+        for vk in self.vks() {
+            held.press(vk);
+        }
+        Chord(held.0)
     }
 
-    /// The mouse button of it, by its virtual key.
-    pub fn button(self) -> Option<u8> {
-        Some(self.vk).filter(|&vk| super::mouse::is_mouse(vk))
-    }
-
-    /// Whether the down of `vk` fires it, given which keys are `held`: the held modifiers are exactly its own.
-    pub fn pressed(self, vk: u8, held: impl Fn(u8) -> bool) -> bool {
-        vk == self.vk && Modifiers::held(held).bits() == self.modifiers
-    }
-
-    /// Pressing `chord` fires it (its key, exactly its modifiers held), or pressing it fires `chord` (a chord's extra
-    /// held keys do not stop it, so every key of `chord` is one of its own).
-    fn co_fires(self, chord: Chord) -> bool {
-        let by_chord = self.pressed(self.vk, |vk| chord.contains(vk));
-        let by_key = chord.vks().all(|vk| vk == self.vk || modifier(vk).is_some_and(|bit| self.modifiers & bit != 0));
-        chord.contains(self.vk) && (by_chord || by_key)
+    fn same_keys(self, other: Self) -> bool {
+        self.modifiers == other.modifiers && self.keys.same_keys(other.keys)
     }
 }
 
-/// What fires a binding: a chord, or a hotkey, matched as RegisterHotKey did.
+/// A trainer chord or an app shortcut with exact modifiers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Trigger {
     Chord(Chord),
@@ -130,29 +114,61 @@ pub enum Trigger {
 }
 
 impl Trigger {
-    /// Of one of the app's own keys: a lone one fires whatever else is held, as the player runs.
+    /// Without modifiers a shortcut still works while the player holds Shift to run.
     pub fn of(key: Key) -> Self {
         match key.modifiers {
-            0 => key.chord().map_or(Trigger::Key(key), Trigger::Chord),
+            0 => Trigger::Chord(key.keys),
             _ => Trigger::Key(key),
         }
     }
 
-    /// It needs the mouse hook.
-    pub fn uses_mouse(self) -> bool {
+    fn keys(self) -> Chord {
         match self {
-            Trigger::Chord(chord) => chord.uses_mouse(),
-            Trigger::Key(key) => key.button().is_some(),
+            Trigger::Chord(chord) => chord,
+            Trigger::Key(key) => key.keys,
         }
     }
 
-    /// Whether the press meant for either fires the other too, the two alone in `keyhook::Matcher`: the longest of the
-    /// chords held wins, so a chord fires with another only when they hold the same keys; a key fires whatever the chords do.
+    pub fn uses_mouse(self) -> bool {
+        self.keys().uses_mouse()
+    }
+
+    /// Whether `vk` is needed given the other modifiers still held.
+    pub fn requires(self, vk: u8, others: Modifiers) -> bool {
+        if let Trigger::Key(key) = self
+            && let Some(bit) = modifier(vk)
+        {
+            return key.modifiers & bit != 0 && others.bits() & bit == 0;
+        }
+        self.keys().contains(vk)
+    }
+
+    /// The length of the combination completed by this press. Longer matches take precedence.
+    pub fn pressed(self, vk: u8, held: impl Fn(u8) -> bool) -> Option<usize> {
+        let keys = self.keys();
+        let Trigger::Key(key) = self else {
+            return (keys.contains(vk) && keys.vks().all(held)).then(|| keys.vks().count());
+        };
+        if !keys.contains(vk) {
+            // Classic keyboard shortcuts wait for the letter, even if it was down before Ctrl.
+            if modifier(vk).is_none() || (!keys.uses_mouse() && keys.keys().count() == 1) {
+                return None;
+            }
+            if !self.requires(vk, Modifiers::held(|other| other != vk && held(other))) {
+                return None;
+            }
+        }
+        (keys.vks().all(&held) && Modifiers::held(held).bits() == key.modifiers).then(|| key.vks().count())
+    }
+
+    /// Whether pressing just one binding also fires the other on the same down event.
     pub fn co_fires(self, other: Trigger) -> bool {
         match (self, other) {
             (Trigger::Chord(a), Trigger::Chord(b)) => a.same_keys(b),
-            (Trigger::Key(a), Trigger::Key(b)) => a == b,
-            (Trigger::Key(key), Trigger::Chord(chord)) | (Trigger::Chord(chord), Trigger::Key(key)) => key.co_fires(chord),
+            (Trigger::Key(a), Trigger::Key(b)) => a.same_keys(b),
+            (Trigger::Key(key), Trigger::Chord(chord)) | (Trigger::Chord(chord), Trigger::Key(key)) => {
+                key.vks().count() == chord.vks().count() && Key::from_chord(chord).is_some_and(|other| key.same_keys(other))
+            }
         }
     }
 }
@@ -168,28 +184,22 @@ mod tests {
         Chord::from_vks(vks).unwrap()
     }
 
-    #[test]
-    fn modifiers_and_one_key() {
-        assert_eq!(Key::from_vks([0xA2, 0xA1, b'O']), Some(CTRL_SHIFT_O));
-        assert_eq!(Key::from_vks([0x11, 0x10, b'O']), Some(CTRL_SHIFT_O));
-        assert_eq!(CTRL_SHIFT_O.vks().collect::<Vec<_>>(), [0xA2, 0xA0, b'O']);
-        assert_eq!(Key::from_vks([0x5B, 0x24]), Some(Key { modifiers: WIN, vk: 0x24 }));
-        assert_eq!(Key::from_vks([0x24]), None);
-        assert_eq!(Key::from_vks([0xA2, 0xA0, 0]), None, "a missing key cannot replace the default hotkey");
-        assert_eq!(Key::from_vks([0xA2, 0x0A]), None);
-        assert_eq!(Key::from_vks([0xA2, 0xA0]), None);
-        assert_eq!(Key::from_vks([0xA2, b'O', b'P']), None);
-        assert_eq!(Key::from_vks([0xA2, 4]), None);
+    fn key(vks: &[u16]) -> Key {
+        Key::from_chord(chord(vks)).unwrap()
     }
 
     #[test]
-    fn pressed_wants_its_key_and_exactly_its_modifiers() {
-        let with = |held: &'static [u8]| move |vk| held.contains(&vk);
-        assert!(CTRL_SHIFT_O.pressed(b'O', with(&[0xA2, 0xA1])));
-        assert!(CTRL_SHIFT_O.pressed(b'O', with(&[0x11, 0x10])));
-        assert!(!CTRL_SHIFT_O.pressed(b'O', with(&[0xA2])));
-        assert!(!CTRL_SHIFT_O.pressed(b'O', with(&[0xA2, 0xA0, 0xA4])));
-        assert!(!CTRL_SHIFT_O.pressed(b'P', with(&[0xA2, 0xA0])));
+    fn app_shortcuts_keep_the_whole_chord_and_normalize_modifier_sides() {
+        assert_eq!(key(&[0xA2, 0xA1, 0x4F]), CTRL_SHIFT_O);
+        assert_eq!(key(&[0x11, 0x10, 0x4F]), CTRL_SHIFT_O);
+        assert_eq!(CTRL_SHIFT_O.vks().collect::<Vec<_>>(), [0xA2, 0xA0, b'O']);
+        assert_eq!(Key::from_chord(chord(&[0xA2, 0xA0])), None);
+        let mixed = key(&[0xA3, 0x58, 5]);
+        assert_eq!(mixed.chord().to_string(), "CTRL+X+MB4");
+        assert_eq!(mixed.parts().1.chord().to_string(), "X+MB4");
+        assert_eq!(key(&[0x5C, 6]).chord(), chord(&[0x5B, 6]));
+        assert!(Trigger::of(mixed).uses_mouse());
+        assert!(Trigger::of(key(&[0x10, 1])).uses_mouse());
     }
 
     #[test]
@@ -199,16 +209,13 @@ mod tests {
     }
 
     #[test]
-    fn a_key_and_a_chord_co_fire_when_either_press_fires_both() {
-        let key = Trigger::Key(CTRL_SHIFT_O);
-        let fires = |vks: &[u16]| key.co_fires(Trigger::Chord(chord(vks)));
-        assert!(fires(&[0xA3, 0xA1, 0x4F]), "the same keys, either side");
-        assert!(fires(&[0x11, 0x10, 0x50, 0x4F]), "the chord's extra key does not stop the key");
-        assert!(fires(&[0x4F]), "a lone O fires as Ctrl+Shift+O is pressed");
-        assert!(fires(&[0xA2, 0x4F]), "so does Ctrl+O");
-        assert!(!fires(&[0xA3, 0xA1, 0xA4, 0x4F]), "Alt more stops the key, and the key's press holds no Alt");
+    fn only_equal_length_matches_clash() {
+        let fires = |vks: &[u16]| Trigger::Key(CTRL_SHIFT_O).co_fires(Trigger::Chord(chord(vks)));
+        assert!(fires(&[0xA3, 0xA1, 0x4F]));
+        assert!(!fires(&[0x11, 0x10, 0x50, 0x4F]));
+        assert!(!fires(&[0x4F]));
+        assert!(!fires(&[0xA2, 0x4F]));
         assert!(!fires(&[0x11, 0x10, 0x50]));
-        assert!(!fires(&[0x50, 0x4F]), "P is in neither's press");
     }
 
     #[test]
@@ -217,7 +224,7 @@ mod tests {
         assert!(f1.co_fires(Trigger::Chord(chord(&[0x70]))));
         assert!(!f1.co_fires(ctrl_f1), "the longer wins its press, the shorter fires alone");
         assert!(ctrl_f1.co_fires(Trigger::Chord(chord(&[0x70, 0xA2]))), "press order does not count");
-        assert!(Trigger::Key(CTRL_SHIFT_O).co_fires(Trigger::Key(Key::from_vks([0xA3, 0xA0, b'O']).unwrap())));
-        assert!(!Trigger::Key(CTRL_SHIFT_O).co_fires(Trigger::Key(Key::from_vks([0xA3, b'O']).unwrap())));
+        assert!(Trigger::Key(CTRL_SHIFT_O).co_fires(Trigger::of(key(&[0xA3, 0xA0, 0x4F]))));
+        assert!(!Trigger::Key(CTRL_SHIFT_O).co_fires(Trigger::of(key(&[0xA3, 0x4F]))));
     }
 }

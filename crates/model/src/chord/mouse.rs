@@ -8,8 +8,18 @@ pub const XBUTTON2: u8 = 0x06;
 pub const WHEEL_UP: u8 = 0x0A;
 pub const WHEEL_DOWN: u8 = 0x0B;
 
+pub const BUTTONS: [u8; 5] = [LBUTTON, RBUTTON, MBUTTON, XBUTTON1, XBUTTON2];
+
 pub fn is_mouse(vk: u8) -> bool {
-    matches!(vk, LBUTTON | RBUTTON | MBUTTON | XBUTTON1 | XBUTTON2 | WHEEL_UP | WHEEL_DOWN)
+    BUTTONS.contains(&vk) || is_notch(vk)
+}
+
+pub fn requires_companion(vk: u8) -> bool {
+    matches!(vk, LBUTTON | RBUTTON)
+}
+
+pub fn is_notch(vk: u8) -> bool {
+    matches!(vk, WHEEL_UP | WHEEL_DOWN)
 }
 
 pub(super) fn name(vk: u8) -> Option<&'static str> {

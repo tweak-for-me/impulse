@@ -70,6 +70,7 @@ fn shortcut(action: Global, key: Option<Key>) -> SharedString {
 fn shortcuts_keep_custom_modifiers_and_unbound_actions() {
     let action = Global::PinFound;
     assert_eq!(shortcut(action, action.default_key()).as_ref(), "G");
-    assert_eq!(shortcut(action, Key::from_vks([0x11, b'Q'])).as_ref(), "CTRL+Q");
+    let custom = model::Chord::from_vks(&[0x11, 0x51, 5]).and_then(Key::from_chord);
+    assert_eq!(shortcut(action, custom).as_ref(), "CTRL+Q+MB4");
     assert_eq!(shortcut(action, None).as_ref(), "-");
 }

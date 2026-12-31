@@ -522,6 +522,7 @@ hotkeys-group-pins = मैप पिन
 hotkeys-pin-here-hint = जहाँ आप खड़े हैं वहाँ एक पिन लगाती है
 hotkeys-pin-shot-hint = जहाँ आप खड़े हैं वहाँ स्क्रीनशॉट के साथ एक पिन लगाती है
 hotkeys-pin-there-hint = जहाँ पिन लगेगा वह जगह दिखाती है, दोबारा दबाने तक
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = जहाँ रिंग है वहाँ पिन लगाती है, यह कुंजी गेम को नहीं मिलती
 hotkeys-reset-app = ऐप हॉटकी रीसेट करें
 hotkeys-reset-app-ask = ऐप की हर हॉटकी अपने डिफ़ॉल्ट पर लौट जाएगी।
@@ -1013,6 +1014,7 @@ overlay-ready-open = खोलने के लिए दबाएँ
 overlay-pin-saved = पिन सेव हो गया
 overlay-mod-changed = मॉड बदला
 world-focus = निशाने पर पिन
+# outdated, English now: Moving a pin
 world-editing = पिन खिसकाना - सिंगल कुंजियाँ
 world-found = मिला चिह्नित करें
 world-unfound = नहीं मिला
@@ -1140,6 +1142,7 @@ overlay-other-gpu = Impulse और गेम अलग-अलग GPU पर च�
 overlay-unavailable-off = इस गेम के लिए ओवरले बंद करें
 overlay-unavailable-ok = ठीक है
 overlay-hotkey = हॉटकी
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = मॉडिफ़ायर और एक खाली कुंजी; केवल तब जब गेम सामने हो
 overlay-minimap-hotkey = मिनीमैप हॉटकी
 overlay-minimap-hotkey-hint = मिनीमैप दिखाता या छिपाता है

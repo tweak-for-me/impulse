@@ -1,8 +1,8 @@
 //! The app's own hotkeys, shared by every game.
 
 use model::{
-    Key, Modifiers, Trigger,
-    mouse::{MBUTTON, RBUTTON, WHEEL_DOWN, WHEEL_UP},
+    Chord, Key, Modifiers, Trigger,
+    mouse::{self, MBUTTON, RBUTTON},
 };
 
 use self::Group::{Aiming, Always, Editing, Focus, Wheel};
@@ -17,6 +17,8 @@ pub struct Pinning {
     /// A place for a pin is looked for.
     pub aiming: bool,
     pub editing: bool,
+    /// Actions available on the pin under the crosshair, even with hints hidden.
+    pub focused: [Option<Global>; Global::FOCUS.len()],
     /// A pin is aimed at, and the wheel may open on it.
     pub wheel: bool,
 }
@@ -55,7 +57,7 @@ pub enum Global {
     PinDelete,
 }
 
-/// When an action's key acts, and which keys it takes.
+/// When the action is active.
 #[derive(Clone, Copy)]
 enum Group {
     /// A chord, at any time.
@@ -66,7 +68,7 @@ enum Group {
     Aiming,
     /// Any key that can be held, while the wheel may open.
     Wheel,
-    /// A plain key, while a pin is edited.
+    /// While a pin is edited.
     Editing,
 }
 
@@ -175,7 +177,8 @@ impl Global {
 
     pub fn active(self, now: Pinning) -> bool {
         match self.row().group {
-            Always | Focus => true,
+            Always => true,
+            Focus => now.focused.contains(&Some(self)),
             Aiming => now.aiming,
             Wheel => now.wheel,
             // The ring takes the pin that is moved: only Cancel is left of its keys.
@@ -189,18 +192,15 @@ impl Global {
         [key].into_iter().chain(other).map(Trigger::of)
     }
 
-    pub(super) fn key(self, vks: impl IntoIterator<Item = u8>) -> Option<Key> {
-        let vks: Vec<_> = vks.into_iter().collect();
-        // Faster's is a modifier alone, which no chosen key may be.
-        let default = self.default_key().filter(|key| key.vks().eq(vks.iter().copied()));
-        default.or_else(|| match self.row().group {
-            Always | Focus => Key::from_vks(vks),
-            Aiming => Key::any(vks),
-            // A notch cannot be held.
-            Wheel => Key::any(vks).filter(|key| !matches!(key.button(), Some(WHEEL_UP | WHEEL_DOWN))),
-            // Plain keys work with the speed modifier. Raw mouse buttons can leak into the game.
-            Editing => Key::any(vks).filter(|key| key.button().is_none() && key.vks().count() == 1),
-        })
+    pub(super) fn key(self, chord: Chord) -> Option<Key> {
+        // The factory bindings include RMB to place a pin and Shift to move it faster.
+        if let Some(default) = self.default_key().filter(|key| key.chord() == chord) {
+            return Some(default);
+        }
+        if chord.is_plain_click() || (matches!(self, Self::PinWheel | Self::PinFast) && chord.keys().any(mouse::is_notch)) {
+            return None;
+        }
+        Key::from_chord(chord)
     }
 
     /// Its name in the files, kept across builds.

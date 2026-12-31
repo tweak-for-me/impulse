@@ -1,9 +1,6 @@
 //! Recording a chord for rebinding, after Easymic's `HotkeyCapture`.
 
-use model::{
-    Chord, Held,
-    mouse::{LBUTTON, RBUTTON},
-};
+use model::{Chord, Held, mouse};
 
 const ESC: u8 = 0x1B;
 const BACKSPACE: u8 = 0x08;
@@ -46,7 +43,7 @@ impl Capture {
         if down {
             let alone = self.held.chord().is_none();
             // A click alone is the user's way out of binding, not a binding.
-            if alone && matches!(vk, LBUTTON | RBUTTON) {
+            if alone && mouse::requires_companion(vk) {
                 return None;
             }
             if let Some(outcome) = alone.then(|| command(vk)).flatten() {
@@ -81,6 +78,8 @@ fn command(vk: u8) -> Option<Outcome> {
 
 #[cfg(test)]
 mod tests {
+    use model::mouse::{LBUTTON, RBUTTON};
+
     use super::*;
 
     const LCTRL: u8 = 0xA2;
@@ -121,7 +120,13 @@ mod tests {
 
     #[test]
     fn a_click_binds_only_with_something_held_and_a_notch_binds_at_once() {
-        assert_eq!(feed(&[(LBUTTON, true), (LBUTTON, false)]), [None, None]);
+        for button in [LBUTTON, RBUTTON] {
+            assert_eq!(feed(&[(button, true), (button, false)]), [None, None]);
+        }
+        let shift_click = feed(&[(LSHIFT, true), (LBUTTON, true), (LBUTTON, false)]);
+        assert_eq!(shift_click[2], Some(Step::Done(Outcome::Bound(chord(&[0x10, 1]).unwrap()))));
+        let mixed = feed(&[(LCTRL, true), (b'X', true), (5, true), (5, false)]);
+        assert_eq!(mixed[3], Some(Step::Done(Outcome::Bound(chord(&[0x11, 0x58, 5]).unwrap()))));
         let ctrl_click = feed(&[(LCTRL, true), (RBUTTON, true), (RBUTTON, false)]);
         assert_eq!(ctrl_click[2], Some(Step::Done(Outcome::Bound(chord(&[0x11, 0x02]).unwrap()))));
         let notch = feed(&[(0x0A, true), (0x0A, false)]);

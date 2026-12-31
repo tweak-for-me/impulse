@@ -567,6 +567,7 @@ hotkeys-group-pins = Repères sur la carte
 hotkeys-pin-here-hint = pose un repère à votre position
 hotkeys-pin-shot-hint = pose un repère à votre position, avec une capture d'écran
 hotkeys-pin-there-hint = montre où irait le repère, jusqu'au prochain appui
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = pose le repère dans l'anneau. Le jeu ne reçoit pas cet appui
 hotkeys-reset-app = Réinitialiser les raccourcis de l'app
 hotkeys-reset-app-ask = Tous les raccourcis de l'app reviennent à leur valeur par défaut.
@@ -1060,6 +1061,7 @@ overlay-ready-open = Appuyez pour ouvrir
 overlay-pin-saved = Repère enregistré
 overlay-mod-changed = Mod modifié
 world-focus = Repère dans le viseur
+# outdated, English now: Moving a pin
 world-editing = Déplacement d'un repère - touches simples
 world-found = Marquer trouvé
 world-unfound = À trouver
@@ -1187,6 +1189,7 @@ overlay-other-gpu = Impulse et le jeu tournent sur des GPU différents. Pour uti
 overlay-unavailable-off = Désactiver l'overlay pour ce jeu
 overlay-unavailable-ok = OK
 overlay-hotkey = Raccourci
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = combinez des touches comme Ctrl ou Maj avec une autre touche. Évitez les raccourcis déjà utilisés par vos applis ou vos mods. Actif uniquement quand le jeu est au premier plan
 overlay-minimap-hotkey = Raccourci minicarte
 overlay-minimap-hotkey-hint = affiche ou masque la minicarte, uniquement quand le jeu est au premier plan

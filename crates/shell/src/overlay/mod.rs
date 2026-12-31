@@ -29,7 +29,7 @@ use client::bindings::{Global, Pinning};
 use foreground::{Away, Watch};
 use futures::{StreamExt, channel::mpsc};
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task, WeakEntity, Window};
-use model::{Key, Modifiers, Trigger};
+use model::{Key, Modifiers};
 use overlay_window::{HWND, place};
 
 use crate::{
@@ -440,10 +440,14 @@ impl EventEmitter<LetGo> for Layer {}
 impl EventEmitter<Modifiers> for Layer {}
 
 fn hidden_button(key: Key, held: Modifiers) -> Option<u8> {
-    match Trigger::of(key) {
-        Trigger::Key(key) if key.parts().0 != held => None,
-        _ => key.button(),
+    let (modifiers, bare) = key.parts();
+    if modifiers != Modifiers::default() && modifiers != held {
+        return None;
     }
+    // The raw input mask cannot wait for other keys to complete a shortcut.
+    let mut keys = bare.vks();
+    let vk = keys.next()?;
+    (model::mouse::BUTTONS.contains(&vk) && keys.next().is_none()).then_some(vk)
 }
 
 #[test]
@@ -457,4 +461,8 @@ fn raw_buttons_follow_the_same_modifiers_as_the_hook() {
     assert_eq!(hidden(ctrl), [None, Some(MBUTTON), None]);
     assert_eq!(hidden(none), [Some(MBUTTON); 3]);
     assert_eq!(hidden_button(Key::new(ctrl, b'G'), ctrl), None);
+    for vks in [&[0x11, 0x58, 5][..], &[0x11, 5, 0x58], &[0x11, 0x0A]] {
+        let key = Key::from_chord(model::Chord::from_vks(vks).unwrap()).unwrap();
+        assert_eq!(hidden_button(key, ctrl), None);
+    }
 }

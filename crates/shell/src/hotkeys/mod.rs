@@ -310,7 +310,7 @@ impl Hotkeys {
         self.rebound(&held, cx);
     }
 
-    /// Binds `choice` to `target`; an app's key needs a modifier and one key, and the overlay's own keeps one.
+    /// A collection keeps its key in the trainer profile.
     pub fn choose(&mut self, target: &Target, choice: Choice, cx: &mut Context<Self>) {
         let chord = if let Choice::Bound(chord) = choice { Some(chord) } else { None };
         if self.key_collection(target, |collection| collection.bind(chord), cx) {

@@ -25,6 +25,7 @@ pub(in crate::overlay) struct Hints {
     pub distance: u32,
     /// Of the pin being moved: how far along the ground and up, in metres.
     pub moved: Option<[f64; 2]>,
+    pub(super) shortcuts: [Option<Global>; Global::FOCUS.len()],
     /// What may be done and is told.
     pub can: Vec<(Global, Message)>,
     pub keys: Keys,
@@ -41,13 +42,25 @@ impl Hints {
     ) -> Self {
         let live = game.live.read(cx);
         let layer = game.layer.read(cx);
+        let maps = game.maps.read(cx);
+        let shortcuts =
+            Global::FOCUS.map(|action| (draft.is_none() && !aiming && maps.can_act_live(&pin.place, action, cx)).then_some(action));
         let can = match draft {
             Some((draft, _)) => moving(draft.confirming(Instant::now()), !game.in_game.read(cx).world_over(), aiming),
-            None => offered(pin, game, cx),
+            None => offered(pin, shortcuts.into_iter().flatten(), game, cx),
         };
         let keys = Keys::new(can.iter().copied(), layer, layer.held);
         let moved = draft.map(|(draft, frame)| draft.moved(frame));
-        Self { name: pin.name.clone(), group: live.group(&pin.place, cx), face, distance: pin.distance.round() as u32, moved, can, keys }
+        Self {
+            name: pin.name.clone(),
+            group: live.group(&pin.place, cx),
+            face,
+            distance: pin.distance.round() as u32,
+            moved,
+            shortcuts,
+            can,
+            keys,
+        }
     }
 }
 
@@ -89,19 +102,17 @@ fn shared(mut each: impl Iterator<Item = Modifiers>) -> Option<Modifiers> {
     each.all(|other| other == first).then_some(first)
 }
 
-fn offered(pin: &Standing, game: &WorldContext, cx: &App) -> Vec<(Global, Message)> {
+fn offered(pin: &Standing, actions: impl Iterator<Item = Global>, game: &WorldContext, cx: &App) -> Vec<(Global, Message)> {
     let settings = game.settings.read(cx).prefs().world;
     if settings.help == Help::Off {
         return Vec::new();
     }
-    let maps = game.maps.read(cx);
-    let visible = |&action: &Global| settings.shows_action(action) && maps.can_act_live(&pin.place, action, cx);
     let label = |action| match action {
         Global::PinFound if pin.marker.found => key::WORLD_UNFOUND,
         Global::PinTrack if pin.tracked() => key::MAP_ROUTE_STOP,
         _ => caption(action),
     };
-    Global::FOCUS.into_iter().filter(visible).map(|action| (action, label(action))).collect()
+    actions.filter(|&action| settings.shows_action(action)).map(|action| (action, label(action))).collect()
 }
 
 /// While a pin is moved. `ring`: PIN THERE can place it, and `aiming` it does.
@@ -128,6 +139,7 @@ impl Hints {
             face: None,
             distance: 24,
             moved: None,
+            shortcuts: Default::default(),
             can: Vec::new(),
             keys: Keys::new(can, game.layer.read(cx), Modifiers::default()),
         }

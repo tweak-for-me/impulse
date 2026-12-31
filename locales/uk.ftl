@@ -563,6 +563,7 @@ hotkeys-group-pins = Мітки карти
 hotkeys-pin-here-hint = ставить мітку там, де ви стоїте
 hotkeys-pin-shot-hint = ставить мітку там, де ви стоїте, зі знімком
 hotkeys-pin-there-hint = показує, де стане мітка, доки не натиснете ще раз
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = ставить мітку туди, де кільце; гра цього натискання не отримує
 hotkeys-reset-app = Скинути клавіші програми
 hotkeys-reset-app-ask = Усі гарячі клавіші програми повернуться до стандартних.
@@ -1069,6 +1070,7 @@ overlay-ready-open = Натисніть, щоб відкрити
 overlay-pin-saved = Мітку збережено
 overlay-mod-changed = Мод змінено
 world-focus = Мітка під прицілом
+# outdated, English now: Moving a pin
 world-editing = Переміщення мітки - окремі клавіші
 world-found = Знайдено
 world-unfound = Не знайдено
@@ -1198,6 +1200,7 @@ overlay-other-gpu = Impulse і гра працюють на різних від�
 overlay-unavailable-off = Вимкнути оверлей для цієї гри
 overlay-unavailable-ok = OK
 overlay-hotkey = Клавіша
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = комбінація з однієї клавіші та модифікаторів, яку не використовують інші програми чи моди; працює, лише коли вікно гри активне
 overlay-minimap-hotkey = Клавіша мінікарти
 overlay-minimap-hotkey-hint = показує або ховає мінікарту, лише коли вікно гри активне

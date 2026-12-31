@@ -488,6 +488,7 @@ hotkeys-group-pins = 地图标记
 hotkeys-pin-here-hint = 在当前位置放一个标记
 hotkeys-pin-shot-hint = 在当前位置放一个标记并截图
 hotkeys-pin-there-hint = 显示标记放置位置，再次按下关闭
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = 在圆环处放置标记，游戏不会收到这次按键
 hotkeys-reset-app = 重置应用快捷键
 hotkeys-reset-app-ask = 所有应用快捷键都将恢复为默认设置。
@@ -958,6 +959,7 @@ overlay-ready-open = 按下即可打开
 overlay-pin-saved = 标记已保存
 overlay-mod-changed = 修改项已更改
 world-focus = 准星下的标记
+# outdated, English now: Moving a pin
 world-editing = 正在移动标记 - 单键操作
 world-found = 标为已找到
 world-unfound = 标为未找到
@@ -1084,6 +1086,7 @@ overlay-other-gpu = Impulse 与游戏运行在不同的显卡上。如需使用 
 overlay-unavailable-off = 为此游戏禁用悬浮窗
 overlay-unavailable-ok = 好
 overlay-hotkey = 快捷键
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = 修饰键加一个键，且未被其他程序和修改项占用；只在游戏位于前台时生效
 overlay-minimap-hotkey = 小地图快捷键
 overlay-minimap-hotkey-hint = 显示或隐藏小地图；只在游戏位于前台时生效

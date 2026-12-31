@@ -501,6 +501,7 @@ hotkeys-group-pins = หมุดแผนที่
 hotkeys-pin-here-hint = ปักหมุดตรงจุดที่ยืนอยู่
 hotkeys-pin-shot-hint = ปักหมุดตรงจุดที่ยืนอยู่พร้อมภาพหน้าจอ
 hotkeys-pin-there-hint = แสดงจุดที่จะปักหมุด จนกว่าจะกดอีกครั้ง
+# outdated, English now: puts the pin where the ring is
 hotkeys-pin-put-hint = ปักหมุดตรงวงแหวน เกมจะไม่ได้รับการกดปุ่มนี้
 hotkeys-reset-app = รีเซ็ตปุ่มลัดของแอป
 hotkeys-reset-app-ask = ปุ่มลัดของแอปทั้งหมดจะกลับไปเป็นค่าเริ่มต้น
@@ -972,6 +973,7 @@ overlay-ready-open = กดเพื่อเปิด
 overlay-pin-saved = บันทึกหมุดแล้ว
 overlay-mod-changed = ม็อดเปลี่ยนสถานะ
 world-focus = หมุดตรงเป้าเล็ง
+# outdated, English now: Moving a pin
 world-editing = กำลังย้ายหมุด - ปุ่มเดี่ยว
 world-found = ทำเครื่องหมายพบแล้ว
 world-unfound = ยังไม่พบ
@@ -1098,6 +1100,7 @@ overlay-other-gpu = Impulse และเกมทำงานคนละ GPU �
 overlay-unavailable-off = ปิดโอเวอร์เลย์สำหรับเกมนี้
 overlay-unavailable-ok = OK
 overlay-hotkey = ปุ่มลัด
+# outdated, English now: keyboard or mouse, only while the game is in front
 overlay-hotkey-hint = ปุ่มปรับเปลี่ยนกับหนึ่งปุ่ม ที่แอปและม็อดอื่นไม่ใช้ ใช้ได้เฉพาะตอนเกมอยู่หน้าสุด
 overlay-minimap-hotkey = ปุ่มลัดมินิแมพ
 overlay-minimap-hotkey-hint = แสดงหรือซ่อนมินิแมพ ใช้ได้เฉพาะตอนเกมอยู่หน้าสุด
