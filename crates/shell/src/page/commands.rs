@@ -88,24 +88,26 @@ impl GameCommands {
         })
     }
 
-    /// LAUNCH + ATTACH (the game opens: only the open game's trainer loads), PLAY with no trainer, the star, its folder,
-    /// hiding it. A starred game not installed has the star only.
+    /// An uninstalled favorite can still be unstarred or brought back from Hidden.
     fn of(&self, id: &GameId, cx: &App) -> Vec<GameCommand> {
         let command = |key, icon: &'static str, enabled, run| GameCommand { key, icon, enabled, apart: false, run };
         let profile = self.trainers.read(cx).game_profile(id);
         let (caption, icon) = if profile.favorite { (key::PAGE_UNSTAR, Icon::StarOff) } else { (key::PAGE_STAR, Icon::Star) };
         let star = GameCommand { apart: true, ..command(caption, icon.path(), true, self.toggle_star(id)) };
-        let Some(game) = self.library.read(cx).game(id) else { return vec![star] };
+        let (hide, eye) = hide_face(profile.hidden);
+        let visibility = || command(hide, eye, true, self.toggle_hidden(id));
+        let Some(game) = self.library.read(cx).game(id) else {
+            return if profile.hidden { vec![star, visibility()] } else { vec![star] };
+        };
         let runs = self.runs.read(cx);
         let folder = game.location();
         let play = if game.trained() { key::RUN_PLAY_ALONE } else { key::RUN_PLAY };
-        let (hide, eye) = hide_face(profile.hidden);
         vec![
             command(key::RUN_LAUNCH, Icon::Play.path(), runs.launchable(game) && game.trained(), self.launch(game)),
             command(play, Icon::PlayOutline.path(), runs.plays_alone(game), self.play_alone(id)),
             star,
             command(key::PAGE_FOLDER, Icon::Folder.path(), folder.is_some(), reveal(folder)),
-            command(hide, eye, true, self.toggle_hidden(id)),
+            visibility(),
         ]
     }
 

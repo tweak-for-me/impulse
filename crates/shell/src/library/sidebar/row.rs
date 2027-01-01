@@ -4,7 +4,7 @@
 
 use client::library::GameId;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, IntoElement, MouseButton, ObjectFit, Pixels, Role as Aria, SharedString, Stateful, Window,
+    AnyElement, App, Context, Div, IntoElement, MouseButton, ObjectFit, Pixels, Role as Aria, SharedString, Stateful, Window,
     component::{h_flex, v_flex},
     div, img,
     prelude::*,
@@ -63,11 +63,11 @@ impl Sidebar {
         })
     }
 
-    fn face<'a>(&'a self, entry: &'a Entry) -> (ElementId, Face<'a>) {
+    fn face<'a>(&'a self, entry: &'a Entry) -> Face<'a> {
         match entry {
             Entry::Game(listed) => {
                 let game = &listed.game;
-                let face = Face {
+                Face {
                     game: &game.id,
                     away: None,
                     name: SharedString::from(&game.name),
@@ -75,12 +75,11 @@ impl Sidebar {
                     thumbnail: game.thumbnail.as_ref(),
                     faint: listed.faint,
                     marks: &listed.marks,
-                };
-                (("game", listed.key).into(), face)
+                }
             }
             Entry::Away(at) => {
                 let away = &self.away[*at];
-                let face = Face {
+                Face {
                     game: &away.id,
                     away: Some(&away.record),
                     name: away.name.clone(),
@@ -88,8 +87,7 @@ impl Sidebar {
                     thumbnail: away.thumbnail.as_ref(),
                     faint: true,
                     marks: &self.not_installed,
-                };
-                (("away", gpui_kit::hash(&away.id)).into(), face)
+                }
             }
         }
     }
@@ -103,7 +101,7 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (id, face) = self.face(entry);
+        let face = self.face(entry);
         let tk = tokens(cx);
         let (game, away) = (face.game.clone(), face.away.cloned());
         let current = Some(face.game) == self.library.read(cx).open_id();
@@ -113,7 +111,7 @@ impl Sidebar {
                 None => library.open(game.clone(), cx),
             })
         });
-        let row = if rail { list_row(id.clone(), current, cx) } else { flush_row(id.clone(), current, cx) };
+        let row = if rail { list_row("game", current, cx) } else { flush_row("game", current, cx) };
         let row = row
             .relative()
             .flex_none()
@@ -135,7 +133,7 @@ impl Sidebar {
             return h_flex().w_full().h(height).justify_center().child(cell).into_any_element();
         }
         // Hover styles run after layout. The room for the star must disappear with the row, even without a leave event.
-        let hot = window.use_keyed_state(id, cx, |_, _| false);
+        let hot = window.use_keyed_state("hot", cx, |_, _| false);
         let tk = tokens(cx);
         let line = self.line(number, &face, current, cx).when(*hot.read(cx), |line| line.pr(px(STAR) + tk.u(3.)));
         let game = control(line, Aria::Button, face.label, cx).on_press(open);

@@ -9,22 +9,21 @@ use std::{
 
 use client::search::rank;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, IntoElement, Pixels, Role, ScrollStrategy, SharedString, Size, Subscription, WeakEntity, Window,
+    AnyElement, App, Context, Entity, IntoElement, Role, ScrollHandle, SharedString, Subscription, WeakEntity, Window,
     component::{
-        VirtualListScrollHandle,
         input::{InputEvent, InputState},
         scroll::ScrollableElement,
-        v_flex, v_virtual_list,
+        v_flex,
     },
     div,
     prelude::*,
-    px, size,
+    px,
 };
 use i18n::Key;
 use rustc_hash::FxHasher;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Anchor, Press, drives, menu_head, text},
+    widgets::{Anchor, MENU_HEAD_HEIGHT, Press, RowOffsets, drives, menu_head, text},
 };
 
 use super::{
@@ -46,10 +45,10 @@ pub(super) struct Finder {
     field: Entity<InputState>,
     /// What the field finds, as it read then, grouped by page in the rail's order.
     found: Vec<Match>,
-    sizes: Rc<Vec<Size<Pixels>>>,
+    offsets: RowOffsets,
     /// Into `found`: what Enter opens.
     selected: usize,
-    scroll: VirtualListScrollHandle,
+    scroll: ScrollHandle,
     _kept: [Subscription; 4],
 }
 
@@ -67,8 +66,14 @@ impl Finder {
                 view.refind(cx);
             }
         });
-        let (found, sizes, scroll) = (Vec::new(), Rc::default(), VirtualListScrollHandle::new());
-        Self { field, found, sizes, selected: 0, scroll, _kept: [typed, relabel, texts, look] }
+        Self {
+            field,
+            found: Vec::new(),
+            offsets: RowOffsets::default(),
+            selected: 0,
+            scroll: ScrollHandle::new(),
+            _kept: [typed, relabel, texts, look],
+        }
     }
 }
 
@@ -98,6 +103,7 @@ impl Named {
 type Row = (Anchor, Option<Within>);
 
 struct Match {
+    key: usize,
     link: Destination,
     name: SharedString,
     glyph: Option<&'static str>,
@@ -148,7 +154,6 @@ impl SettingsView {
         self.open(window, cx);
         // An open list would stay over the page with no key to close it.
         self.close_lists(cx);
-        self.fields_follow(window, cx);
         self.finder.field.update(cx, |field, cx| field.focus(window, cx));
     }
 
@@ -210,18 +215,11 @@ impl SettingsView {
         let hits = if query.is_empty() { Vec::new() } else { self.hits(cx) };
         let found = grouped(&hits, &query, |title| t(cx, title));
         let finder = &mut self.finder;
-        finder.sizes = Rc::new(
-            found
-                .iter()
-                .map(|hit| {
-                    let head = if hit.head.is_some() { px(28.) } else { px(0.) };
-                    size(px(0.), CHOICE_HEIGHT + head)
-                })
-                .collect(),
-        );
+        finder.offsets =
+            RowOffsets::new(found.iter().map(|hit| CHOICE_HEIGHT + if hit.head.is_some() { MENU_HEAD_HEIGHT } else { px(0.) }));
         finder.found = found;
         finder.selected = 0;
-        finder.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        finder.scroll.set_offset(Default::default());
         cx.notify();
     }
 
@@ -236,10 +234,10 @@ impl SettingsView {
     pub(super) fn search_field(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let finder = &self.finder;
         let view = cx.weak_entity();
-        drives(field(&finder.field, t(cx, key::SETTINGS_FIND), cx), finder.found.len(), finder.selected, None, move |row, _, cx| {
+        drives(field(&finder.field, t(cx, key::SETTINGS_FIND), cx), finder.found.len(), finder.selected, None, move |row, window, cx| {
             view.update(cx, |view, cx| {
                 view.finder.selected = row;
-                view.finder.scroll.scroll_to_item(row, ScrollStrategy::Top);
+                view.finder.offsets.reveal(row, &view.finder.scroll, window);
                 cx.notify();
             })
             .ok();
@@ -252,20 +250,23 @@ impl SettingsView {
         if finder.found.is_empty() {
             return text(Text::Meta, t(cx, key::SETTINGS_FIND_NONE), cx).text_color(tk.color.text_3).px(tk.u(2.5)).into_any_element();
         }
-        let list = v_virtual_list(cx.entity(), "settings-found", finder.sizes.clone(), |view, range, _, cx| {
-            range
-                .map(|row| {
+        let (keys, view) = (cx.entity(), cx.entity());
+        let list = finder.offsets.windowed(
+            v_flex().id("settings-found").size_full(),
+            &finder.scroll,
+            move |row, cx| keys.read(cx).finder.found[row].key.into(),
+            move |row, _, cx| {
+                view.update(cx, |view, cx| {
                     let hit = &view.finder.found[row];
                     let selected = row == view.finder.selected;
-                    let option = choice(("setting-found", row), hit.name.clone(), hit.glyph, selected, cx)
+                    let option = choice(("setting-found", hit.key), hit.name.clone(), hit.glyph, selected, cx)
                         .aria_selected(selected)
                         .keeps_focus()
                         .on_activate(cx.listener(move |view, _, window, cx| view.go(row, window, cx)));
                     v_flex().when_some(hit.head.clone(), |row, title| row.child(menu_head(title, None, cx))).child(option)
                 })
-                .collect()
-        })
-        .track_scroll(&finder.scroll);
+            },
+        );
         div()
             .id("settings-results")
             .relative()
@@ -287,9 +288,10 @@ fn grouped(hits: &[Hit], query: &str, title: impl Fn(Key) -> SharedString) -> Ve
         .into_iter()
         .map(|at| {
             let hit = &hits[at];
-            let (_, name, icon) = page(hit.tab);
+            let (tab, name, icon) = page(hit.tab);
+            let key = gpui_kit::hash(&(tab, hit.row.map(|(anchor, _)| anchor))) as usize;
             let head = (previous.replace(hit.tab) != Some(hit.tab)).then(|| title(name));
-            Match { link: hit.link(), name: hit.name.clone(), glyph: hit.row.is_none().then_some(icon), head }
+            Match { key, link: hit.link(), name: hit.name.clone(), glyph: hit.row.is_none().then_some(icon), head }
         })
         .collect()
 }
@@ -325,7 +327,8 @@ mod tests {
             .map(|i| {
                 let tab = if i % 2 == 0 { Tab::Plugins } else { Tab::Appearance };
                 let name = if i < 2 { format!("Other match {i}") } else { format!("Match {i}") };
-                Hit::new(tab, None, name.into(), &[], String::new())
+                let row = (i >= 2).then(|| (Anchor::new("setting").item(i), None));
+                Hit::new(tab, row, name.into(), &[], String::new())
             })
             .collect::<Vec<_>>();
         let found = grouped(&hits, "match", |_| SharedString::default());
@@ -334,7 +337,10 @@ mod tests {
         assert!(found[0].head.is_some() && found[1000].head.is_some());
         assert_eq!(found[0].name, "Match 3");
         assert_eq!(found[999].name, "Other match 1");
-        assert!(matches!(found[1000].link, Destination::Tab(Tab::Plugins)));
+        assert!(matches!(found[1000].link, Destination::Row(Tab::Plugins, ..)));
         assert_eq!(found[1999].name, "Other match 0");
+        assert_ne!(found[999].key, found[1999].key);
+        assert_ne!(found[0].key, found[1].key);
+        assert_eq!(found[0].key, grouped(&hits[3..], "match", |_| SharedString::default())[0].key);
     }
 }

@@ -35,7 +35,7 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - `Page`, its `Pane` and `SettingsView` are drawn cached: an entity they read must be observed; a changed global reaches them only through `cx.refresh_windows()`.
 - A row of the cheat list stays as drawn (`Row::memo`): what it shows notifies `CheatList` or an entity the row reads, or is part of `drawn` (`cheats/shown.rs`).
 - A view's notify redraws every view above it; a child not drawn `cached` is made again with its parent; a cached view's box is the style given to `cached` alone.
-- For a list with its own viewport, use `uniform_list` for equal heights or `v_virtual_list` for known mixed heights. A range callback may run just for measurement. Never assume a fixed height for wrapping text or editors.
+- For a list with its own viewport, use `uniform_list` for equal heights or the kit's `RowOffsets::windowed` for known mixed heights. `v_virtual_list` places rows before the wheel's step. Never assume a fixed height for wrapping text or editors.
 - Inside a scrolling page, use `rows().uniform` for fixed-height rows or `ListBox::windowed` with cached offsets for options of known heights. The page owns scrolling and keyboard reveal. `window.use_keyed_state` drops a projection on unmount; key it by data revision.
 - For long flat selects use `Dropdown::windowed`. Share the same label snapshot until the options change. Build option metadata and actions through `details`, not a loop over the whole menu.
 - A dialog can still draw after `on_close`. Give each opening its own body entity for large result sets so the card releases them after exit and old callbacks cannot act on new rows.

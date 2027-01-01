@@ -2,12 +2,12 @@
 
 use std::{mem, sync::Arc};
 
-use client::library::Game;
+use client::library::{Game, GameId};
 use gpui_kit::{App, Entity, SharedString, hash};
 use i18n::Arg;
 
 use super::{
-    Sidebar,
+    Marks, Sidebar,
     badges::{Engine, Look, Mark, Run, Words, hue, marks},
 };
 use crate::{
@@ -57,6 +57,12 @@ impl Listing {
     }
 }
 
+impl Marks {
+    fn section(&self, id: &GameId) -> usize {
+        if self.hidden.contains(id) { HIDDEN } else { usize::from(!self.favorites.contains_key(id)) }
+    }
+}
+
 impl Sidebar {
     /// After a change in Settings: the list's prefs and the language change the rows, a slider's drag or a game's pick none.
     pub(super) fn follow_prefs(&mut self, cx: &App) {
@@ -75,11 +81,7 @@ impl Sidebar {
         self.refresh_away(cx);
         let mut sections: [Vec<Entry>; 3] = Default::default();
         for game in self.library.read(cx).games() {
-            let section = match &game.id {
-                id if self.marks.hidden.contains(id) => HIDDEN,
-                id => usize::from(!self.marks.favorites.contains_key(id)),
-            };
-            sections[section].push(Entry::Game(Listed {
+            sections[self.marks.section(&game.id)].push(Entry::Game(Listed {
                 key: hash(&game.id),
                 game: game.clone(),
                 marks: Vec::new(),
@@ -87,19 +89,24 @@ impl Sidebar {
                 label: SharedString::default(),
             }));
         }
-        sections[0].extend((0..self.away.len()).map(Entry::Away));
+        for (at, game) in self.away.iter().enumerate() {
+            sections[self.marks.section(&game.id)].push(Entry::Away(at));
+        }
         self.sections = sections;
         self.rebadge(cx);
         if self.listing.trainer_only {
             self.sections[1].retain(|entry| !matches!(entry, Entry::Game(listed) if listed.faint));
         }
         self.sort();
-        let key = |entry: &Entry| match entry {
+        self.places = self.sections.iter().flatten().map(|entry| self.entry_key(entry)).zip(0..).collect();
+        self.refilter(cx);
+    }
+
+    pub(super) fn entry_key(&self, entry: &Entry) -> u64 {
+        match entry {
             Entry::Game(listed) => listed.key,
             Entry::Away(at) => hash(&self.away[*at].id),
-        };
-        self.places = self.sections.iter().flatten().map(key).zip(0..).collect();
-        self.refilter(cx);
+        }
     }
 
     /// Makes every row's marks again, from the engines on, the run and the badges' choice. Hidden, they are not drawn but
@@ -167,4 +174,14 @@ fn label(name: &str, marks: &[Mark], history: Option<SharedString>) -> SharedStr
         label.push_str(detail);
     }
     label.into()
+}
+
+#[test]
+fn hidden_takes_priority_over_a_favorite() {
+    let id = GameId::parse("test:game").unwrap();
+    let mut marks = Marks::default();
+    marks.favorites.insert(id.clone(), None);
+    assert_eq!(marks.section(&id), 0);
+    marks.hidden.insert(id.clone());
+    assert_eq!(marks.section(&id), HIDDEN);
 }

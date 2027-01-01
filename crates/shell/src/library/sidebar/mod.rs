@@ -18,8 +18,8 @@ use std::{
 
 use client::library::GameId;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, IntoElement, Point, Render, SharedString, Task, Window,
-    component::{VirtualListScrollHandle, h_flex, input::InputState},
+    AnyElement, App, Context, Entity, IntoElement, Point, Render, ScrollHandle, SharedString, Task, Window,
+    component::{h_flex, input::InputState},
     div,
     prelude::*,
     px,
@@ -101,7 +101,7 @@ pub struct Sidebar {
     row_menu: RowMenu,
     query: String,
     shown: Shown,
-    scroll: VirtualListScrollHandle,
+    scroll: ScrollHandle,
     /// A starred game's that is not installed, made with the others.
     not_installed: [Mark; 1],
     /// As the user dragged it; the prefs keep it once it rests.
@@ -130,7 +130,7 @@ impl Sidebar {
         })
         .detach();
         let (filter, typed) = filter_with(key::LIBRARY_FILTER, window, cx, |sidebar, filter, cx| {
-            sidebar.query = filter.value().to_lowercase();
+            sidebar.query = filter.value().trim().to_lowercase();
             sidebar.refilter(cx);
             sidebar.scroll.set_offset(Point::default());
         });
@@ -159,7 +159,7 @@ impl Sidebar {
             row_menu: RowMenu::new(actions),
             query: String::new(),
             shown: Shown::default(),
-            scroll: VirtualListScrollHandle::new(),
+            scroll: ScrollHandle::new(),
             not_installed: [Mark { word: SharedString::default(), role: Role::Neutral, framed: true }],
             width,
             unsaved: false,
@@ -280,7 +280,7 @@ impl Render for Sidebar {
         let rail = shape == Shape::Rail;
         let total = self.library.read(cx).games().len() + self.away.len() - self.shown.left_out;
         let list = self.list(rail, total, cx);
-        let matches = self.shown.matches;
+        let matches = self.shown.matches();
         let width = self.width(cx);
         let panel = bar(Edge::Right, cx)
             .id("game-list")
