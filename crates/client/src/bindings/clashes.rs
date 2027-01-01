@@ -62,6 +62,11 @@ fn relate(clashes: &mut Clashes, a: &[(Target, Trigger)], b: &[(Target, Trigger)
     for (at, (one, fires)) in a.iter().enumerate() {
         let others = if same { &b[at + 1..] } else { b };
         for (other, _) in others.iter().filter(|(_, with)| fires.co_fires(*with)) {
+            if let (Target::Global(a), Target::Global(b)) = (one, other)
+                && !a.overlaps(*b)
+            {
+                continue;
+            }
             clashes.entry(one.clone()).or_default().push(other.clone());
             clashes.entry(other.clone()).or_default().push(one.clone());
         }

@@ -152,6 +152,12 @@ fn editing_keys_are_temporary_and_clash_on_rebind() {
         assert!(!global.active(Pinning::default()));
         assert_eq!(global.active(Pinning { focused, ..Pinning::default() }), global != Global::PinEdit);
     }
+    let free = Pinning { focused, wheel: true, ..Pinning::default() };
+    for action in [Global::PinWheel, Global::PinFound] {
+        assert!(action.active(free));
+        assert!(!action.active(Pinning { aiming: true, ..free }));
+        assert!(!action.active(Pinning { editing: true, ..free }));
+    }
     for global in Global::EDIT {
         let now = Pinning { aiming: true, wheel: true, ..Pinning::default() };
         assert!(!global.active(now) && global.active(Pinning { editing: true, ..Pinning::default() }));
@@ -168,6 +174,23 @@ fn editing_keys_are_temporary_and_clash_on_rebind() {
     assert!(store.choose(&left, Choice::Bound(chord(&[0x27]))));
     let clashes = Store::load(&paths).clashes([]);
     assert_eq!(clashes[&left], [Target::Global(Global::PinRight)]);
+}
+
+#[test]
+fn pin_shortcuts_clash_only_in_a_shared_mode() {
+    use Global::{PinCancel, PinFound, PinPut, PinSave, PinWheel};
+    let mut store = Store::load(&temp_paths());
+    let key = Choice::Bound(chord(&[0x11, 0x58, 5]));
+    for action in [PinFound, PinWheel, PinPut, PinSave, PinCancel] {
+        assert!(store.choose(&Target::Global(action), key));
+    }
+    let clashes = store.clashes([]);
+    let with = |action| &clashes[&Target::Global(action)];
+    assert_eq!(with(PinFound), &[Target::Global(PinWheel)]);
+    assert_eq!(with(PinWheel), &[Target::Global(PinFound)]);
+    assert_eq!(with(PinPut), &[Target::Global(PinCancel)]);
+    assert_eq!(with(PinSave), &[Target::Global(PinCancel)]);
+    assert_eq!(with(PinCancel).len(), 2);
 }
 
 #[test]

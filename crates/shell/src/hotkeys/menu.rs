@@ -33,7 +33,9 @@ fn items(hotkeys: &Entity<Hotkeys>, target: Target, cx: &App) -> Vec<Item> {
     let item = |label: SharedString, icon: Icon| Item::new(label).icon(icon.path());
     let choose = |item: Item, target: &Target, choice: Choice| {
         let target = target.clone();
-        item.on_pick_in(&view, move |hotkeys, _, cx| hotkeys.choose(&target, choice, cx))
+        item.on_pick_in(&view, move |hotkeys, _, cx| {
+            hotkeys.choose(&target, choice, cx);
+        })
     };
     let of = target.clone();
     let change = item(t(cx, key::HOTKEYS_CHANGE), Icon::Keyboard)

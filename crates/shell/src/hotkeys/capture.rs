@@ -5,12 +5,18 @@ use futures::StreamExt;
 use gpui_kit::{Context, Task, Window};
 use keyhook::{Outcome, Step};
 use model::Chord;
+use tweak_ui::{
+    Role,
+    widgets::{Toasts, note},
+};
 
 use super::Hotkeys;
+use crate::ui::{key, text::t};
 
 pub(super) struct Capturing {
     target: Target,
     held: Option<Chord>,
+    toasts: Option<Toasts>,
     _steps: Task<()>,
 }
 
@@ -43,7 +49,7 @@ impl Hotkeys {
             // Ended with no answer (the hook could not start): the cap waits for no keys.
             hotkeys.update(cx, |hotkeys, cx| hotkeys.cancel(cx)).ok();
         });
-        self.capture = Some(Capturing { target, held: None, _steps: task });
+        self.capture = Some(Capturing { target, held: None, toasts: Toasts::of(window, cx), _steps: task });
         cx.notify();
     }
 
@@ -70,15 +76,19 @@ impl Hotkeys {
                 }
             }
             Step::Done(outcome) => {
-                let Some(Capturing { target, .. }) = self.end_capture(cx) else { return };
+                let Some(Capturing { target, toasts, .. }) = self.end_capture(cx) else { return };
                 let choice = match outcome {
                     Outcome::Cancelled => None,
                     Outcome::Reset => Some(Choice::Default),
                     Outcome::Unbound => Some(Choice::Unbound),
                     Outcome::Bound(chord) => Some(Choice::Bound(chord)),
                 };
-                if let Some(choice) = choice {
-                    self.choose(&target, choice, cx);
+                if let Some(choice) = choice
+                    && !self.choose(&target, choice, cx)
+                    && matches!((&target, choice), (Target::Global(_), Choice::Bound(_)))
+                    && let Some(toasts) = toasts
+                {
+                    toasts.push(note(t(cx, key::HOTKEYS_NEEDS_HOLD)).role(Role::Warning), cx);
                 }
             }
         }

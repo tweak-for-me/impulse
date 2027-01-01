@@ -311,15 +311,17 @@ impl Hotkeys {
     }
 
     /// A collection keeps its key in the trainer profile.
-    pub fn choose(&mut self, target: &Target, choice: Choice, cx: &mut Context<Self>) {
+    fn choose(&mut self, target: &Target, choice: Choice, cx: &mut Context<Self>) -> bool {
         let chord = if let Choice::Bound(chord) = choice { Some(chord) } else { None };
         if self.key_collection(target, |collection| collection.bind(chord), cx) {
-            return;
+            return true;
         }
-        if self.store.choose(target, choice) {
-            let scope = target.trainer().map_or(Layer::Global, |trainer| Layer::Trainer(trainer.clone()));
-            self.changed(&scope, cx);
+        if !self.store.choose(target, choice) {
+            return false;
         }
+        let scope = target.trainer().map_or(Layer::Global, |trainer| Layer::Trainer(trainer.clone()));
+        self.changed(&scope, cx);
+        true
     }
 
     /// Changes the hotkey of the collection `target` is; `false` for any other key.

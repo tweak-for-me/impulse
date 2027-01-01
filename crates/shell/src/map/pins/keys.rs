@@ -32,7 +32,7 @@ impl Pins {
         let rows = section(key::WORLD_SHORTCUTS, help, cx);
         let way = match offered[at].0 {
             Help::Off => return rows,
-            Help::Bar => self.switch(key::WORLD_HOLD, None, now.hold, |world, on| world.hold = on, cx),
+            Help::Bar => self.switch(key::WORLD_HOLD_MODIFIERS, None, now.hold, |world, on| world.hold = on, cx),
             Help::Wheel => row(caption(Global::PinWheel), Some(hint(Global::PinWheel)), self.wheel.clone(), cx),
         };
         rows.child(way).child(self.actions(now, cx))

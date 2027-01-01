@@ -176,14 +176,23 @@ impl Global {
     }
 
     pub fn active(self, now: Pinning) -> bool {
+        let free = !now.aiming && !now.editing;
         match self.row().group {
             Always => true,
-            Focus => now.focused.contains(&Some(self)),
+            Focus => free && now.focused.contains(&Some(self)),
             Aiming => now.aiming,
-            Wheel => now.wheel,
+            Wheel => free && now.wheel,
             // The ring takes the pin that is moved: only Cancel is left of its keys.
             Editing => now.editing && (!now.aiming || self == Self::PinCancel),
         }
+    }
+
+    /// Check every mode on a pin offering every action, regardless of the current game.
+    pub(super) fn overlaps(self, other: Self) -> bool {
+        [(false, false), (false, true), (true, false), (true, true)].into_iter().any(|(aiming, editing)| {
+            let now = Pinning { aiming, editing, focused: Self::FOCUS.map(Some), wheel: true };
+            self.active(now) && other.active(now)
+        })
     }
 
     /// What fires it bound to `key`: Faster's own is Shift, of either side.
