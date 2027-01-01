@@ -82,7 +82,7 @@ pub struct Settings {
     pub grouping: bool,
     /// In percent, one of `BEHIND_WALLS`: how much of a pin shows behind something in the game. Only inside the game.
     pub behind_walls: u8,
-    /// None show while the game has a menu open, as `camera::Menu` tells.
+    /// Nothing of the overlay shows in the game while it has a menu open, as `camera::Menu` tells. Needs the tracking.
     pub hide_in_menus: bool,
     pub names: Names,
     /// Labels tell only how far the pins are, but for those that always have one.

@@ -161,7 +161,8 @@ impl WorldPins {
         let Some(Focus { place, at, .. }) = &self.interaction.focus else { return };
         match action {
             Global::PinWheel if self.interaction.idle() && self.interaction.wheel_enabled(game.uses_wheel(cx)) => {
-                if let Some(wheel) = Wheel::open(game.layer.read(cx), game.in_game.read(cx), self.aimed(cx)) {
+                let aim = self.aimed(cx);
+                if let Some(wheel) = game.layer.update(cx, |layer, cx| Wheel::open(layer, aim, cx)) {
                     self.interaction.mode = Mode::Wheel(wheel);
                     cx.notify();
                 }
@@ -182,9 +183,9 @@ impl WorldPins {
     }
 
     pub(super) fn close_wheel(&mut self, cx: &mut Context<Self>) {
-        if let Some(wheel) = self.wheel() {
-            wheel.close(self.game.layer.read(cx), self.game.in_game.read(cx));
+        if self.wheel().is_some() {
             self.interaction.mode = Mode::Idle;
+            self.game.layer.update(cx, |layer, cx| layer.take_mouse(false, cx));
             cx.notify();
         }
     }

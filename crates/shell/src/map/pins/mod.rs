@@ -192,7 +192,9 @@ impl Pins {
         let Works { inside, bodies } = self.slots.as_ref().map_or_else(Works::default, |slots| (slots.works)(game, cx));
         let shows = toggle(key::WORLD_PINS.0, t(cx, key::WORLD_PINS), now.pins, self.change(|world, on| world.pins = on), cx);
         let shows = h_flex().flex_none().gap(tokens(cx).u(2.)).child(self.shows.clone()).child(shows);
-        let top = top.child(row(key::WORLD_PINS, None, shows, cx));
+        let menus = |world: &mut world::Settings, on| world.hide_in_menus = on;
+        let menus = self.switch(key::WORLD_MENUS, Some(key::WORLD_MENUS_HELP), now.hide_in_menus, menus, cx);
+        let top = top.child(row(key::WORLD_PINS, None, shows, cx)).child(menus);
         if !now.pins {
             return v_flex().child(top.children(self.look())).child(self.game(false, false, cx));
         }
@@ -200,7 +202,6 @@ impl Pins {
         // The looks first: a higher one moves nothing under the mouse.
         let smaller = |world: &mut world::Settings, on| world.dynamic = on;
         let groups = |world: &mut world::Settings, on| world.grouping = on;
-        let menus = |world: &mut world::Settings, on| world.hide_in_menus = on;
         let top = top
             .child(self.styles(now, window, cx))
             .when(bodies, |top| top.child(self.solids(now, window, cx)))
@@ -208,7 +209,6 @@ impl Pins {
             .child(self.switch(key::WORLD_DYNAMIC, None, now.dynamic, smaller, cx))
             .child(self.switch(key::WORLD_GROUPING, None, now.grouping, groups, cx))
             .when(inside, |top| top.child(self.walls(now.behind_walls, cx)))
-            .child(self.switch(key::WORLD_MENUS, None, now.hide_in_menus, menus, cx))
             .child(self.preview(shown, window, cx))
             .children(self.look());
         v_flex().child(top).child(self.density(now, cx)).child(self.keys(now, inside, cx)).child(self.game(true, inside, cx))

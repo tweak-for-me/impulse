@@ -58,6 +58,7 @@ pub const WORLD_SOLID_CHEVRONS: Key = Key("world-solid-chevrons");
 pub const WORLD_WALLS: Key = Key("world-walls");
 pub const WORLD_WALLS_HELP: Key = Key("world-walls-help");
 pub const WORLD_MENUS: Key = Key("world-menus");
+pub const WORLD_MENUS_HELP: Key = Key("world-menus-help");
 pub const WORLD_DENSITY: Key = Key("world-density");
 pub const WORLD_FEW: Key = Key("world-few");
 pub const WORLD_NORMAL: Key = Key("world-normal");

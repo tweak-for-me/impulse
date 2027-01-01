@@ -1070,6 +1070,7 @@ world-grouping = Group pins
 world-walls = Behind walls
 world-walls-help = How much of a pin shows. 100% turns fading off
 world-menus = Hide in menus
+world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = Density
 world-few = Few
 world-normal = Normal

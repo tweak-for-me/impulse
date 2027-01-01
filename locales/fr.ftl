@@ -1120,6 +1120,7 @@ world-grouping = Regrouper les repères
 world-walls = Derrière les murs
 world-walls-help = Visibilité d'un repère. 100 % désactive l'atténuation
 world-menus = Masquer dans les menus
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = Densité
 world-few = Peu
 world-normal = Normal

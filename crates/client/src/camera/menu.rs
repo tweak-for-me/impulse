@@ -56,7 +56,7 @@ impl Menu {
     /// The thresholds count samples at 20 Hz.
     pub const INTERVAL: Duration = Duration::from_millis(50);
 
-    /// Whether one is open. `None`: nobody plays, or the mouse is ours.
+    /// Whether one is open. `None`: nobody plays.
     pub fn add(&mut self, seen: Option<Seen>) -> bool {
         let Some((now, last)) = seen.map(|now| (now, self.last.replace(now).unwrap_or(now))) else {
             *self = Self { played: self.played, settles: SETTLES, ..Self::default() };
@@ -94,9 +94,14 @@ impl Menu {
         self.shown == SHOWN || self.played >= PLAYED && dead
     }
 
+    /// The mouse is ours for a while. The game gets nothing meanwhile, so a menu told by its cursor stays open.
+    pub fn pause(&mut self) -> bool {
+        self.shown == SHOWN || self.add(None)
+    }
+
     /// Losing the camera says nothing about a cursor that is still visible.
     pub fn without_camera(&mut self, shown: bool) -> bool {
-        if shown && self.shown == SHOWN { true } else { self.add(None) }
+        if shown { self.pause() } else { self.add(None) }
     }
 }
 
@@ -189,6 +194,22 @@ mod tests {
         assert!(!game.menu.add(None));
         assert_eq!(game.run(5, 0, 0., 0.), 0);
         assert_eq!(game.run(5, 0, 0., 0.), 3);
+    }
+
+    #[test]
+    fn a_menu_open_before_our_own_cursor_is_open_after_it() {
+        let mut game = Game::played();
+        assert!(!game.menu.pause());
+        game.seen.shown = true;
+        assert_eq!(game.run(6, 0, 0., 0.), 0, "ours may still show");
+        assert_eq!(game.run(10, 0, 0., 0.), 9);
+        assert!((0..50).all(|_| game.menu.pause()));
+        assert_eq!(game.run(10, 0, 0., 0.), 10, "no moment without it");
+        game.menu.pause();
+        game.seen.shown = false;
+        assert_eq!(game.run(1, 0, 0., 0.), 0, "closed meanwhile");
+        assert!(game.run(10, 20, 0., 0.) > 0);
+        assert!(!game.menu.pause(), "a mouse that turned nothing has to be seen anew");
     }
 
     #[test]

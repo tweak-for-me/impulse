@@ -1018,6 +1018,7 @@ world-grouping = 合并标记
 world-walls = 墙后可见度
 world-walls-help = 被墙体遮挡时标记的可见程度，100% 表示不淡出
 world-menus = 在菜单中隐藏
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = 密度
 world-few = 少量
 world-normal = 正常

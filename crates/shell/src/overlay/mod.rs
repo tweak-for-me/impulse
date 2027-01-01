@@ -41,8 +41,8 @@ use crate::{
 pub use caps::{overlay_hotkey, pin_caps};
 pub use dll::{Dll, DllEvent};
 pub use hud::{Entered, Hud, Slices, bind_keys};
-use in_game::InGameEvent;
 pub use in_game::{InGame, modes};
+use in_game::{InGameEvent, WHEEL_LAYER};
 use over::{fullscreen, inside, see_through, update_layer};
 pub use settings::OverlaySettings;
 use switch::{Ask, switch};
@@ -80,6 +80,8 @@ pub(super) struct Layer {
     // Up with the pins' settings alone: the pins stand in the game behind them.
     peeking: bool,
     pinning: Pinning,
+    // The pins' wheel is open and has the mouse.
+    wheel: bool,
     held: Modifiers,
     fast: u8,
     asks: mpsc::UnboundedSender<Ask>,
@@ -162,6 +164,7 @@ impl Layer {
             keys,
             peeking: false,
             pinning: Pinning::default(),
+            wheel: false,
             held: Modifiers::default(),
             fast: 0,
             asks,
@@ -270,6 +273,11 @@ impl Layer {
         matches!(self.playing, Playing::Front(_))
     }
 
+    /// The game is in front and nothing of ours has taken the mouse from it.
+    pub fn game_has_mouse(&self) -> bool {
+        self.in_front() && !self.is_over() && !self.pinning.aiming && !self.pinning.editing && !self.wheel
+    }
+
     /// Over the live game, in front or brought forward; back if over it.
     pub fn toggle(&self) {
         self.ask(Ask::Toggle);
@@ -375,6 +383,18 @@ impl Layer {
             self.bind_keys(cx);
         }
         previous
+    }
+
+    /// The pins' wheel takes the mouse from the game or gives it back. Not in `Pinning`: keys bound anew would let its held key go.
+    fn take_mouse(&mut self, take: bool, cx: &App) -> bool {
+        let layers = self.in_game.read(cx).layers();
+        self.wheel = take && layers.is_some();
+        let Some(layers) = layers else { return false };
+        layers.interact(WHEEL_LAYER, take);
+        if !self.is_inside() {
+            layers.block(take);
+        }
+        true
     }
 
     fn set(&mut self, mode: Mode, cx: &mut Context<Self>) {

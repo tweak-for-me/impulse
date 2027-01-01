@@ -1090,6 +1090,7 @@ world-grouping = Marker bündeln
 world-walls = Hinter Wänden
 world-walls-help = Wie stark ein Marker sichtbar bleibt. 100% schaltet das Ausblenden aus
 world-menus = In Menüs ausblenden
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = Dichte
 world-few = Wenige
 world-normal = Normal

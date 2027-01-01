@@ -1,16 +1,15 @@
 //! Camera discovery and tracking belong to the game, not to any one map or trainer.
 
-use std::time::Duration;
-
 use client::{
-    camera::{Cameras, Fit, Fitting, Hang, Orbit},
+    camera::{Cameras, Fit, Fitting, Hang, Menu, Orbit, Seen},
     library::GameId,
     storage::Paths,
 };
+use foreground::Cursor;
 use futures::StreamExt;
 use gpui_kit::{App, Context, Entity, EventEmitter, Subscription, Task};
 use i18n::Key;
-use model::{CanvasEvent, Sight};
+use model::{CanvasEvent, Projection, Sight};
 
 use crate::{
     overlay::{
@@ -24,11 +23,13 @@ use crate::{
     ui::key,
 };
 
-const TRACK_INTERVAL: Duration = Duration::from_millis(50);
 const OFFSET_TOLERANCE: f32 = 0.25;
 
 /// A new scene needs a fresh atlas.
 pub(super) struct WorldOpened;
+
+/// `GameCamera::in_menu` may be another now.
+pub(super) struct MenuChanged;
 
 pub(in crate::overlay) struct GameCamera {
     in_game: Entity<InGame>,
@@ -50,6 +51,7 @@ struct CameraSession {
     fitting: Fitting,
     camera_offset: Option<Hang>,
     orbit: Orbit,
+    menu: Menu,
     search: Option<Search>,
     _trackers: Vec<Subscription>,
 }
@@ -70,6 +72,7 @@ struct Search {
 }
 
 impl EventEmitter<WorldOpened> for GameCamera {}
+impl EventEmitter<MenuChanged> for GameCamera {}
 
 impl CameraSession {
     fn wanted(&self, cx: &App) -> bool {
@@ -184,6 +187,11 @@ impl GameCamera {
         self.status() == Some(Status::Found)
     }
 
+    /// The game has a menu open: nothing of ours shows in it then, but for the HUD. Never with `hide_in_menus` off.
+    pub fn in_menu(&self, cx: &App) -> bool {
+        self.session.as_ref().is_some_and(|session| session.menu.open()) && !self.layer.read(cx).is_over()
+    }
+
     pub fn fit(&self) -> Option<Fit> {
         self.session.as_ref()?.fit
     }
@@ -247,6 +255,7 @@ impl GameCamera {
                 fitting: Fitting::default(),
                 camera_offset,
                 orbit: Orbit::new(camera_offset.is_some()),
+                menu: Menu::default(),
                 search: None,
             });
         }
@@ -282,7 +291,10 @@ impl GameCamera {
     }
 
     fn stop(&mut self, cx: &mut Context<Self>) {
-        let Some(search) = self.session.as_mut().and_then(|session| session.search.take()) else { return };
+        let Some(session) = &mut self.session else { return };
+        let Some(search) = session.search.take() else { return };
+        session.menu.add(None);
+        cx.emit(MenuChanged);
         if search.look_around {
             self.notes.update(cx, |notes, cx| notes.world_left(cx));
         }
@@ -318,7 +330,7 @@ impl GameCamera {
         });
         let tracking = cx.spawn(async move |camera, cx| {
             while camera.update(cx, |camera, cx| camera.track(cx)).is_ok() {
-                cx.background_executor().timer(TRACK_INTERVAL).await;
+                cx.background_executor().timer(Menu::INTERVAL).await;
             }
         });
         session.search = Some(Search { status: Status::Searching, look_around: false, missed: 0, _events: events, _tracking: tracking });
@@ -356,10 +368,30 @@ impl GameCamera {
         cx.notify();
     }
 
-    fn track(&mut self, cx: &mut App) {
+    fn watch_menu(&mut self, seen: Option<&Projection>, cx: &mut Context<Self>) {
+        let hides = self.settings.read(cx).prefs().world.hide_in_menus;
+        let ours = !self.layer.read(cx).game_has_mouse();
+        let Some(CameraSession { menu, .. }) = &mut self.session else { return };
+        let was = menu.open();
+        let now = match (foreground::cursor().filter(|_| hides && !ours), seen) {
+            (None, _) if hides && ours => menu.pause(),
+            (None, _) => menu.add(None),
+            (Some(Cursor { shown, .. }), None) => menu.without_camera(shown),
+            (Some(Cursor { x, shown }), Some(&Projection { camera, focal, .. })) => {
+                menu.add(Some(Seen { camera, focal, cursor: x, shown }))
+            }
+        };
+        if now != was {
+            cx.emit(MenuChanged);
+        }
+    }
+
+    fn track(&mut self, cx: &mut Context<Self>) {
+        let seen = self.in_game.read(cx).scene().and_then(|scene| scene.project(&[], None));
+        self.watch_menu(seen.as_ref(), cx);
         let Some(session) = &mut self.session else { return };
         let Some(search) = &mut session.search else { return };
-        let Some(camera) = self.in_game.read(cx).scene().and_then(|scene| scene.camera()) else {
+        let Some(Projection { camera, .. }) = seen else {
             // Bridge torn frames, but don't keep showing a frozen position until the SDK starts a new search.
             search.missed = search.missed.saturating_add(1);
             if search.missed == 5 {

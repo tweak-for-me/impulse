@@ -125,7 +125,7 @@ impl Hud {
         let notes = cx.new(|cx| Notes::new(&layer, &docks, &TOASTS_DOCK, &maps, &runs, &settings, cx));
         let game_camera = cx.new(|cx| GameCamera::new(&layer, (&runs, &trainers), &settings, &notes, paths, cx));
         let world = cx.new(|cx| WorldPins::new(&layer, &maps, (&runs, &trainers), &settings, &game_camera, &notes, cx));
-        let glance = cx.new(|cx| Glance::new(&layer, docks.clone(), maps.clone(), notes, &world, &settings, cx));
+        let glance = cx.new(|cx| Glance::new(&layer, docks.clone(), maps.clone(), notes, (&game_camera, &world), &settings, cx));
         let minimap = cx.new(|cx| Minimap::new(live_map.clone(), cx));
         let nearby = cx.new(|cx| NearbyToast::new(maps.clone(), layer.clone(), true, cx));
         let track = cx.new(|cx| TrackStrip::new(maps.clone(), layer.clone(), true, cx));

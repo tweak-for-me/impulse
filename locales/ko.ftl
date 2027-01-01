@@ -1029,6 +1029,7 @@ world-grouping = 핀 묶기
 world-walls = 벽 너머 표시
 world-walls-help = 벽 뒤에서 핀이 보이는 정도입니다. 100%면 흐려지지 않습니다
 world-menus = 메뉴에서 숨기기
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = 밀도
 world-few = 적게
 world-normal = 보통

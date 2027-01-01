@@ -1018,6 +1018,7 @@ world-grouping = 合併標記
 world-walls = 牆後可見度
 world-walls-help = 標記在牆後的顯示程度，100% 表示不淡出
 world-menus = 在選單中隱藏
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = 密度
 world-few = 精簡
 world-normal = 一般

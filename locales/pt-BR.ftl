@@ -1124,6 +1124,7 @@ world-grouping = Agrupar marcadores
 world-walls = Atrás de paredes
 world-walls-help = Quanto do marcador aparece. 100% desativa o esmaecimento
 world-menus = Ocultar em menus
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = Densidade
 world-few = Poucos
 world-normal = Normal

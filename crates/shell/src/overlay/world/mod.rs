@@ -8,16 +8,14 @@ use std::time::Duration;
 
 use client::{
     bindings::Global,
-    camera::{Menu, Seen},
     map::{Place, world::Help},
 };
-use foreground::Cursor;
 use gpui_kit::{App, Context, Entity, Task};
-use model::{CanvasEvent, Frame, Map, Projection};
+use model::{CanvasEvent, Frame, Map};
 
 use super::{
     Layer, LetGo, Playing, Pressed,
-    camera::{GameCamera, WorldOpened},
+    camera::{GameCamera, MenuChanged, WorldOpened},
     cards::notes::Notes,
     in_game::{InGame, InGameEvent, WHEEL_LAYER},
 };
@@ -34,14 +32,14 @@ pub(super) use interaction::Hints;
 use interaction::{Display, Interaction, Wheel, aim};
 
 const WM_MOUSEMOVE: u32 = 0x200;
+const TICK: Duration = Duration::from_millis(50);
 const DRAW_EVERY: u32 = 5;
-const DRAW_INTERVAL: Duration = Menu::INTERVAL.saturating_mul(DRAW_EVERY);
+const DRAW_INTERVAL: Duration = TICK.saturating_mul(DRAW_EVERY);
 
 pub(super) struct WorldPins {
     game: WorldContext,
     drawing: Option<Drawing>,
     interaction: Interaction,
-    menu: Menu,
     redraw: bool,
 }
 
@@ -121,22 +119,23 @@ impl WorldPins {
             pins.reset(cx);
         })
         .detach();
+        cx.subscribe(camera, |pins, _, _: &MenuChanged, cx| pins.show(cx)).detach();
         cx.subscribe(runs, |pins, _, _: &GameEvent, cx| pins.sync_activation(cx)).detach();
         cx.observe(&live, |pins, _, cx| pins.sync_activation(cx)).detach();
         cx.observe(settings, |pins, _, cx| pins.sync_activation(cx)).detach();
         cx.subscribe(layer, |pins, _, playing: &Playing, cx| {
             if !matches!(playing, Playing::Front(_)) {
                 pins.cancel(cx);
-                pins.show(false, cx);
+                pins.show(cx);
             }
         })
         .detach();
         cx.subscribe(layer, |pins, _, &Pressed(action), cx| pins.press(action, cx)).detach();
         cx.subscribe(layer, |pins, _, &LetGo { acts }, cx| pins.release_wheel(acts, cx)).detach();
-        cx.observe(layer, |pins, _, cx| pins.show(false, cx)).detach();
+        cx.observe(layer, |pins, _, cx| pins.show(cx)).detach();
         cx.subscribe(layer, |pins, _, _: &model::Modifiers, cx| {
             if pins.hints().is_some() {
-                pins.show(false, cx);
+                pins.show(cx);
             }
         })
         .detach();
@@ -151,7 +150,7 @@ impl WorldPins {
             camera: camera.clone(),
             notes: notes.clone(),
         };
-        Self { game, drawing: None, interaction: Interaction::default(), menu: Menu::default(), redraw: false }
+        Self { game, drawing: None, interaction: Interaction::default(), redraw: false }
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
@@ -165,9 +164,6 @@ impl WorldPins {
 
     fn sync_activation(&mut self, cx: &mut Context<Self>) {
         let game = &self.game;
-        if game.runs.read(cx).live_game().is_none() {
-            self.menu = Menu::default();
-        }
         let on = game.settings.read(cx).prefs().world.shows_pins() && game.in_game.read(cx).opens_world(cx);
         game.maps.update(cx, |maps, cx| maps.set_standing(on, cx));
         let wanted = game.live.read(cx).placing(cx).filter(|_| on);
@@ -176,7 +172,6 @@ impl WorldPins {
         }
         let wanted = wanted.map(|(frame, tracker)| (frame.cloned(), tracker.clone()));
         self.reset(cx);
-        self.menu.add(None);
         self.drawing = wanted.map(|(frame, tracker)| self.open(frame, tracker, cx));
     }
 
@@ -187,62 +182,33 @@ impl WorldPins {
                 if pins.update(cx, |pins, cx| pins.tick(time == 0, cx)).is_err() {
                     break;
                 }
-                cx.background_executor().timer(Menu::INTERVAL).await;
+                cx.background_executor().timer(TICK).await;
             }
         });
         Drawing { frame, tracker, painter: None, expanded_pin: None, _lease: lease, _ticks: ticks }
     }
 
     fn tick(&mut self, due: bool, cx: &mut Context<Self>) {
-        let layer = self.game.layer.read(cx);
-        let watch =
-            self.game.settings.read(cx).prefs().world.hide_in_menus && self.interaction.idle() && layer.in_front() && !layer.is_over();
-        let hidden = self.menu.open();
-        if !watch {
-            self.menu.add(None);
-        }
-        if (due || self.redraw || hidden) && !self.menu.open() {
-            self.show(watch, cx);
-        } else if watch && self.sample_menu(cx) != hidden {
-            if let Some(scene) = self.game.in_game.read(cx).scene().filter(|_| !hidden) {
-                scene.clear();
-            }
-            // A menu-only sample has no projected pins. Draw on the next tick, not a second sample.
-            self.redraw = hidden;
-            self.publish(Display::Hidden, cx);
+        if (due || self.redraw) && !self.game.camera.read(cx).in_menu(cx) {
+            self.show(cx);
         }
     }
 
-    fn sample_menu(&mut self, cx: &App) -> bool {
-        let projection = self.game.in_game.read(cx).scene().and_then(|scene| scene.project(&[], None));
-        watch_menu(&mut self.menu, projection.as_ref())
-    }
-
-    fn show(&mut self, watch: bool, cx: &mut Context<Self>) {
+    fn show(&mut self, cx: &mut Context<Self>) {
         if !self.game.camera.read(cx).found() || self.game.layer.read(cx).is_over() {
             self.cancel(cx);
         }
         let game = &self.game;
-        let mut sampled = false;
+        let in_menu = game.camera.read(cx).in_menu(cx);
         let display = match &mut self.drawing {
             None => Display::Unavailable,
-            Some(_) if self.menu.open() => Display::Hidden,
-            Some(drawing) => {
-                let hide = |projection: Option<&Projection>| {
-                    sampled = true;
-                    watch && watch_menu(&mut self.menu, projection)
-                };
-                drawing.show(game, &self.interaction, hide, cx)
-            }
+            Some(_) if in_menu => Display::Hidden,
+            Some(drawing) => drawing.show(game, &self.interaction, cx),
         };
-        if matches!(display, Display::Unavailable)
+        if (in_menu || matches!(display, Display::Unavailable))
             && let Some(scene) = game.in_game.read(cx).scene()
         {
             scene.clear();
-        }
-        // The menu clock also ticks through a veil, a fresh atlas or a missing player.
-        if watch && !sampled {
-            self.sample_menu(cx);
         }
         let held = self.wheel().is_some();
         self.publish(display, cx);
@@ -254,7 +220,7 @@ impl WorldPins {
         match action {
             Global::PinThere if self.interaction.aiming() => self.interaction.end_aim(),
             Global::PinThere => {
-                if game.layer.read(cx).is_over() || self.wheel().is_some() {
+                if game.layer.read(cx).is_over() || self.wheel().is_some() || game.camera.read(cx).in_menu(cx) {
                     return;
                 }
                 if !game.settings.read(cx).prefs().world.shows_pins() {
@@ -276,7 +242,7 @@ impl WorldPins {
             _ if action == Global::PinWheel || Global::FOCUS.contains(&action) => {
                 // The wheel and direct shortcuts must not follow a neighbour between ticks.
                 let Some(place) = self.interaction.focused().cloned() else { return };
-                self.show(false, cx);
+                self.show(cx);
                 if self.interaction.focused() != Some(&place) {
                     return;
                 }
@@ -284,7 +250,7 @@ impl WorldPins {
             }
             _ => return,
         }
-        self.show(false, cx);
+        self.show(cx);
     }
 
     fn release_wheel(&mut self, acts: bool, cx: &mut Context<Self>) {
@@ -293,7 +259,7 @@ impl WorldPins {
         }
         let pick = if acts && self.game.layer.read(cx).in_front() {
             // Revalidate the held pin and its sectors before releasing the mouse.
-            self.show(false, cx);
+            self.show(cx);
             self.wheel().and_then(|wheel| wheel.pick)
         } else {
             None
@@ -310,7 +276,7 @@ impl WorldPins {
         self.apply_action(action, cx);
         // Editing needs its keys now. Other changes can use the next camera sample.
         if self.interaction.draft().is_some() {
-            self.show(false, cx);
+            self.show(cx);
         } else {
             self.redraw = true;
         }
@@ -343,10 +309,4 @@ impl WorldPins {
     pub fn sample(&self, cx: &App) -> Hints {
         Hints::sample(&self.game, cx)
     }
-}
-
-fn watch_menu(menu: &mut Menu, projection: Option<&Projection>) -> bool {
-    let Some(Cursor { x, shown }) = foreground::cursor() else { return menu.add(None) };
-    let Some(sample) = projection else { return menu.without_camera(shown) };
-    menu.add(Some(Seen { camera: sample.camera, focal: sample.focal, cursor: x, shown }))
 }

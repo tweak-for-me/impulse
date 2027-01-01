@@ -1129,6 +1129,7 @@ world-grouping = Групувати мітки
 world-walls = За стінами
 world-walls-help = Наскільки видно мітку. 100% вимикає прозорість
 world-menus = Ховати в меню
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = Скільки показувати
 world-few = Мало
 world-normal = Звичайно

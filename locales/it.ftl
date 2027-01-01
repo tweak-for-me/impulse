@@ -1108,6 +1108,7 @@ world-grouping = Raggruppa pin
 world-walls = Dietro i muri
 world-walls-help = Quanto è visibile un pin. 100% disattiva la dissolvenza
 world-menus = Nascondi nei menu
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = Densità
 world-few = Pochi
 world-normal = Normale

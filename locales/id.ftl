@@ -1029,6 +1029,7 @@ world-grouping = Kelompokkan pin
 world-walls = Di balik tembok
 world-walls-help = Seberapa jelas pin terlihat. 100% menonaktifkan efek pudar
 world-menus = Sembunyikan di menu
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = Kepadatan
 world-few = Sedikit
 world-normal = Normal

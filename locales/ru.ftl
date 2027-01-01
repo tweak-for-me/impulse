@@ -1138,6 +1138,7 @@ world-grouping = Группировать точки
 world-walls = За стенами
 world-walls-help = Насколько видна точка. При 100% она не тускнеет
 world-menus = Скрывать в меню
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = Сколько показывать
 world-few = Мало
 world-normal = Обычно

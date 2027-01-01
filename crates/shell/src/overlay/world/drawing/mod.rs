@@ -32,13 +32,7 @@ use painter::{Beside, Shown, pose};
 const SLACK: f32 = 1.;
 
 impl Drawing {
-    pub(super) fn show(
-        &mut self,
-        game: &WorldContext,
-        interaction: &Interaction,
-        hide: impl FnOnce(Option<&Projection>) -> bool,
-        cx: &App,
-    ) -> Display {
+    pub(super) fn show(&mut self, game: &WorldContext, interaction: &Interaction, cx: &App) -> Display {
         let (in_game, layer) = (game.in_game.read(cx), game.layer.read(cx));
         let Some(scene) = in_game.scene() else { return Display::Unavailable };
         if in_game.veiled() {
@@ -84,10 +78,6 @@ impl Drawing {
             let points: Vec<_> = pins.iter().map(|pin| pin.at).collect();
             scene.project(&points, body)
         };
-        if hide(projection.as_ref()) {
-            scene.clear();
-            return Display::Hidden;
-        }
         let aims = !interaction.aiming() && layer.in_front() && !layer.is_over() && game.camera.read(cx).found();
         let aim = aims.then(|| crosshair(size));
         let layout = Layout { size, scale: painter.pin_scale, settings, aim };

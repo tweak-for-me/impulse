@@ -22,6 +22,7 @@ use overlay_window::{Area, HWND, ID3D11Device, place};
 
 use super::{
     Layer, Playing,
+    camera::{GameCamera, MenuChanged},
     cards::notes::Notes,
     docks::{self, Docks, Spec},
     in_game::{GLANCE_LAYER, InGame, InGameEvent, KEYS_LAYER, NEARBY_LAYER, TOASTS_LAYER, TRACKING_LAYER, WHEEL_LAYER},
@@ -114,6 +115,7 @@ pub(super) struct Glance {
     nearby: Entity<Nearby>,
     notes: Entity<Notes>,
     world: Entity<WorldPins>,
+    camera: Entity<GameCamera>,
     // The toast's MARK FOUND key.
     layer: Entity<Layer>,
     playing: Playing,
@@ -141,7 +143,7 @@ impl Glance {
         docks: Entity<Docks>,
         maps: Entity<Maps>,
         notes: Entity<Notes>,
-        world: &Entity<WorldPins>,
+        (camera, world): (&Entity<GameCamera>, &Entity<WorldPins>),
         settings: &Entity<Settings>,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -188,6 +190,7 @@ impl Glance {
         wakes(&docks, cx);
         wakes(&rail, cx);
         wakes(world, cx);
+        cx.subscribe(camera, |glance, _, _: &MenuChanged, _| glance.wake()).detach();
         cx.subscribe(&in_game, |glance, _, event: &InGameEvent, _| {
             match event {
                 // A new canvas is bound anew; a gone one's frame callback draws nothing.
@@ -219,6 +222,7 @@ impl Glance {
             nearby,
             notes,
             world: world.clone(),
+            camera: camera.clone(),
             layer: layer.clone(),
             playing: Playing::Idle,
             following: false,
@@ -305,6 +309,10 @@ impl Glance {
         let route = if frame_size.is_some() { Route::Game } else { Route::Over };
         // Under Wine nothing goes over the game.
         let allowed = !self.refused && (route == Route::Game || !client::wine());
+        // The map follows on: the panes come back as they would have been.
+        if self.camera.read(cx).in_menu(cx) {
+            return self.pause_atlas(cx);
+        }
         if let Some(game) = game.filter(|_| allowed && visible.contains(&true)) {
             // A window without a place is followed until it has one.
             let layout = self.layout(game, frame_size, visible, cx)?;

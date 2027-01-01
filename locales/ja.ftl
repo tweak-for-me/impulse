@@ -1018,6 +1018,7 @@ world-grouping = ピンをまとめる
 world-walls = 壁越し表示
 world-walls-help = 壁越しのピンの見え方。100%で透過OFF
 world-menus = メニュー中は非表示
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = 表示密度
 world-few = 少なめ
 world-normal = 標準

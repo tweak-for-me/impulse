@@ -33,7 +33,7 @@ pub(in crate::overlay::world) fn request(pins: &mut WorldPins, place: bool, cx: 
             let placed = matches!(surface, Surface::Point(at) if place && ground.is_some_and(|ground| put(pins, &ground, at, cx)));
             if placed || unsupported {
                 pins.interaction.end_aim();
-                pins.show(false, cx);
+                pins.show(cx);
             }
             if unsupported || place && !placed {
                 pins.game.notes.update(cx, |notes, cx| notes.world_nowhere(unsupported.then_some(key::OVERLAY_WORLD_NO_DEPTH), cx));

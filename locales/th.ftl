@@ -1032,6 +1032,7 @@ world-grouping = รวมหมุด
 world-walls = หลังกำแพง
 world-walls-help = ความชัดของหมุด ค่า 100% จะไม่จาง
 world-menus = ซ่อนในเมนู
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = ความหนาแน่น
 world-few = น้อย
 world-normal = ปกติ

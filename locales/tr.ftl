@@ -1072,6 +1072,7 @@ world-grouping = İşaretleri grupla
 world-walls = Duvar arkası
 world-walls-help = İşaretin ne kadar görüneceği. %100 soluklaşmayı kapatır
 world-menus = Menülerde gizle
+# world-menus-help = The pins, the minimap and the notes go while the game's menu is open
 world-density = Yoğunluk
 world-few = Az
 world-normal = Normal
