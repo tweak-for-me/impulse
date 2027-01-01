@@ -243,6 +243,18 @@ mod tests {
     const HERE: [f64; 3] = [0., 0., 7.];
 
     #[test]
+    fn new_pin_numbers_do_not_repeat_after_deletion() {
+        let mut saved = Saved::default();
+        let [first, second] = [(); 2].map(|_| saved.add_pin(CENTER, None, String::new(), None));
+        saved.delete_pin(&first);
+        assert_eq!(saved.numbered_pin(&second).unwrap().0, 2);
+        let next = saved.next_pin_number();
+        let third = saved.add_pin(CENTER, None, String::new(), None);
+        assert_eq!(next, 3);
+        assert_eq!(saved.numbered_pin(&third).unwrap().0, next);
+    }
+
+    #[test]
     fn only_the_originating_game_can_project_a_pin_or_use_its_height() {
         let (a, b) = (tied("a", 0.5), tied("b", -0.5));
         let mut saved = Saved::default();

@@ -69,7 +69,7 @@ pub struct Card {
     // An action pressed once that waits for the second press.
     confirm: Option<Confirm>,
     near_open: bool,
-    copied: bool,
+    copied: Option<Task<()>>,
     form: Form,
     clip: Option<Clip>,
     details: Details,
@@ -78,7 +78,6 @@ pub struct Card {
     stale: Vec<Arc<RenderImage>>,
     // As last laid out: the map's, which the card spans and the lightbox fills.
     bounds: Bounds<Pixels>,
-    _flash: Task<()>,
 }
 
 impl Card {
@@ -113,14 +112,13 @@ impl Card {
             photo: false,
             confirm: None,
             near_open: false,
-            copied: false,
+            copied: None,
             form,
             clip: None,
             details: Details::default(),
             images: Images::default(),
             stale: Vec::new(),
             bounds: Bounds::default(),
-            _flash: Task::ready(()),
         }
     }
 
@@ -133,6 +131,9 @@ impl Card {
     }
 
     fn board_event(&mut self, board: &Entity<Board>, event: &BoardEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(event, BoardEvent::Selected | BoardEvent::Installed { .. }) {
+            self.copied = None;
+        }
         match event {
             // Pin indexes may point elsewhere in a fresher copy; the open pin stays, found by id.
             BoardEvent::Installed { .. } => {

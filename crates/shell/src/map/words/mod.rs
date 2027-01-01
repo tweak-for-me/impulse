@@ -2,12 +2,16 @@
 
 mod reading;
 
-use client::map::state::Layers;
-use gpui_kit::App;
+use client::map::state::{Layers, UserPin};
+use gpui_kit::{App, SharedString};
+use i18n::Arg;
 use model::{Group, Map, Pin, Region};
 use rustc_hash::FxHashMap;
 
-use crate::ui::{key, text::t};
+use crate::ui::{
+    key,
+    text::{t, tf},
+};
 pub use reading::{Reading, reading};
 
 /// A game position: X, Y and Z, each as `number` writes it.
@@ -57,9 +61,26 @@ pub(super) fn named_regions(map: &Map) -> Vec<(&Region, Vec<String>)> {
     regions
 }
 
+pub(super) fn mark_name(number: usize, mark: &UserPin, cx: &App) -> SharedString {
+    if mark.name.trim().is_empty() {
+        tf(cx, key::MAP_PIN_NAME, &[("number", Arg::Str(&number.to_string())), ("count", Arg::Num(number as f64))])
+    } else {
+        mark.name.clone().into()
+    }
+}
+
+/// Personal and pack notes are literal text, not markdown.
+pub(super) fn note_preview(mark: &UserPin) -> SharedString {
+    first_line(&mark.description).to_owned().into()
+}
+
+fn first_line(text: &str) -> &str {
+    text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default()
+}
+
 /// The first paragraph of markdown as plain text.
 pub(super) fn plain(markdown: &str) -> String {
-    let mut rest = markdown.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default();
+    let mut rest = first_line(markdown);
     // Links keep their text.
     let mut text = String::new();
     while let Some(at) = rest.find("](") {

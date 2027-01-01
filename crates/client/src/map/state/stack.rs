@@ -97,8 +97,9 @@ impl Preset {
         self.pins.get(at).filter(|pin| !pin.deleted && &*pin.id == id).map(|_| at)
     }
 
-    fn pin(&self, id: &str) -> Option<&UserPin> {
-        Some(&self.pins[self.slot(id)?])
+    fn numbered_pin(&self, id: &str) -> Option<(usize, &UserPin)> {
+        let at = self.slot(id)?;
+        Some((at + 1, &self.pins[at]))
     }
 }
 
@@ -174,14 +175,28 @@ impl Saved {
     }
 
     pub fn pin(&self, id: &str) -> Option<&UserPin> {
-        if self.original { self.mine.pin(id) } else { self.enabled_pin(id) }
+        self.numbered_pin(id).map(|(_, pin)| pin)
+    }
+
+    /// Deleted pins keep their slots when another is appended.
+    pub fn next_pin_number(&self) -> usize {
+        self.mine.pins.len() + 1
+    }
+
+    /// The pin's number in its own layer, independent of search, groups and distance.
+    pub fn numbered_pin(&self, id: &str) -> Option<(usize, &UserPin)> {
+        if self.original { self.mine.numbered_pin(id) } else { self.enabled_layer(id)?.numbered_pin(id) }
     }
 
     /// A comparison changes what the desktop shows, not the places other screens can act on.
     pub(in crate::map) fn enabled_pin(&self, id: &str) -> Option<&UserPin> {
+        self.enabled_layer(id)?.numbered_pin(id).map(|(_, pin)| pin)
+    }
+
+    fn enabled_layer(&self, id: &str) -> Option<&Preset> {
         match pack_of(id) {
-            None => self.mine.pin(id),
-            Some(pack) if self.pack_on(pack) => self.pack(pack)?.layer.pin(id),
+            None => Some(&self.mine),
+            Some(pack) if self.pack_on(pack) => Some(&self.pack(pack)?.layer),
             Some(_) => None,
         }
     }

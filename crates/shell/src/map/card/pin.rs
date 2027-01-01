@@ -93,11 +93,10 @@ impl Card {
             .cursor_pointer()
             .hover(move |style| style.border_color(hover_stroke))
             .child(text(Text::Code, position_text(position, whole, cx), cx).flex_1().text_color(tk.color.text_3))
-            .child(text(Text::Tag, t(cx, if self.copied { key::MAP_COPIED } else { key::MAP_COPY }), cx).text_color(if self.copied {
-                tk.color.accent.ink
-            } else {
-                tk.color.text_3
-            }));
+            .child(
+                text(Text::Tag, t(cx, if self.copied.is_some() { key::MAP_COPIED } else { key::MAP_COPY }), cx)
+                    .text_color(if self.copied.is_some() { tk.color.accent.ink } else { tk.color.text_3 }),
+            );
         control(row, Aria::Button, t(cx, key::MAP_COPY), cx)
             .on_press(cx.listener(move |card, _, _, cx| card.copy_position(position, whole, cx)))
     }
@@ -105,8 +104,7 @@ impl Card {
     /// Copied as shown: `number` writes each axis.
     pub(super) fn copy_position(&mut self, position: [f64; 3], number: fn(f64) -> String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(position_text(position, number, cx)));
-        self.copied = true;
-        self._flash = flash(cx, |card| card.copied = false);
+        self.copied = Some(flash(cx, |card| card.copied = None));
         cx.notify();
     }
 

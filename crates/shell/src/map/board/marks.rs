@@ -53,7 +53,7 @@ impl Board {
     /// MY PIN N, after the user's pins there are, in the group a new pin goes to, which shows; its card opens only on
     /// screen.
     pub fn add_mark(&mut self, at: Point, position: Option<[f64; 3]>, bring: bool, cx: &mut Context<Self>) -> Rc<str> {
-        let name = tf(cx, key::MAP_PIN_NAME_NEW, &[("number", Arg::Num((self.saved.my_pins().count() + 1) as f64))]);
+        let name = tf(cx, key::MAP_PIN_NAME_NEW, &[("number", Arg::Num(self.saved.next_pin_number() as f64))]);
         let group = self.new_pin_group();
         let map = self.map.ready().cloned();
         let saved = self.content_mut(cx);

@@ -33,7 +33,7 @@ use crate::{
         packs::pack_badge,
         plain,
         screen::MapScreen,
-        words::Reading,
+        words::{Reading, mark_name, note_preview},
     },
     ui::{
         key, line_height,
@@ -274,11 +274,11 @@ impl Sidebar {
 
 fn snippet<'a>(words: &'a mut FxHashMap<Place, Words>, map: &Map, board: &Board, place: &Place) -> &'a mut Words {
     words.entry(place.clone()).or_insert_with(|| {
-        let description = match place {
-            Place::Map(index) => &map.pins[*index].description,
-            Place::Mine(id) => board.saved.pin(id).map_or("", |pin| &pin.description),
+        let about = match place {
+            Place::Map(index) => plain(&map.pins[*index].description).into(),
+            Place::Mine(id) => board.saved.pin(id).map(note_preview).unwrap_or_default(),
         };
-        Words { about: plain(description).into(), far: None }
+        Words { about, far: None }
     })
 }
 
@@ -309,14 +309,14 @@ fn row(map: &Map, board: &Board, place: &Place, cx: &App) -> Option<Row> {
             Row { name: pin.name.clone().into(), found, hidden, face: Some(Face::Map(pin.group)), color, selected, badge }
         }
         Place::Mine(id) => {
-            let pin = board.saved.pin(id)?;
+            let (number, pin) = board.saved.numbered_pin(id)?;
             let badge = match pack_of(id).and_then(|pack| board.saved.pack(pack)) {
                 Some(pack) => pack_badge(pack),
                 None => div().flex_none().h(px(CHECK)).mt(px(2.)).flex().items_center().child(mine_dot(cx)).into_any_element(),
             };
             let (face, color) = (board.layers.face_of(pin).cloned(), board.layers.color_of(pin));
             let found = board.saved.found_mine(pin);
-            Row { name: pin.name.clone().into(), found, hidden: false, face, color, selected, badge: Some(badge) }
+            Row { name: mark_name(number, pin, cx), found, hidden: false, face, color, selected, badge: Some(badge) }
         }
     })
 }

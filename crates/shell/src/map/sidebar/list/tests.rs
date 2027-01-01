@@ -43,6 +43,7 @@ fn totals_cover_every_page_and_only_order_changes_with_a_fix() {
     board.player = Some(Fix { position: [ids.len() as f64, 0., 0.], bearing: None, height: true });
     results.order(&board, true);
     assert_eq!(results.selected(&board, SHOWN), Some(0));
+    assert_eq!(board.saved.numbered_pin(last).unwrap().0, ids.len());
     results.order(&board, false);
     assert_eq!(results.selected(&board, SHOWN), None);
 
@@ -114,6 +115,17 @@ fn search_intersects_the_view_across_groups_loose_pins_and_bulk_actions() {
     assert!(!board.listing(&map).shows(1));
     Rc::make_mut(&mut board.saved).view_mut().toggle_pins();
     assert!(Results::new(&map, &board).places.is_empty());
+}
+
+#[test]
+fn personal_notes_keep_literal_markup_in_the_preview() {
+    let map = blank();
+    let mut board = Board::new(Paths::new(""), PathBuf::new());
+    let saved = Rc::make_mut(&mut board.saved);
+    let id = saved.add_pin(Point { x: 0., y: 0. }, None, String::new(), None);
+    saved.edit_pin(&id, PinEdit::Description("\n Lift #2 > [A]*\nNext floor".into()));
+    let mut words = FxHashMap::default();
+    assert_eq!(snippet(&mut words, &map, &board, &Place::Mine(id)).about, "Lift #2 > [A]*");
 }
 
 #[test]

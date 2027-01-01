@@ -8,7 +8,7 @@ use client::map::{
     nearby::{Settings, nearest},
     state::Saved,
 };
-use gpui_kit::{Context, Entity, EntityId, Hsla, SharedString, Task, rgb};
+use gpui_kit::{App, Context, Entity, EntityId, Hsla, SharedString, Task, rgb};
 use model::{Map, Point, Ref};
 
 use super::{Place, candidates, plane};
@@ -17,6 +17,7 @@ use crate::{
     map::{
         board::{Board, BoardEvent, Pinned, Spot},
         plain,
+        words::{mark_name, note_preview},
     },
 };
 
@@ -98,7 +99,7 @@ impl Nearby {
             let listing = board.listing(map);
             let here = map.frame.as_ref().zip(board.player()).map(|(frame, player)| (frame, frame.to_map(player)));
             let place = toast.spot.pin.place(map).filter(listing.unfound());
-            let near = place.and_then(|place| toast_of(board, map, id, place));
+            let near = place.and_then(|place| toast_of(board, map, id, place, cx));
             match near.filter(|toast| here.is_none_or(|(frame, here)| frame.apart(here, toast.at) <= self.settings.radius.into())) {
                 Some(toast) => {
                     if let Some(told) = self.told.iter_mut().find(|told| told.spot == toast.spot) {
@@ -192,7 +193,7 @@ impl Nearby {
             let fresh = |place: &Place| !told.iter().any(|told| told.spot.map == *id && told.spot.pin.is(map, place));
             let pins = candidates(map, frame, board.saved.pins(), true);
             let near = nearest(frame, here, radius, pins, |place| fresh(place) && unfound(place));
-            near.and_then(|place| toast_of(board, map, id, place))
+            near.and_then(|place| toast_of(board, map, id, place, cx))
         };
         let Some(toast) = next else { return self.dismiss(cx) };
         self.told.push(Told { spot: toast.spot.clone(), at: toast.at });
@@ -227,9 +228,9 @@ pub(super) fn group_name(board: &Board, map: &Map, place: &Place) -> Option<Shar
 }
 
 /// What the toast says of `place`, as the board has it now; none for the user's pin gone.
-fn toast_of(board: &Board, map: &Map, id: &Ref, place: Place) -> Option<Toast> {
+fn toast_of(board: &Board, map: &Map, id: &Ref, place: Place, cx: &App) -> Option<Toast> {
     let group = group_name(board, map, &place);
-    let about = |text: &str| Some(plain(text)).filter(|text| !text.trim().is_empty()).map(SharedString::from);
+    let about = |text: SharedString| (!text.is_empty()).then_some(text);
     let pin = place.pinned(map);
     let (face, at, position) = match place {
         Place::Map(index) => {
@@ -239,18 +240,18 @@ fn toast_of(board: &Board, map: &Map, id: &Ref, place: Place) -> Option<Toast> {
                 group,
                 color: rgb(map.categories[pin.group.0].color).into(),
                 picture: pin.image.as_ref().map(|image| Picture::Url(image.preview.clone().into())),
-                description: about(&pin.description),
+                description: about(plain(&pin.description).into()),
             };
             (face, pin.at, pin.position)
         }
         Place::Mine(id) => {
-            let pin = board.saved.pin(&id)?;
+            let (number, pin) = board.saved.numbered_pin(&id)?;
             let face = Face {
-                name: pin.name.clone().into(),
+                name: mark_name(number, pin, cx),
                 group,
                 color: rgb(pin.color).into(),
                 picture: pin.media.iter().find(|name| !media::is_clip(name)).map(|name| Picture::Kept(name.as_str().into())),
-                description: about(&pin.description),
+                description: about(note_preview(pin)),
             };
             (face, plane(pin.at), pin.position_on(map))
         }

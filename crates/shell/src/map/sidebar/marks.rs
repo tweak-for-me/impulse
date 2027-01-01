@@ -2,9 +2,8 @@
 
 use std::rc::Rc;
 
-use client::map::state::{UserPin, View};
-use gpui_kit::{AnyElement, App, Context, ElementId, IntoElement, MouseButton, SharedString, component::v_flex, div, hash, prelude::*, px};
-use i18n::Arg;
+use client::map::state::View;
+use gpui_kit::{AnyElement, Context, ElementId, IntoElement, MouseButton, SharedString, component::v_flex, div, hash, prelude::*, px};
 use tweak_ui::{
     Text, tokens,
     widgets::{ListBox, Press, checkbox, clipped, hint, list_option},
@@ -19,11 +18,9 @@ use crate::{
     map::{
         board::{Board, Place},
         markers::legible,
+        words::mark_name,
     },
-    ui::{
-        key,
-        text::{t, tf},
-    },
+    ui::{key, text::t},
 };
 
 type Ids = Rc<[Rc<str>]>;
@@ -84,9 +81,9 @@ impl Sidebar {
             cx.processor(move |sidebar, index: usize, window, cx| {
                 let board = sidebar.board.read(cx);
                 let id = pins[index].clone();
-                let Some(mark) = board.saved.pin(&id) else { return div().id("gone") };
+                let Some((number, mark)) = board.saved.numbered_pin(&id) else { return div().id("gone") };
                 let tk = tokens(cx);
-                let label = title(index, mark, cx);
+                let label = mark_name(number, mark, cx);
                 let color = legible(board.layers.color_of(mark), cx);
                 let glyph = sidebar.images.glyph(board.icon(board.layers.face_of(mark), cx), color, ICON, window, cx);
                 list_option("map-mark", label.clone(), current == Some(index), cx)
@@ -106,15 +103,5 @@ impl Sidebar {
             }),
         )
         .into_any_element()
-    }
-}
-
-/// An unnamed mark goes by its place in the list.
-fn title(index: usize, mark: &UserPin, cx: &App) -> SharedString {
-    if mark.name.trim().is_empty() {
-        let number = (index + 1).to_string();
-        tf(cx, key::MAP_PIN_NAME, &[("number", Arg::Str(&number)), ("count", Arg::Num((index + 1) as f64))])
-    } else {
-        mark.name.clone().into()
     }
 }

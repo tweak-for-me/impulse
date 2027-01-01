@@ -34,6 +34,7 @@ use crate::{
         groups::{GroupPicker, IconPicker, icon_name, swatches, worn},
         kind,
         markers::{MarkerPalette, ink, legible},
+        words::mark_name,
     },
     ui::{
         assets::Icon,
@@ -190,11 +191,11 @@ impl Card {
             let name = t(cx, label);
             text_field(field, name.clone()).dense().prefix(name).flex_1().min_w_0()
         });
-        let (glyph, ink) = if self.copied { (Icon::Check, tk.color.accent.ink) } else { (Icon::Copy, tk.color.text_3) };
+        let (glyph, ink) = if self.copied.is_some() { (Icon::Check, tk.color.accent.ink) } else { (Icon::Copy, tk.color.text_3) };
         // What was typed counts first: the press may come before the field's blur.
         let copy = icon_button(
             "mark-copy",
-            t(cx, if self.copied { key::MAP_COPIED } else { key::MAP_COPY }),
+            t(cx, if self.copied.is_some() { key::MAP_COPIED } else { key::MAP_COPY }),
             icon(glyph.path(), 14., ink),
             field_height(cx),
             cx,
@@ -211,7 +212,7 @@ impl Card {
     }
 
     pub(super) fn mark_card(&mut self, map: &Map, board: &Board, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        let mark = board.open_mark()?;
+        let (number, mark) = board.saved.numbered_pin(board.selected_mark()?)?;
         let (group, color) = (board.layers.group_of(mark), board.layers.color_of(mark));
         let pack = pack_of(&mark.id).and_then(|pack| board.saved.pack(pack));
         let mark_ink = rgb(ink(color, MarkerPalette::of(cx)));
@@ -228,7 +229,7 @@ impl Card {
         let face = (badge(color, glyph, cx), line);
         let parts = match pack {
             None => self.mark_parts(map, board, mark, face, window, cx),
-            Some(_) => self.pack_pin_parts(map, mark, face, cx),
+            Some(_) => self.pack_pin_parts(map, number, mark, face, cx),
         };
         let foot = self.foot(&Place::Mine(mark.id.clone()), map, board, cx);
         Some(self.frame("mark-card", parts, foot, cx))
@@ -268,9 +269,17 @@ impl Card {
     }
 
     /// A pack's pin as its pack has it, and MAKE MY OWN COPY to change it.
-    fn pack_pin_parts(&self, map: &Map, mark: &UserPin, (face, line): (Div, SharedString), cx: &Context<Self>) -> Vec<AnyElement> {
+    fn pack_pin_parts(
+        &self,
+        map: &Map,
+        number: usize,
+        mark: &UserPin,
+        (face, line): (Div, SharedString),
+        cx: &Context<Self>,
+    ) -> Vec<AnyElement> {
         let tk = tokens(cx);
-        let head = head(self.mark_picture(mark, false, cx), face, title(name(mark.name.clone(), cx), line, cx), self.close_button(cx), cx);
+        let caption = title(name(mark_name(number, mark, cx), cx), line, cx);
+        let head = head(self.mark_picture(mark, false, cx), face, caption, self.close_button(cx), cx);
         let position = mark.position_on(map);
         let about = (position.is_some() || !mark.description.is_empty() || !mark.media.is_empty()).then(|| {
             let description =
