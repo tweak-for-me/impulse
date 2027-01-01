@@ -20,8 +20,6 @@ pub struct Standing {
     pub name: SharedString,
     /// In the coordinates of the map's places; at the player's height when the map does not tell its own.
     pub at: [f64; 3],
-    /// Uses the player's height.
-    pub level: bool,
     /// Along the ground, in metres.
     pub distance: f64,
     pub marker: Marker,
@@ -100,15 +98,7 @@ impl LiveMap {
             if name.as_str() != to.name {
                 *name = SharedString::new(to.name);
             }
-            Some(Standing {
-                place: place.clone(),
-                name: name.clone(),
-                at,
-                level: to.position.is_none(),
-                distance: frame.apart(here, frame.to_map(at)),
-                marker,
-                face,
-            })
+            Some(Standing { place: place.clone(), name: name.clone(), at, distance: frame.apart(here, frame.to_map(at)), marker, face })
         };
         let mut chosen = self.chosen.borrow_mut();
         let (first, nearby) = if let Some((place, _)) = draft {

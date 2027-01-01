@@ -161,7 +161,6 @@ mod tests {
             place: Place::Map(0),
             name: "".into(),
             at: [0.; 3],
-            level: false,
             distance: 0.,
             marker: Marker { fill: 0, look: Look::Plain, found, level: None },
             face: None,

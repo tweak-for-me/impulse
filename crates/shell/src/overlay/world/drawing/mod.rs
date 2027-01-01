@@ -115,7 +115,7 @@ impl Drawing {
             .map(|spot| {
                 let (pin, anchor) = (&pins[spot.pin].pin, &pins[spot.place]);
                 let aimed = Some(spot.pin) == focused;
-                let fades = settings.fades() && !aimed && !pin.tracked() && !pin.level;
+                let fades = settings.fades() && !aimed && !pin.tracked();
                 let slack = if fades { units.span(SLACK) } else { 0. };
                 Shown { pin, at: anchor.at, aimed, slack, spot, stands: anchor.projected.body.is_some() }
             })
