@@ -48,7 +48,7 @@ impl MapView {
                 .tipped()
         };
         let sidebar = switch(Side::Places, "map-sidebar", key::MAP_SIDEBAR, Icon::Sidebar, key::MAP_SIDEBAR_KEY);
-        let pins = anchor(anchor::MAP_PINS, switch(Side::Pins, "map-pins", key::OVERLAY_WORLD, Icon::Standing, key::WORLD_SIDEBAR_KEY));
+        let pins = anchor(anchor::MAP_PINS, switch(Side::Pins, "map-pins", key::WORLD_TITLE, Icon::Camera, key::WORLD_SIDEBAR_KEY));
         let bar = bar(Edge::Bottom, cx)
             .h(px(44.))
             .flex_none()

@@ -89,7 +89,7 @@ impl Maps {
             teleports: board.teleports(map),
             at: at.map(|p| (p.x, p.y)),
             bearing: fix.and_then(|fix| fix.bearing).filter(|bearing| bearing.fresh).map(|bearing| bearing.angle),
-            height: fix.is_some_and(|fix| fix.height),
+            height: board.can_teleport_to_plane(map),
             route: board.route_id,
             target: target.as_ref().map(|(id, _)| *id),
             distance: target.and_then(|(_, pin)| board.course(&pin)).map(|course| course.distance),

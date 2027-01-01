@@ -19,7 +19,7 @@ impl Maps {
         let allowed = match action {
             Global::PinFound => writable(),
             Global::PinTrack => !pin.found || live.is_tracked(place),
-            Global::PinTravel => live.live_landing(place, cx).is_some(),
+            Global::PinTravel => live.can_teleport_live(place, cx),
             Global::PinEdit => matches!(place, Place::Mine(id) if pack_of(id).is_none()) && writable(),
             // Entering the overlay opens the live game's page.
             Global::PinShow => true,

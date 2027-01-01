@@ -1004,8 +1004,17 @@ world-save-help = บันทึกตำแหน่งใหม่
 world-cancel-help = ปล่อยหมุดไว้ที่เดิม
 world-delete-help = กดสองครั้ง
 world-sidebar-key = Ctrl P
-world-off = ดูหมุดของแผนที่ในเกมได้โดยตรง พร้อมชื่อและระยะทางของแต่ละหมุด
-world-turn-on = เปิดใช้
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = แสดงหมุด
 world-show-help = แสดงหรือซ่อนหมุดในเกม
 world-style = รูปแบบ
@@ -1051,6 +1060,7 @@ world-names-help = ใกล้คือภายใน 20 ม.
 world-level-help = วางไว้ที่ระดับความสูงของคุณ
 world-aim-help = หากตัวละครของคุณบังจุดกึ่งกลาง
 world-behind-help = อัตโนมัติจะจับระยะให้เองเมื่อยืนนิ่งแล้วหันมองรอบๆ ตั้งค่าเองได้หากลูกศรไม่ตรง
+# outdated, English now: Camera and pins
 overlay-world = หมุดในโลก
 overlay-world-radius = รัศมี
 overlay-world-most = จำนวนหมุดพร้อมกัน
@@ -1066,6 +1076,7 @@ overlay-world-looks = กล้อง: กำลังค้นหา
 overlay-world-sees = กล้อง: พบแล้ว
 overlay-world-unfound = ไม่พบกล้อง
 overlay-world-off = หมุดในโลกปิดอยู่
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → แผนที่ → หมุดในโลก
 overlay-world-turn = หันมองรอบๆ สักครู่
 overlay-world-found = พบกล้องแล้ว
@@ -1586,7 +1597,9 @@ tour-onboarding-help = ติดปัญหา? ทัวร์แนะนำ�
 tour-map-title = แผนที่
 tour-map-view = เลือกสิ่งที่จะให้แผนที่แสดงที่นี่ หรือบันทึกตัวกรองที่ตั้งไว้เป็นมุมมองเพื่อกลับมาดูได้ในคลิกเดียว แพ็กอาจมีมุมมองของตัวเองติดมาด้วย
 tour-map-menus = คลิกขวาที่แถวเพื่อแสดงเฉพาะกลุ่มนั้น ทำเครื่องหมายว่าพบหมุดทั้งหมด หรือแก้ไขกลุ่มที่คุณสร้าง คลิกขวาบนแผนที่เพื่อปักหมุดของคุณเอง หรือเทเลพอร์ตไปตรงจุดนั้นหากเทรนเนอร์รองรับ
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = หมุดของแผนที่แสดงในเกมได้โดยตรง ปุ่มนี้ใช้เปิดการตั้งค่าของหมุด และกด Ctrl P เพื่อเปิดได้ด้วย
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = เปิดใช้ที่นี่ หลังจากนั้นแผงนี้จะปรับรูปแบบและระยะทางได้ด้วย
 tour-map-layers = เปลี่ยนสไตล์แผนที่และเลือกสิ่งที่จะแสดง
 tour-map-more = เมนูนี้รวมการปักหมุดตรงจุดที่ยืนอยู่ แพ็ก และปุ่มลัดของแผนที่ เปิดเมนูเพื่อไปต่อ

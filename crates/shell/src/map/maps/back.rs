@@ -19,9 +19,11 @@ impl Maps {
     pub fn teleport_back(&mut self, cx: &mut Context<Self>) {
         let Some(trainer) = self.runs.read(cx).live_run().and_then(|(_, run)| run.trainer) else { return };
         let Some(back) = self.back.filter(|back| trainer.tracker.as_ref().map(Entity::entity_id) == Some(back.run)) else { return };
+        let Some(permit) = trainer.begin_teleport() else { return };
         let session = trainer.session;
         let epoch = Arc::downgrade(&self.epoch);
         cx.spawn(async move |maps, cx| {
+            let _permit = permit;
             if let Err(e) = session.teleport(back.from, &move || epoch.strong_count() > 0).await {
                 return log::warn!("teleport back: {e:#}");
             }

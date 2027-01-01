@@ -235,6 +235,15 @@ impl Maps {
         self.board.read(cx).is_open()
     }
 
+    /// The open map can use a different coordinate system than the minimap.
+    pub fn follows_camera(&self, cx: &App) -> Option<bool> {
+        let board = self.board.read(cx);
+        if board.awaits_camera() {
+            return board.tracker()?.read(cx).follows_camera();
+        }
+        board.fix().map(|fix| fix.camera)
+    }
+
     pub fn live_map(&self) -> &Entity<LiveMap> {
         &self.live_map
     }

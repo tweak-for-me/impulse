@@ -1,5 +1,5 @@
 ## 最初のピンを表示する
-<!-- en: see-your-first-pin 49e06376 -->
+<!-- en: see-your-first-pin 49e06376 outdated -->
 
 1. 現在地を取得できるトレーナー付きでImpulseからゲームを起動し、セーブデータを読み込みます。[トレーナーやマップがない場合](Pins-in-the-game.md#which-way-fits-my-game)
 2. **Ctrl+Shift+O** でオーバーレイを開きます。**マップ** を開き、マップタブ横の **ワールド内ピン** をクリックして **ONにする** を選びます。
@@ -11,7 +11,7 @@
 同じパネルで、ピンの見た目・表示距離・表示数をプレビューできます。**ゲーム内で確認** をクリックすれば、変更をその場で試せます。
 
 ## 仕組み
-<!-- en: how-it-works 2e137f46 -->
+<!-- en: how-it-works 2e137f46 outdated -->
 
 **ピンがその場に固定される理由：** Impulseはマップ上の位置と、橋の入口のようなゲーム内の場所を対応づけます。あわせてゲームカメラの位置と向きも取得し、カメラを回すたびに橋の入口が画面上のどこに見えるかを計算してピンを描画します。
 
@@ -52,7 +52,7 @@
 
 <details>
 <summary>ONにしたのにピンが表示されない</summary>
-<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a -->
+<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a outdated -->
 
 プレイヤーのカメラではなく、メニュー用カメラを検出している可能性があります。ゲームのアップデートで見つけ方が変わることもあります。セーブデータを読み込み、ゲームのメニューを閉じた状態で **ワールド内ピン** の **再検出** をクリックし、ゲーム内で周囲を見回してください。
 
@@ -60,7 +60,7 @@
 
 <details>
 <summary>歩くほどピンが元の場所からずれる</summary>
-<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 -->
+<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 outdated -->
 
 どちらか一方の目印がずれていると、もう一方の近くでは正しく見えても、マップ全体がわずかに回転したり伸び縮みしたりします。マップの **⋯ > 現在地を修正** を開き、2か所とも目印に合っているか確認してください。
 

@@ -126,7 +126,7 @@ impl Runs {
             runs.update(cx, |runs, cx| runs.ended(id, end, cx)).ok();
         });
         let tracker = location.then(|| cx.new(|_| Tracker::new(session.clone())));
-        let attached = Attached { session, tracker, teleport };
+        let attached = Attached { session, tracker, teleport, moves: Default::default() };
         TrainerSession { attached, writes, refused: HashMap::new(), readout, _writer: writer, _events: watcher }
     }
 

@@ -1,5 +1,5 @@
 ## Deinen ersten Marker sehen
-<!-- en: see-your-first-pin 49e06376 -->
+<!-- en: see-your-first-pin 49e06376 outdated -->
 
 1. Starte das Spiel über Impulse mit einem Trainer, der deine Position anzeigt. Lade deinen Spielstand. [Kein Trainer oder keine Karte?](Pins-in-the-game.md#which-way-fits-my-game)
 2. Drücke **Ctrl+Shift+O**, um das Overlay zu öffnen. Öffne **Karte**, klicke neben den Karten-Tabs auf **Marker in der Welt** und wähle **Einschalten**.
@@ -11,7 +11,7 @@
 Im selben Bereich kannst du Aussehen, Reichweite und Anzahl der Marker in der Vorschau testen oder auf **Im Spiel ansehen** klicken, um Änderungen live auszuprobieren.
 
 ## So funktioniert es
-<!-- en: how-it-works 2e137f46 -->
+<!-- en: how-it-works 2e137f46 outdated -->
 
 **Was hält einen Marker an seinem Platz?** Impulse ordnet einen Punkt auf der Karte einer Stelle im Spiel zu, etwa dem Eingang einer Brücke. Außerdem muss die App wissen, wo die Spielkamera steht und wohin sie schaut. Wenn du dich drehst, zeichnet Impulse den Marker genau dort, wo der Brückeneingang gerade auf deinem Bildschirm liegt.
 
@@ -52,7 +52,7 @@ Ziele auf einen Marker, um damit zu interagieren. Die Tasten erscheinen direkt a
 
 <details>
 <summary>Warum sehe ich nach dem Einschalten keine Marker?</summary>
-<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a -->
+<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a outdated -->
 
 Vielleicht hat Impulse die Menükamera statt der Spielkamera erwischt. Auch ein Spielupdate kann die Kameraerkennung stören. Lade deinen Spielstand, schließe alle Spielmenüs und klicke unter **Marker in der Welt** auf **Erneut suchen**. Schau dich dann im Spiel um.
 
@@ -60,7 +60,7 @@ Vielleicht hat Impulse die Menükamera statt der Spielkamera erwischt. Auch ein 
 
 <details>
 <summary>Warum driften Marker beim Laufen immer weiter weg?</summary>
-<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 -->
+<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 outdated -->
 
 Wenn ein Orientierungspunkt ungenau war, wirkt die Karte nahe dem anderen Punkt noch stimmig, ist aber leicht gedreht oder gestreckt. Öffne auf der Karte **⋯ > Meine Position korrigieren** und prüfe beide Markierungen an den Orientierungspunkten.
 

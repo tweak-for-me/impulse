@@ -185,7 +185,7 @@ impl More {
             .child(caption((ElementId::from(id), "label"), name, Size::Sm, cx).min_w_0().text_color(tk.color.text_2))
             .on_press(cx.listener(move |more, _, _, cx| match pin {
                 _ if !more.pins => {}
-                Pin::Here => more.board.update(cx, |board, cx| board.mark_player(cx)),
+                Pin::Here => more.maps.update(cx, |maps, cx| maps.pin_here(|_| std::future::ready(None), cx)),
                 Pin::Shot => more.maps.update(cx, |maps, cx| maps.ask_shot_pin(cx)),
             }));
         // The cap lines up with the map keys' below.
@@ -340,7 +340,7 @@ enum Pin {
 /// teleports.
 const MAP_KEYS: [(Key, Key); 9] = [
     (key::MAP_SIDEBAR, key::MAP_SIDEBAR_KEY),
-    (key::OVERLAY_WORLD, key::WORLD_SIDEBAR_KEY),
+    (key::WORLD_TITLE, key::WORLD_SIDEBAR_KEY),
     (key::MAP_FIND, key::MAP_SEARCH_KEY),
     (key::MAP_FOLLOW, key::MAP_FOLLOW_KEY),
     (key::MAP_MARK_FOUND, key::MAP_FOUND_KEY),

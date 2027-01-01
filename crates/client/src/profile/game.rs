@@ -103,6 +103,9 @@ pub struct GameProfile {
     /// How far the game's camera hangs behind the player, one of `BEHIND`; `None`: as `camera::Orbit` finds it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub behind: Option<u8>,
+    /// The trainer's coordinates place the player on a map before the game's camera does, where both can.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub prefer_trainer: bool,
     /// The map its maps open on, the one the user picked last, as `source:id`.
     #[serde(skip_serializing_if = "Option::is_none")]
     map: Option<String>,
@@ -171,6 +174,7 @@ impl GameProfile {
         self.teleport_lift = self.teleport_lift.or(other.teleport_lift);
         self.aim = self.aim.or(other.aim);
         self.behind = self.behind.or(other.behind);
+        self.prefer_trainer |= other.prefer_trainer;
         self.map = self.map.take().or(other.map);
         for (trainer, pick) in other.releases {
             self.releases.entry(trainer).or_insert(pick);
@@ -229,6 +233,17 @@ mod tests {
         }
         earlier.set_overlay(None);
         assert!(!serde_json::to_string(&earlier).unwrap().contains("overlay"));
+    }
+
+    #[test]
+    fn the_trainer_is_not_preferred_until_chosen_and_the_choice_survives_a_merge() {
+        let mut game: GameProfile = serde_json::from_str(r#"{"favorite":true}"#).unwrap();
+        assert!(!game.prefer_trainer && !serde_json::to_string(&game).unwrap().contains("prefer_trainer"));
+        let chosen: GameProfile = serde_json::from_str(r#"{"prefer_trainer":true}"#).unwrap();
+        game.absorb(chosen);
+        assert!(game.prefer_trainer);
+        game.absorb(GameProfile::default());
+        assert!(game.prefer_trainer);
     }
 
     #[test]

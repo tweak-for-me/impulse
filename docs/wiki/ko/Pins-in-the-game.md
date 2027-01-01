@@ -1,5 +1,5 @@
 ## 첫 핀 확인하기
-<!-- en: see-your-first-pin 49e06376 -->
+<!-- en: see-your-first-pin 49e06376 outdated -->
 
 1. 현재 위치를 표시해 주는 트레이너와 함께 Impulse에서 게임을 실행하고 저장 파일을 불러오세요. [트레이너나 맵이 없나요?](Pins-in-the-game.md#which-way-fits-my-game)
 2. **Ctrl+Shift+O**를 눌러 오버레이를 여세요. **맵**을 열고 맵 탭 옆의 **게임 내 핀**을 클릭한 뒤 **켜기**를 선택하세요.
@@ -11,7 +11,7 @@
 같은 패널에서 핀의 모양, 거리, 개수를 미리 보거나 **게임에서 보기**를 클릭해 변경 사항을 바로 확인해 보세요.
 
 ## 작동 방식
-<!-- en: how-it-works 2e137f46 -->
+<!-- en: how-it-works 2e137f46 outdated -->
 
 **핀은 어떻게 제자리에 유지되나요?** Impulse는 맵의 한 지점을 다리 입구 같은 게임 속 실제 위치와 대응시킵니다. 또한 게임 카메라의 위치와 바라보는 방향을 파악해야 합니다. 화면을 돌리면 다리 입구가 화면에 보이는 위치에 맞춰 핀을 다시 그립니다.
 
@@ -52,7 +52,7 @@
 
 <details>
 <summary>켰는데도 핀이 보이지 않아요</summary>
-<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a -->
+<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a outdated -->
 
 Impulse가 플레이어 카메라 대신 메뉴 카메라를 찾았을 수 있습니다. 게임 업데이트로 카메라 찾는 방식이 바뀌었을 수도 있습니다. 저장 파일을 불러오고 게임 메뉴를 모두 닫은 뒤, **게임 내 핀**에서 **다시 찾기**를 클릭하고 게임 안에서 주위를 둘러보세요.
 
@@ -60,7 +60,7 @@ Impulse가 플레이어 카메라 대신 메뉴 카메라를 찾았을 수 있�
 
 <details>
 <summary>걸어 다닐수록 핀이 실제 위치에서 점점 어긋나요</summary>
-<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 -->
+<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 outdated -->
 
 지형지물 한 곳이 어긋났다면 다른 지점 근처에서는 맞아 보여도 맵이 살짝 회전하거나 늘어나 있을 수 있습니다. 맵에서 **⋯ > 내 위치 보정**을 열고 두 지점을 실제 지형지물과 다시 맞춰 보세요.
 

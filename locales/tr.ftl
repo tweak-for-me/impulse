@@ -1044,8 +1044,17 @@ world-save-help = yeni konumu kaydeder
 world-cancel-help = işareti olduğu yerde bırakır
 world-delete-help = iki kez bas
 world-sidebar-key = Ctrl P
-world-off = Harita işaretlerini adı ve mesafesiyle doğrudan oyunun içinde görebilirsin.
-world-turn-on = Aç
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = İşaretleri göster
 world-show-help = işaretleri oyunda gösterir ya da gizler
 world-style = Görünüş
@@ -1091,6 +1100,7 @@ world-names-help = Yakın, 20 m içindeki işaretlerdir
 world-level-help = Senin yüksekliğinde dururlar
 world-aim-help = Karakterin ekranın ortasını kapatıyorsa
 world-behind-help = Otomatik, sabit durup etrafına baktığında mesafeyi öğrenir. Okun kaymışsa ayarla
+# outdated, English now: Camera and pins
 overlay-world = Dünyadaki işaretler
 overlay-world-radius = Yarıçap
 overlay-world-most = Aynı anda işaret
@@ -1106,6 +1116,7 @@ overlay-world-looks = Kamera: aranıyor
 overlay-world-sees = Kamera: bulundu
 overlay-world-unfound = Kamera bulunamadı
 overlay-world-off = Dünyadaki işaretler kapalı
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → Harita → Dünyadaki işaretler
 overlay-world-turn = Birkaç saniye etrafına bak
 overlay-world-found = Kamera bulundu
@@ -1627,7 +1638,9 @@ tour-onboarding-help = Takıldın mı? Turlar ve yanıtlar burada; F1 tuşuyla d
 tour-map-title = Harita
 tour-map-view = Haritada nelerin görüneceğini buradan seç ya da ayarladığın filtreleri görünüm olarak kaydedip tek tıkla geri dön. Paketler de kendi görünümlerini getirebilir.
 tour-map-menus = Yalnızca o grubu göstermek, tüm işaretlerini bulundu işaretlemek ya da kendi oluşturduğun bir grubu düzenlemek için bir satıra sağ tıkla. Kendi işaretini eklemek veya trainer destekliyorsa oraya ışınlanmak için haritaya sağ tıkla.
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = Harita işaretleri doğrudan oyunun içinde de görünebilir. Ayarlarını bu düğmeyle ya da Ctrl P ile açabilirsin.
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = Buradan aç. Ardından görünüş ve mesafe ayarları da bu panelde görünür.
 tour-map-layers = Haritanın stilini değiştir ve üzerinde nelerin görüneceğini seç.
 tour-map-more = Bulunduğun yere işaret ekleme, paketler ve harita kısayolları bu menüdedir. Devam etmek için menüyü aç.

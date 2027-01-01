@@ -60,8 +60,10 @@ impl Style {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// Off until the user asks: the search for the game's camera costs processor time.
+    /// Camera tracking, for all games. Off until the user asks: the search for the game's camera costs processor time.
     pub on: bool,
+    /// With tracking on, whether the pins stand in the game; the tracking serves the map's position either way.
+    pub pins: bool,
     /// Metres, one of `RADII`; the tracked pin shows from any distance.
     pub radius: u16,
     /// The nearest, one of `MAX_PINS`; the tracked one is beyond them.
@@ -99,6 +101,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             on: false,
+            pins: true,
             radius: 200,
             max_pins: 30,
             heightless: false,
@@ -123,6 +126,11 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Whether the pins stand in the game: tracking is on and the user wants them.
+    pub fn shows_pins(&self) -> bool {
+        self.on && self.pins
+    }
+
     /// Whether pins fade behind walls.
     pub fn fades(&self) -> bool {
         self.behind_walls < 100
@@ -209,8 +217,20 @@ mod tests {
     fn older_maps_keep_density_and_gain_the_bar() {
         let old: Settings = serde_json::from_str(r#"{"on":true,"radius":400,"most":10,"heightless":true}"#).unwrap();
         assert_eq!(old, Settings { on: true, radius: 400, max_pins: 10, heightless: true, ..Settings::default() });
+        assert!(old.pins, "pins kept standing for those who had them on");
         let changed = Settings { help: Help::Wheel, names: Names::All, solid: Some(Solid::Beacon), ..old };
         assert_eq!(serde_json::from_str::<Settings>(&serde_json::to_string(&changed).unwrap()).unwrap(), changed);
+    }
+
+    #[test]
+    fn pins_stand_only_with_tracking_on_and_default_to_shown() {
+        assert!(Settings::default().pins && !Settings::default().shows_pins());
+        let off: Settings = serde_json::from_str(r#"{"on":false}"#).unwrap();
+        assert!(off.pins && !off.shows_pins());
+        let hidden: Settings = serde_json::from_str(r#"{"on":true,"pins":false}"#).unwrap();
+        assert!(hidden.on && !hidden.shows_pins());
+        assert!(Settings { on: true, ..Settings::default() }.shows_pins());
+        assert_eq!(serde_json::from_str::<Settings>(&serde_json::to_string(&hidden).unwrap()).unwrap(), hidden);
     }
 
     #[test]

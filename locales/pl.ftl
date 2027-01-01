@@ -1118,8 +1118,17 @@ world-save-help = zapisuje nowe miejsce
 world-cancel-help = zostawia pinezkę tam, gdzie była
 world-delete-help = naciśnij dwukrotnie
 world-sidebar-key = Ctrl P
-world-off = Wyświetlaj pinezki z mapy prosto w grze, z nazwą i odległością.
-world-turn-on = Włącz
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = Pokaż pinezki
 world-show-help = pokazuje lub ukrywa pinezki w grze
 world-style = Wygląd
@@ -1165,6 +1174,7 @@ world-names-help = W pobliżu oznacza do 20 m
 world-level-help = Stoją na twojej wysokości
 world-aim-help = Jeśli postać zasłania środek ekranu
 world-behind-help = Tryb auto sam to wykrywa, gdy stoisz w miejscu i się rozglądasz. Ustaw ręcznie, jeśli strzałka jest przesunięta
+# outdated, English now: Camera and pins
 overlay-world = Pinezki w świecie
 overlay-world-radius = Promień
 overlay-world-most = Maks. pinezek naraz
@@ -1180,6 +1190,7 @@ overlay-world-looks = Kamera: szukanie
 overlay-world-sees = Kamera: znaleziono
 overlay-world-unfound = Nie znaleziono kamery
 overlay-world-off = Pinezki w świecie są wyłączone
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → Mapa → Pinezki w świecie
 overlay-world-turn = Rozejrzyj się przez kilka sekund
 overlay-world-found = Znaleziono kamerę
@@ -1703,7 +1714,9 @@ tour-onboarding-help = Nie wiesz, co dalej? Przewodniki i odpowiedzi są tutaj, 
 tour-map-title = Mapa
 tour-map-view = Tutaj wybierasz, co widać na mapie. Ustawione filtry możesz też zapisać jako widok i wracać do nich jednym kliknięciem. Paczki również mogą zawierać własne widoki.
 tour-map-menus = Kliknij wiersz prawym przyciskiem myszy, żeby pokazać tylko tę grupę, oznaczyć wszystkie jej pinezki jako znalezione albo edytować własną grupę. Kliknij prawym przyciskiem na mapę, żeby dodać tam własną pinezkę lub teleportować się, jeśli trainer na to pozwala.
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = Pinezki z mapy mogą pojawiać się w samej grze. Ten przycisk otwiera ich ustawienia, tak samo jak Ctrl P.
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = Włącz je tutaj. Potem w tym panelu ustawisz też ich wygląd i odległość.
 tour-map-layers = Zmień styl mapy i wybierz, co ma pokazywać.
 tour-map-more = W tym menu znajdziesz przypinanie w miejscu gracza, paczki i skróty mapy. Otwórz je, żeby przejść dalej.

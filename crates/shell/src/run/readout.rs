@@ -290,9 +290,8 @@ impl Readings {
 
 #[cfg(test)]
 mod tests {
-    use futures::future::BoxFuture;
-
     use super::*;
+    use crate::run::tests::Silent;
 
     #[test]
     fn each_write_supersedes_only_reports_from_before_its_dispatch() {
@@ -334,23 +333,6 @@ mod tests {
         assert!(values.verdict("coins", retry, true));
         assert!(values.read.is_empty());
         assert!(!values.settle());
-    }
-
-    struct Silent;
-
-    impl Session for Silent {
-        fn set<'a>(&'a self, _: &'a str, _: f64) -> BoxFuture<'a, Result<(), Failure>> {
-            unreachable!()
-        }
-        fn stop(&self) -> BoxFuture<'_, Result<(), Failure>> {
-            unreachable!()
-        }
-        fn position(&self) -> BoxFuture<'_, Result<[f64; 3], Failure>> {
-            unreachable!()
-        }
-        fn teleport<'a>(&'a self, _: [f64; 3], _: &'a (dyn Fn() -> bool + Sync)) -> BoxFuture<'a, Result<(), Failure>> {
-            unreachable!()
-        }
     }
 
     #[test]

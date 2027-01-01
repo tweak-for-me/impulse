@@ -63,7 +63,7 @@ struct Drawing {
     tracker: Entity<Tracker>,
     painter: Option<Painter>,
     expanded_pin: Option<Place>,
-    _leases: [Lease; 2],
+    _lease: Lease,
     _ticks: Task<()>,
 }
 
@@ -168,7 +168,7 @@ impl WorldPins {
         if game.runs.read(cx).live_game().is_none() {
             self.menu = Menu::default();
         }
-        let on = game.settings.read(cx).prefs().world.on && game.in_game.read(cx).opens_world(cx);
+        let on = game.settings.read(cx).prefs().world.shows_pins() && game.in_game.read(cx).opens_world(cx);
         game.maps.update(cx, |maps, cx| maps.set_standing(on, cx));
         let wanted = game.live.read(cx).placing(cx).filter(|_| on);
         if self.drawing.as_ref().map(|d| (d.frame.as_ref(), &d.tracker)) == wanted {
@@ -177,15 +177,11 @@ impl WorldPins {
         let wanted = wanted.map(|(frame, tracker)| (frame.cloned(), tracker.clone()));
         self.reset(cx);
         self.menu.add(None);
-        self.drawing = wanted.and_then(|(frame, tracker)| self.open(frame, tracker, cx));
+        self.drawing = wanted.map(|(frame, tracker)| self.open(frame, tracker, cx));
     }
 
-    fn open(&self, frame: Option<Frame>, tracker: Entity<Tracker>, cx: &mut Context<Self>) -> Option<Drawing> {
-        let eye = self.game.runs.read(cx).live_run()?.1.eye;
-        let leases = [
-            tracker.update(cx, |tracker, cx| tracker.lease(DRAW_INTERVAL, frame.as_ref(), true, cx)),
-            eye.update(cx, |eye, cx| eye.lease(DRAW_INTERVAL, None, true, cx)),
-        ];
+    fn open(&self, frame: Option<Frame>, tracker: Entity<Tracker>, cx: &mut Context<Self>) -> Drawing {
+        let lease = tracker.update(cx, |tracker, cx| tracker.lease(DRAW_INTERVAL, frame.as_ref(), true, cx));
         let ticks = cx.spawn(async move |pins, cx| {
             for time in (0..DRAW_EVERY).cycle() {
                 if pins.update(cx, |pins, cx| pins.tick(time == 0, cx)).is_err() {
@@ -194,7 +190,7 @@ impl WorldPins {
                 cx.background_executor().timer(Menu::INTERVAL).await;
             }
         });
-        Some(Drawing { frame, tracker, painter: None, expanded_pin: None, _leases: leases, _ticks: ticks })
+        Drawing { frame, tracker, painter: None, expanded_pin: None, _lease: lease, _ticks: ticks }
     }
 
     fn tick(&mut self, due: bool, cx: &mut Context<Self>) {
@@ -261,7 +257,7 @@ impl WorldPins {
                 if game.layer.read(cx).is_over() || self.wheel().is_some() {
                     return;
                 }
-                if !game.settings.read(cx).prefs().world.on {
+                if !game.settings.read(cx).prefs().world.shows_pins() {
                     return game.notes.update(cx, |notes, cx| notes.world_off(cx));
                 }
                 if game.in_game.read(cx).world_over() {

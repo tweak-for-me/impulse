@@ -4,7 +4,7 @@ use std::{mem, sync::Arc};
 
 use client::map::own::OwnMaps;
 use gpui_kit::{App, Context, Entity};
-use model::{Camera, Places, Point};
+use model::{Camera, Point};
 
 use super::{Board, BoardEvent, MapChange};
 use crate::run::{Fix, MapRun, Tracked, Tracker, Turned};
@@ -27,7 +27,7 @@ impl Board {
         self.player.filter(|_| self.fixed)
     }
 
-    /// Where the player is now, once the height is told too: what a pin can keep.
+    /// The displayed position including height, for elevation labels.
     pub fn standing(&self) -> Option<[f64; 3]> {
         self.fix().filter(|fix| fix.height).map(|fix| fix.position)
     }
@@ -57,12 +57,6 @@ impl Board {
     /// Who tells where the player is on the map shown.
     pub fn tracker(&self) -> Option<&Entity<Tracker>> {
         self.run.as_ref()?.tracker(self.map.ready()?)
-    }
-
-    /// The game's camera places the player on the map shown, not a trainer.
-    pub fn by_camera(&self) -> bool {
-        let fitted = self.run.as_ref().is_some_and(|run| run.fitted.is_some());
-        self.map.ready().is_some_and(|map| map.places == Places::Camera || fitted && map.finds_player())
     }
 
     pub(super) fn watch(&mut self, cx: &mut Context<Self>) {
@@ -141,15 +135,18 @@ impl Board {
     fn lost(&mut self, cx: &mut Context<Self>) {
         if mem::take(&mut self.fixed) {
             cx.emit(BoardEvent::Moved { fix: false });
+            cx.notify();
         }
     }
 
     fn fixed(&mut self, fix: Fix, cx: &mut Context<Self>) {
-        if self.fix() == Some(fix) {
+        let before = self.fix();
+        if before == Some(fix) {
             return;
         }
         self.fixed = true;
-        if self.player.replace(fix).is_none() {
+        self.player = Some(fix);
+        if before.is_none_or(|old| old.camera != fix.camera || old.height != fix.height) {
             cx.notify();
         }
         cx.emit(BoardEvent::Moved { fix: true });

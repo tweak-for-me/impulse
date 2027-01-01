@@ -1045,8 +1045,17 @@ world-save-help = नई जगह सेव करता है
 world-cancel-help = पिन को वहीं छोड़ देता है जहाँ वह था
 world-delete-help = दो बार दबाएँ
 world-sidebar-key = Ctrl P
-world-off = मैप के पिन सीधे गेम में ही दिखते हैं, हर पिन अपने नाम और दूरी के साथ।
-world-turn-on = चालू करें
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = पिन दिखाएँ
 world-show-help = गेम में पिन दिखाता या छिपाता है
 world-style = दिखावट
@@ -1092,6 +1101,7 @@ world-names-help = 'पास के' मतलब 20 मीटर के भी
 world-level-help = ये आपकी ही ऊँचाई पर दिखते हैं
 world-aim-help = अगर आपका कैरेक्टर केंद्र को ढकता है
 world-behind-help = ऑटो इसे तब सीखता है जब आप खड़े रहकर चारों ओर देखते हैं। अगर आपका तीर गलत जगह हो तो इसे सेट करें
+# outdated, English now: Camera and pins
 overlay-world = दुनिया में पिन
 overlay-world-radius = दायरा
 overlay-world-most = एक साथ पिन
@@ -1107,6 +1117,7 @@ overlay-world-looks = कैमरा: खोजा जा रहा है
 overlay-world-sees = कैमरा: मिल गया
 overlay-world-unfound = कैमरा नहीं मिला
 overlay-world-off = दुनिया में पिन बंद हैं
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → मैप → दुनिया में पिन
 overlay-world-turn = कुछ सेकंड के लिए चारों ओर देखें
 overlay-world-found = कैमरा मिल गया
@@ -1628,7 +1639,9 @@ tour-onboarding-help = कहीं अटक गए? टूर और सवा
 tour-map-title = मैप
 tour-map-view = यहाँ चुनें कि मैप पर क्या दिखेगा, या अपने चुने हुए फ़िल्टर को एक व्यू के रूप में सेव करें ताकि एक क्लिक में उन पर लौट सकें। पैक के साथ भी उनके अपने व्यू आ सकते हैं।
 tour-map-menus = किसी पंक्ति पर राइट क्लिक करके केवल वही समूह दिखाएँ, उसके सभी पिन मिले हुए चिह्नित करें, या अपना बनाया समूह एडिट करें। मैप पर राइट क्लिक करके वहाँ अपना पिन जोड़ें, या अगर ट्रेनर सपोर्ट करता हो तो वहाँ टेलीपोर्ट करें।
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = मैप के पिन सीधे गेम में ही दिख सकते हैं। यह बटन उनकी सेटिंग खोलता है, और Ctrl P भी।
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = इन्हें यहाँ से चालू करें। इसके बाद इस पैनल में उनकी दिखावट और दूरी के विकल्प भी दिखेंगे।
 tour-map-layers = मैप का स्टाइल बदलें और चुनें कि उस पर क्या दिखे।
 tour-map-more = इस मेनू में आपकी जगह पर पिन लगाने, पैक और मैप की कुंजियों के विकल्प हैं। आगे बढ़ने के लिए इसे खोलें।

@@ -1101,8 +1101,17 @@ world-save-help = зберігає нове місце
 world-cancel-help = залишає мітку на місці
 world-delete-help = натисніть двічі
 world-sidebar-key = Ctrl P
-world-off = Мітки карти просто в грі, кожна з назвою та відстанню.
-world-turn-on = Увімкнути
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = Показувати мітки
 world-show-help = показує або ховає мітки у грі
 world-style = Вигляд
@@ -1148,6 +1157,7 @@ world-names-help = «Поруч» означає в межах 20 м
 world-level-help = Вони стоять на вашій висоті
 world-aim-help = Якщо персонаж затуляє центр
 world-behind-help = Режим «Авто» визначає відстань, коли ви стоїте й роззираєтеся. Задайте її вручну, якщо стрілка зміщена
+# outdated, English now: Camera and pins
 overlay-world = Мітки у світі гри
 overlay-world-radius = Радіус
 overlay-world-most = Міток одночасно
@@ -1163,6 +1173,7 @@ overlay-world-looks = Камера: шукаємо
 overlay-world-sees = Камера: знайдена
 overlay-world-unfound = Камеру не знайдено
 overlay-world-off = Мітки у світі гри вимкнено
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → Карта → Мітки у світі гри
 overlay-world-turn = Озирніться кілька секунд
 overlay-world-found = Камеру знайдено
@@ -1686,7 +1697,9 @@ tour-onboarding-help = Маєте запитання? Огляди й відпо
 tour-map-title = Карта
 tour-map-view = Тут можна вибрати, що показувати на карті, або зберегти вибрані фільтри як вид і повертатися до них в один клік. Паки теж можуть додавати власні види.
 tour-map-menus = Клацніть правою кнопкою на рядку, щоб показати лише цю групу, позначити всі її мітки як знайдені або змінити створену вами групу. Клацніть правою кнопкою на карті, щоб поставити там свою мітку або телепортуватися, якщо трейнер це підтримує.
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = Мітки карти можна показувати просто в грі. Ця кнопка відкриває їхні налаштування, як і Ctrl P.
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = Увімкніть їх тут. Після цього на цій панелі з'являться ще й налаштування вигляду та відстані.
 tour-map-layers = Змініть стиль карти й виберіть, що на ній показувати.
 tour-map-more = У цьому меню є мітки на вашій позиції, паки та клавіші карти. Відкрийте його, щоб продовжити.

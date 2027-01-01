@@ -5,38 +5,28 @@ use std::rc::Rc;
 use client::map::state::{Imported, PinEdit, pack_of};
 use gpui_kit::Context;
 use i18n::Arg;
-use model::{AccountMap, Frame, Point, Ref};
+use model::{AccountMap, Frame, Places, Point, Ref};
 
 use super::{Attach, Board, BoardEvent, Target};
 use crate::{
     Load,
+    run::Fix,
     ui::{key, text::tf},
 };
 
-impl Board {
-    /// One of the user's pins where the player stands, which keeps the player's game position.
-    pub fn mark_player(&mut self, cx: &mut Context<Self>) {
-        let (Load::Ready(map), Some(player)) = (&self.map, self.standing()) else { return };
-        let Some(at) = map.frame.as_ref().map(|frame| frame.to_map(player)) else { return };
-        self.add_mark(at, Some(player), true, cx);
-    }
+// A saved trainer-map position becomes an exact teleport destination.
+fn position(fix: Fix, places: Places) -> Option<[f64; 3]> {
+    (fix.height && (!fix.camera || places == Places::Camera)).then_some(fix.position)
+}
 
-    /// PIN HERE: one of the user's pins at the player's game `position`, placed on `frame`, while the board holds `map`
-    /// in that frame; its height only when `told`, with `picture`.
-    pub fn pin_player(
-        &mut self,
-        map: &Ref,
-        frame: &Frame,
-        position: [f64; 3],
-        told: bool,
-        picture: Option<Vec<u8>>,
-        cx: &mut Context<Self>,
-    ) -> Option<Target> {
+impl Board {
+    /// PIN HERE while the board still holds the same frame.
+    pub fn pin_player(&mut self, map: &Ref, frame: &Frame, fix: Fix, picture: Option<Vec<u8>>, cx: &mut Context<Self>) -> Option<Target> {
         let Load::Ready(shown) = &self.map else { return None };
         if self.id.as_ref() != Some(map) || shown.frame.as_ref() != Some(frame) {
             return None;
         }
-        let id = self.add_mark(frame.to_map(position), told.then_some(position), true, cx);
+        let id = self.add_mark(frame.to_map(fix.position), position(fix, shown.places), true, cx);
         let target = self.target(id)?;
         if let Some(picture) = picture {
             self.attach(target.clone(), vec![Attach::Bytes(picture)], cx);
@@ -224,6 +214,14 @@ mod tests {
     use super::*;
     use crate::map::{MapChange, board::Place};
     use client::storage::Paths;
+
+    #[test]
+    fn camera_estimates_stay_on_the_plane_of_a_trainers_map() {
+        let fix = Fix { position: [1., 2., 3.], bearing: None, height: true, camera: true };
+        assert_eq!(position(fix, Places::Trainer), None);
+        assert_eq!(position(fix, Places::Camera), Some(fix.position));
+        assert_eq!(position(Fix { camera: false, ..fix }, Places::Trainer), Some(fix.position));
+    }
 
     #[test]
     fn typed_text_changes_only_its_own_pin_once_at_commit() {

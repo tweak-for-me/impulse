@@ -5,6 +5,8 @@ mod events;
 mod readout;
 mod session;
 mod start;
+#[cfg(test)]
+mod tests;
 mod tracker;
 mod view;
 
@@ -22,7 +24,7 @@ pub use readout::{ReadLease, ReadingsChanged, Readout};
 use session::{Playing, TrainerSession};
 pub use start::{Blocked, Elevation, HandOver, Hosted, Intent, Pending, Solo, process_items};
 use start::{Opening, Programs, Resume, Seen};
-pub use tracker::{Fix, Lease, Tracked, Tracker, Turned};
+pub use tracker::{Fix, Lease, Tracked, Tracker, TrainerFix, Turned};
 use view::Clock;
 pub use view::{Ask, AskClosed, busy, ended_callout, play_note, run_button, run_note, session_panel};
 
@@ -96,6 +98,18 @@ pub struct Attached {
     pub session: Arc<dyn Session>,
     pub tracker: Option<Entity<Tracker>>,
     pub teleport: bool,
+    moves: Arc<futures::lock::Mutex<()>>,
+}
+
+impl Attached {
+    pub fn teleporting(&self) -> bool {
+        self.moves.try_lock().is_none()
+    }
+
+    /// Both boards and Back share the move, from reading the origin through landing.
+    pub fn begin_teleport(&self) -> Option<futures::lock::OwnedMutexGuard<()>> {
+        self.moves.try_lock_owned()
+    }
 }
 
 impl PartialEq for Attached {
@@ -119,9 +133,9 @@ impl MapRun {
         }
     }
 
-    /// The game's camera, in each of the coordinates it is told in.
-    pub fn eyes(&self) -> impl Iterator<Item = &Entity<Tracker>> {
-        [Some(&self.eye), self.fitted.as_ref()].into_iter().flatten()
+    /// A map can need the camera even while the trainer still places the player.
+    pub fn trackers(&self) -> impl Iterator<Item = &Entity<Tracker>> {
+        [Some(&self.eye), self.location_tracker()].into_iter().flatten()
     }
 
     pub fn trainer_tracker(&self) -> Option<&Entity<Tracker>> {

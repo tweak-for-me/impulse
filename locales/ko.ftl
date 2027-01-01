@@ -1001,8 +1001,17 @@ world-save-help = 새 위치를 저장합니다
 world-cancel-help = 핀을 원래 위치에 둡니다
 world-delete-help = 두 번 누르기
 world-sidebar-key = Ctrl P
-world-off = 게임 안에서 맵의 핀을 이름, 거리와 함께 바로 볼 수 있습니다.
-world-turn-on = 켜기
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = 핀 표시
 world-show-help = 게임 내 핀을 표시하거나 숨깁니다
 world-style = 모양
@@ -1048,6 +1057,7 @@ world-names-help = 근처는 20m 이내입니다
 world-level-help = 플레이어와 같은 높이에 표시합니다
 world-aim-help = 캐릭터가 화면 중앙을 가릴 때 조정합니다
 world-behind-help = 자동은 가만히 서서 주위를 둘러보면 거리를 학습합니다. 화살표가 어긋나면 직접 설정하세요
+# outdated, English now: Camera and pins
 overlay-world = 게임 내 핀
 overlay-world-radius = 반경
 overlay-world-most = 동시 표시 핀 수
@@ -1063,6 +1073,7 @@ overlay-world-looks = 카메라: 찾는 중
 overlay-world-sees = 카메라: 찾음
 overlay-world-unfound = 카메라를 찾지 못했습니다
 overlay-world-off = 게임 내 핀이 꺼져 있습니다
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → 맵 → 게임 내 핀
 overlay-world-turn = 몇 초 동안 주위를 둘러보세요
 overlay-world-found = 카메라를 찾았습니다
@@ -1583,7 +1594,9 @@ tour-onboarding-help = 막히는 부분이 있나요? 둘러보기와 자주 묻
 tour-map-title = 맵
 tour-map-view = 여기에서 맵에 표시할 항목을 선택하거나, 설정한 필터를 보기로 저장해 클릭 한 번으로 불러올 수 있습니다. 팩 자체에 보기가 포함될 수도 있습니다.
 tour-map-menus = 목록의 항목을 마우스 오른쪽 버튼으로 클릭하면 해당 그룹만 표시하거나 모든 핀을 발견으로 표시하고, 직접 만든 그룹을 편집할 수 있습니다. 맵을 마우스 오른쪽 버튼으로 클릭하면 그 위치에 내 핀을 추가하거나, 트레이너가 지원하는 경우 해당 지점으로 텔레포트할 수 있습니다.
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = 맵의 핀을 게임 안에서 바로 표시할 수 있습니다. 이 버튼이나 Ctrl P를 누르면 설정이 열립니다.
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = 여기에서 켜세요. 켜고 나면 이 패널에서 모양과 거리도 설정할 수 있습니다.
 tour-map-layers = 맵 스타일을 바꾸고 맵에 표시할 요소를 선택하세요.
 tour-map-more = 이 메뉴에서 현재 위치에 핀을 추가하거나 팩과 맵 단축키를 확인할 수 있습니다. 메뉴를 열어 계속 진행하세요.

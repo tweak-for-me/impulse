@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-pub use fit::{Fit, Fitting};
+pub use fit::{Fit, Fitting, plausible};
 pub use menu::{Menu, Seen};
 pub use orbit::{Hang, Orbit};
 

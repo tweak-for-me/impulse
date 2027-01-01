@@ -1001,8 +1001,17 @@ world-save-help = menyimpan posisi baru
 world-cancel-help = membiarkan pin di posisi semula
 world-delete-help = tekan dua kali
 world-sidebar-key = Ctrl P
-world-off = Pin peta bisa tampil langsung di dalam game, lengkap dengan nama dan jaraknya.
-world-turn-on = Aktifkan
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = Tampilkan pin
 world-show-help = menampilkan atau menyembunyikan pin di dalam game
 world-style = Gaya
@@ -1048,6 +1057,7 @@ world-names-help = Dekat berarti dalam jarak 20 m
 world-level-help = Ditampilkan setinggi posisi Anda
 world-aim-help = Jika karakter Anda menutupi titik tengah
 world-behind-help = Otomatis mempelajarinya saat Anda diam dan melihat sekeliling. Atur manual jika panah Anda meleset
+# outdated, English now: Camera and pins
 overlay-world = Pin di dunia
 overlay-world-radius = Radius
 overlay-world-most = Pin sekaligus
@@ -1063,6 +1073,7 @@ overlay-world-looks = Kamera: sedang dicari
 overlay-world-sees = Kamera: ditemukan
 overlay-world-unfound = Kamera tidak ditemukan
 overlay-world-off = Pin di dunia nonaktif
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → Peta → Pin di dunia
 overlay-world-turn = Lihat sekeliling selama beberapa detik
 overlay-world-found = Kamera ditemukan
@@ -1583,7 +1594,9 @@ tour-onboarding-help = Bingung? Tur dan jawaban ada di sini, dan F1 juga membuka
 tour-map-title = Peta
 tour-map-view = Pilih apa yang ditampilkan di peta di sini, atau simpan filter yang Anda atur sebagai tampilan agar bisa dibuka lagi dengan satu klik. Paket juga bisa membawa tampilannya sendiri.
 tour-map-menus = Klik kanan baris untuk menampilkan grup itu saja, menandai semua pinnya ditemukan, atau mengedit grup buatan Anda. Klik kanan peta untuk menambah pin Anda sendiri, atau teleport ke titik itu jika trainer mendukungnya.
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = Pin peta bisa tampil langsung di dalam game. Tombol ini membuka pengaturannya, begitu juga Ctrl P.
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = Aktifkan di sini. Setelah itu, tampilan dan jaraknya juga bisa diatur di panel ini.
 tour-map-layers = Ubah gaya peta dan pilih elemen yang ditampilkan.
 tour-map-more = Menu ini berisi pin di posisi Anda, paket, dan tombol pintas peta. Buka untuk melanjutkan.

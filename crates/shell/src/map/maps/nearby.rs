@@ -26,13 +26,16 @@ impl Maps {
     }
 
     pub(super) fn teleport_live(&mut self, place: Place, name: SharedString, cx: &mut Context<Self>) {
+        let Some((game, run)) = self.runs.read(cx).live_run() else { return };
+        if run.trainer.is_none_or(|trainer| trainer.teleporting()) {
+            return;
+        }
         self.teleporting = Some(name);
-        let game = self.runs.read(cx).live_run().map(|(game, _)| game.clone());
-        let lift = game.and_then(|game| self.trainers.read(cx).game_profile(&game).teleport_lift).unwrap_or(0.);
+        let lift = self.trainers.read(cx).game_profile(game).teleport_lift.unwrap_or(0.);
         let board = self.live_map.read(cx).board.clone();
         board.update(cx, |board, cx| {
             board.set_lift(lift, cx);
-            board.teleport_live(&place, cx);
+            board.teleport_to(&place, cx);
         });
     }
 
@@ -45,7 +48,7 @@ impl Maps {
             return None;
         }
         let place = pin.place(board.map.ready()?)?;
-        board.live_landing(&place, cx).is_some().then(|| (place, toast.face.name.clone()))
+        board.can_teleport_live(&place, cx).then(|| (place, toast.face.name.clone()))
     }
 
     pub fn mark_nearby(&mut self, cx: &mut Context<Self>) {

@@ -128,7 +128,7 @@ mod tests {
         }
         let camera = Camera { at: [0.; 3], right: [1., 0., 0.], forward: [0., 1., 0.], up: 2, near: 0.1 };
         let frame = Frame::straight([0, 2, 1], Point { x: 0., y: 0. }, (0.001, 0.001));
-        let units = Coordinates::resolve(&frame, Places::Trainer, fitting.fit(None)).unwrap();
+        let units = Coordinates::resolve(&frame, Places::Trainer, fitting.fit(camera.up)).unwrap();
         let step = nudge(Global::PinRight, true, camera, units);
         assert_eq!(step, [0., 0., -1.]);
         assert_eq!(units.to_camera(step), camera.right);

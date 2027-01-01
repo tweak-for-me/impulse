@@ -123,7 +123,7 @@ impl Hud {
         let docks = cx.new(|_| Docks::load(paths, &DOCKS));
         let live_map = maps.read(cx).live_map().clone();
         let notes = cx.new(|cx| Notes::new(&layer, &docks, &TOASTS_DOCK, &maps, &runs, &settings, cx));
-        let game_camera = cx.new(|cx| GameCamera::new(&layer, (&runs, &trainers), &notes, paths, cx));
+        let game_camera = cx.new(|cx| GameCamera::new(&layer, (&runs, &trainers), &settings, &notes, paths, cx));
         let world = cx.new(|cx| WorldPins::new(&layer, &maps, (&runs, &trainers), &settings, &game_camera, &notes, cx));
         let glance = cx.new(|cx| Glance::new(&layer, docks.clone(), maps.clone(), notes, &world, &settings, cx));
         let minimap = cx.new(|cx| Minimap::new(live_map.clone(), cx));
@@ -133,7 +133,7 @@ impl Hud {
         let warning = cx.new(|_| Warning::new(settings.clone()));
         let gear = Gear::new(&hotkeys, cx);
         let look = cx.new(|cx| map::Look::new(layer.clone(), &game_camera, &settings, cx)).into();
-        let camera = cx.new(|cx| map::Camera::new(game_camera, &library, &runs, &trainers, &settings, cx));
+        let camera = cx.new(|cx| map::Camera::new(game_camera, &maps, &library, &runs, &trainers, &settings, cx));
         let sign = cx.new(|cx| map::Sign::new(camera.clone(), cx)).into();
         let works = in_game.clone();
         let works = Rc::new(move |game: Option<&GameId>, cx: &App| works.read(cx).works(game, cx));
@@ -253,7 +253,9 @@ impl Hud {
             Global::Minimap => self.minimap_key(cx),
             Global::ZoomIn => self.maps.update(cx, |maps, cx| maps.zoom_minimap(ZOOM_STEP, cx)),
             Global::ZoomOut => self.maps.update(cx, |maps, cx| maps.zoom_minimap(-ZOOM_STEP, cx)),
-            Global::Pins => self.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.world.on = !prefs.world.on, cx)),
+            Global::Pins if self.settings.read(cx).prefs().world.on => {
+                self.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.world.pins = !prefs.world.pins, cx));
+            }
             Global::PinHere => self.pin_here(false, cx),
             Global::PinShot => self.pin_here(true, cx),
             Global::MarkNearby => self.maps.update(cx, |maps, cx| maps.mark_nearby(cx)),

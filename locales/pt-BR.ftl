@@ -1096,8 +1096,17 @@ world-save-help = mantém a nova posição
 world-cancel-help = deixa o marcador onde estava
 world-delete-help = pressione duas vezes
 world-sidebar-key = Ctrl P
-world-off = Veja os marcadores do mapa direto no jogo, cada um com nome e distância.
-world-turn-on = Ativar
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = Mostrar marcadores
 world-show-help = mostra ou oculta os marcadores no jogo
 world-style = Visual
@@ -1143,6 +1152,7 @@ world-names-help = Perto é até 20 m
 world-level-help = Ficam na sua altura
 world-aim-help = Se o personagem cobre o centro
 world-behind-help = Auto aprende quando você para e olha ao redor. Ajuste se a seta estiver fora do lugar
+# outdated, English now: Camera and pins
 overlay-world = Marcadores no mundo
 overlay-world-radius = Raio
 overlay-world-most = Marcadores por vez
@@ -1158,6 +1168,7 @@ overlay-world-looks = Câmera: procurando
 overlay-world-sees = Câmera: encontrada
 overlay-world-unfound = Câmera não encontrada
 overlay-world-off = Marcadores no mundo desativados
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → Mapa → Marcadores no mundo
 overlay-world-turn = Olhe ao redor por alguns segundos
 overlay-world-found = Câmera encontrada
@@ -1680,7 +1691,9 @@ tour-onboarding-help = Precisa de ajuda? Os tours e respostas ficam aqui, e F1 t
 tour-map-title = O mapa
 tour-map-view = Escolha aqui o que o mapa mostra, ou salve os filtros escolhidos como uma visualização para voltar a eles em um clique. Os pacotes também podem trazer visualizações próprias.
 tour-map-menus = Clique com o botão direito em uma linha para mostrar só esse grupo, marcar todos os marcadores dele como achados ou editar um grupo que você criou. Clique com o botão direito no mapa para adicionar seu marcador ali, ou teleportar até lá quando o trainer permitir.
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = Os marcadores do mapa podem aparecer direto no jogo. Este botão abre as configurações deles, assim como Ctrl P.
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = Ative-os aqui. Depois disso, este painel também mostra o visual e a distância deles.
 tour-map-layers = Mude o estilo do mapa e escolha o que ele exibe.
 tour-map-more = Este menu reúne marcadores na sua posição, pacotes e as teclas do mapa. Abra para continuar.

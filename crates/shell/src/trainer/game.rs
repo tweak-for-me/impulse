@@ -1,5 +1,5 @@
 //! What the user keeps about a game itself (`GameProfile`): the star, whether it is hidden, the map's teleport height,
-//! where PIN THERE aims, its overlay mode and hotkeys switch.
+//! where PIN THERE aims, which tells the player's place, its overlay mode and hotkeys switch.
 
 use client::{
     library::GameId,
@@ -43,6 +43,12 @@ impl Trainers {
     /// How far the game's camera hangs behind the player.
     pub fn set_behind(&mut self, game: &GameId, behind: u8, cx: &mut Context<Self>) {
         self.profiles.edit_game(game, |profile| profile.behind = (behind != 0).then_some(behind));
+        cx.notify();
+    }
+
+    /// Whether the game's trainer places the player on a map before the game's camera does.
+    pub fn set_prefer_trainer(&mut self, game: &GameId, prefer: bool, cx: &mut Context<Self>) {
+        self.profiles.edit_game(game, |profile| profile.prefer_trainer = prefer);
         cx.notify();
     }
 

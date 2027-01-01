@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 
-use model::Frame;
+use model::{Camera, Frame};
 use serde::{Deserialize, Serialize};
 
 const ORDERS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [2, 1, 0], [1, 2, 0], [2, 0, 1]];
@@ -16,6 +16,24 @@ const LEAST: usize = 5;
 const SLACK: f64 = 2.;
 /// A fit this near, as a share of the way to the world's zero, is no accident.
 const NEAR: f64 = 0.25;
+
+// Allow for a chase camera and for movement while the trainer answers.
+const MAX_DISTANCE: f64 = 40.;
+
+/// Some trainers report a denormal instead of an absent player. A missing height alone is valid.
+pub fn plausible(place: [f64; 3], camera: Option<Camera>) -> bool {
+    if place.iter().any(|v| v.is_infinite()) || place.iter().filter(|v| v.is_finite()).count() < 2 {
+        return false;
+    }
+    if place.iter().any(|&v| v.is_finite() && v != 0.) && !place.iter().any(|v| v.abs() >= f64::from(f32::MIN_POSITIVE)) {
+        return false;
+    }
+    camera.is_none_or(|camera| distance(place, camera.at) <= MAX_DISTANCE * f64::from(camera.metre()))
+}
+
+fn distance(place: [f64; 3], camera: [f32; 3]) -> f64 {
+    length([0, 1, 2].map(|i| if place[i].is_finite() { place[i] - f64::from(camera[i]) } else { 0. }))
+}
 
 /// `camera[i] = game[axes[i]] * scale[i]`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -44,6 +62,16 @@ impl Fit {
 
     fn camera(&self, game: [f64; 3]) -> [f64; 3] {
         [0, 1, 2].map(|i| game[self.axes[i]] * self.scale[i])
+    }
+
+    pub fn view(&self, camera: Camera) -> Camera {
+        Camera {
+            at: self.to_game(camera.at).map(|v| v as f32),
+            forward: self.way(camera.forward).map(|v| v as f32),
+            right: self.way(camera.right).map(|v| v as f32),
+            up: self.axes[camera.up],
+            near: camera.near / self.scale[0].abs() as f32,
+        }
     }
 
     /// What a unit along each of the camera's axes counts, by what one along each of the game's does.
@@ -80,29 +108,34 @@ impl Fitting {
         self.0.push_back((game, camera));
     }
 
-    /// `held` goes on while the camera is about as near as it was: where an axis is near zero, a wrong sign may look even
-    /// better. `None`: not enough seen, or the camera's world is not the trainer's.
-    pub fn fit(&self, held: Option<Fit>) -> Option<Fit> {
-        if self.0.len() < LEAST || held.as_ref().is_some_and(|held| self.off(held) <= held.arm * SLACK) {
-            return held;
+    /// A trusted transform survives unrelated trainer positions and cutscenes. Relearn it only on an explicit search.
+    pub fn learn(&mut self, game: [f64; 3], camera: Camera) -> Option<Fit> {
+        if !plausible(game, None) {
+            return None;
+        }
+        self.add(game, camera.at);
+        let fit = self.fit(camera.up)?;
+        (fit.arm <= MAX_DISTANCE * f64::from(camera.metre()) && plausible(game, Some(fit.view(camera)))).then_some(fit)
+    }
+
+    /// Wait for movement if two mappings still explain the same ground position.
+    pub fn fit(&self, up: usize) -> Option<Fit> {
+        if self.0.len() < LEAST {
+            return None;
         }
         let far = self.middle(|(_, camera)| length(camera.map(f64::from)));
         let all: Vec<_> = Fit::all().map(|fit| Fit { arm: self.off(&fit), ..fit }).collect();
-        let best = all.iter().map(|fit| fit.arm).min_by(f64::total_cmp).filter(|best| *best <= far * NEAR);
-        let stays = |held: &Fit| self.off(held) <= held.arm.max(best.unwrap_or_default()) * SLACK;
-        if held.as_ref().is_some_and(stays) {
-            return held;
-        }
-        let Some(best) = best else { return held.filter(|_| self.0.len() < KEPT) };
-        all.into_iter().find(|fit| fit.arm <= best * SLACK)
+        let best = all.iter().map(|fit| fit.arm).min_by(f64::total_cmp).filter(|best| *best <= far * NEAR)?;
+        let mut close = all.into_iter().filter(|fit| fit.arm <= best * SLACK);
+        let fit = close.next()?;
+        // The trainer may never tell height, so its sign alone cannot block the map.
+        let ambiguous = close.any(|other| other.axes != fit.axes || (0..3).any(|i| i != up && other.scale[i] != fit.scale[i]));
+        (!ambiguous).then_some(fit)
     }
 
     /// How far from the camera `fit` puts the player, along the axes the trainer tells: some leave out the height.
     pub fn off(&self, fit: &Fit) -> f64 {
-        self.middle(|(game, camera)| {
-            let at = fit.camera(*game);
-            length([0, 1, 2].map(|i| if at[i].is_finite() { at[i] - f64::from(camera[i]) } else { 0. }))
-        })
+        self.middle(|(game, camera)| distance(fit.camera(*game), *camera))
     }
 
     /// The median, which a few odd moments do not move: a teleport, a cutscene.
@@ -140,10 +173,40 @@ mod tests {
         fitting
     }
 
+    fn driving() -> Camera {
+        Camera { at: [-865., 455., 5.], forward: [0., 1., 0.], right: [1., 0., 0.], up: 2, near: 0.1 }
+    }
+
+    #[test]
+    fn a_car_does_not_put_the_player_hundreds_of_metres_away() {
+        let camera = driving();
+        assert!(plausible([-865., 465., 2.], Some(camera)));
+        assert!(plausible([-865., 465., f64::NAN], Some(camera)));
+        assert!(plausible([0.; 3], None));
+        assert!(!plausible([4.16e-43, 0., 0.], None));
+        assert!(!plausible([-825., -58., 3.5], Some(camera)));
+        assert!(!plausible([f64::NAN, 1., f64::NAN], None));
+        let mut fitting = Fitting::default();
+        for _ in 0..KEPT {
+            assert!(fitting.learn([-790., 455., 4.], camera).is_none());
+        }
+        assert!((0..KEPT).any(|_| fitting.learn([-864., 454., 4.], camera).is_some()));
+    }
+
+    #[test]
+    fn the_distance_check_and_heading_follow_the_trainers_units_and_axes() {
+        let fit = Fit { axes: [1, 2, 0], scale: [0.01, -0.01, 0.01], arm: 3. };
+        let camera = fit.view(driving());
+        assert_eq!((camera.up, camera.metre()), (0, 100.));
+        assert_eq!(camera.forward, [0., 0., -1.]);
+        assert!(plausible([400., -86500., -46500.], Some(camera)));
+        assert!(!plausible([400., -86500., -10000.], Some(camera)));
+    }
+
     #[test]
     fn any_axes_signs_and_units_are_told_from_a_walk() {
         for fit in Fit::all() {
-            let told = walk(fit, fit.scale[0].abs()).fit(None).unwrap();
+            let told = walk(fit, fit.scale[0].abs()).fit(1).unwrap();
             assert_eq!(way(Some(told)), Some(fit));
         }
     }
@@ -183,43 +246,33 @@ mod tests {
         for _ in 0..8 {
             fitting.add([950., 40., -300.], [-5000., 80., 12.]);
         }
-        assert_eq!(way(fitting.fit(None)), Some(fit));
+        assert_eq!(way(fitting.fit(1)), Some(fit));
     }
 
     #[test]
-    fn a_held_fit_outlives_an_axis_near_zero_and_ends_in_another_world() {
-        let held = Some(Fit { axes: [0, 1, 2], scale: [1., 1., 1.], arm: 4. });
+    fn a_stationary_player_on_the_diagonal_cannot_lock_in_swapped_axes() {
         let mut fitting = Fitting::default();
-        for step in 0..KEPT {
-            fitting.add([500. + step as f64, 80., 2.], [500. + step as f32, 80., -2.]);
-            assert_eq!(fitting.fit(held), held);
-        }
+        let mut camera = Camera { at: [100., 100., 0.], ..driving() };
         for _ in 0..KEPT {
-            fitting.add([100., 20., 300.], [7000., -2500., 90.]);
+            assert_eq!(fitting.learn([100., 100., 0.], camera), None);
         }
-        assert_eq!(fitting.fit(held), None);
+        camera.at = [100., 200., 0.];
+        let player = [200., 100., 0.];
+        let fit = (0..KEPT).find_map(|_| fitting.learn(player, camera)).unwrap();
+        assert_eq!(fit.to_game(camera.at), player);
     }
 
     #[test]
-    fn a_sign_guessed_wrong_near_zero_is_put_right_by_a_climb() {
+    fn a_ground_sign_near_zero_waits_for_the_player_to_move() {
         let mut fitting = Fitting::default();
-        let mut told = None;
         for step in 0..KEPT {
-            let up = if step < LEAST { 1. } else { 40. };
-            fitting.add([500. + step as f64, up, 80.], [504. + step as f32, -up as f32, 80.]);
-            told = fitting.fit(told);
-            assert!(step + 1 != LEAST || way(told) == Fit::all().next());
+            let y = if step < LEAST { 1. } else { 40. };
+            fitting.add([500. + step as f64, y, 80.], [504. + step as f32, -y as f32, 80.]);
+            if step < LEAST {
+                assert_eq!(fitting.fit(2), None);
+            }
         }
-        assert_eq!(way(told), Some(Fit { axes: [0, 1, 2], scale: [1., -1., 1.], arm: 0. }));
-    }
-
-    #[test]
-    fn a_held_fit_that_still_fits_is_kept_as_told() {
-        for fit in Fit::all() {
-            let fitting = walk(fit, fit.scale[0].abs());
-            let told = fitting.fit(None);
-            assert_eq!(fitting.fit(told), told, "{fit:?}");
-        }
+        assert_eq!(way(fitting.fit(2)), Some(Fit { axes: [0, 1, 2], scale: [1., -1., 1.], arm: 0. }));
     }
 
     #[test]
@@ -238,17 +291,17 @@ mod tests {
         let fit = Fit { axes: [0, 2, 1], scale: [1., 1., -1.], arm: 0. };
         let mut fitting = walk(fit, 1.);
         fitting.0.iter_mut().for_each(|(game, _)| game[2] = f64::NAN);
-        assert_eq!(way(fitting.fit(None)), Some(fit));
+        assert_eq!(way(fitting.fit(1)), Some(fit));
     }
 
     #[test]
     fn another_world_or_too_little_seen_fits_nothing() {
         let mut fitting = Fitting::default();
         for step in 0..LEAST {
-            assert_eq!(fitting.fit(None), None);
+            assert_eq!(fitting.fit(1), None);
             fitting.add([100. + step as f64, 20., 300.], [7000., -2500., 90. + step as f32]);
         }
-        assert_eq!(fitting.fit(None), None);
+        assert_eq!(fitting.fit(1), None);
     }
 
     #[test]
@@ -257,6 +310,6 @@ mod tests {
         for step in 0..LEAST {
             fitting.add([500. + step as f64, 0., 80.], [500. + step as f32, 1.7, 80.]);
         }
-        assert_eq!(way(fitting.fit(None)), Fit::all().next());
+        assert_eq!(way(fitting.fit(1)), Fit::all().next());
     }
 }

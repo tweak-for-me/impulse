@@ -1,5 +1,5 @@
 ## Veja seu primeiro marcador
-<!-- en: see-your-first-pin 49e06376 -->
+<!-- en: see-your-first-pin 49e06376 outdated -->
 
 1. Inicie o jogo pelo Impulse com um trainer que mostre sua posição. Carregue seu save. [Sem trainer ou sem mapa?](Pins-in-the-game.md#which-way-fits-my-game)
 2. Pressione **Ctrl+Shift+O** para abrir o overlay. Abra **Mapa**, clique em **Marcadores no mundo** ao lado das abas do mapa e escolha **Ativar**.
@@ -11,7 +11,7 @@
 No mesmo painel, veja a prévia do visual, da distância e da quantidade de marcadores, ou clique em **Ver no jogo** para testar as mudanças ao vivo.
 
 ## Como funciona
-<!-- en: how-it-works 2e137f46 -->
+<!-- en: how-it-works 2e137f46 outdated -->
 
 **O que mantém o marcador no lugar?** O Impulse liga um ponto do mapa a um lugar do jogo, como a entrada de uma ponte. Ele também precisa saber onde está a câmera do jogo e para onde ela olha. Conforme você vira, o Impulse desenha o marcador exatamente onde a entrada da ponte aparece na sua tela.
 
@@ -52,7 +52,7 @@ Mire em um marcador para interagir com ele. As teclas aparecem no marcador e fic
 
 <details>
 <summary>Por que não aparece nenhum marcador depois que eu ativei?</summary>
-<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a -->
+<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a outdated -->
 
 O Impulse pode ter achado a câmera do menu em vez da sua. Uma atualização do jogo também pode mudar como o Impulse acha a câmera. Carregue seu save, feche os menus do jogo e clique em **Procurar de novo** em **Marcadores no mundo**. Olhe ao redor no jogo.
 
@@ -60,7 +60,7 @@ O Impulse pode ter achado a câmera do menu em vez da sua. Uma atualização do 
 
 <details>
 <summary>Por que os marcadores se afastam do lugar conforme eu ando?</summary>
-<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 -->
+<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 outdated -->
 
 Se um dos pontos de referência ficou fora do lugar, o mapa pode parecer certo perto do outro, mas levemente girado ou esticado. Abra **⋯ > Corrigir minha posição** no mapa e confira os dois lugares nos pontos de referência.
 

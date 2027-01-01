@@ -990,8 +990,17 @@ world-save-help = 新しい位置を保存します
 world-cancel-help = ピンを元の位置に戻します
 world-delete-help = 2回押し
 world-sidebar-key = Ctrl P
-world-off = マップのピンを名前と距離付きでゲーム内に表示できます。
-world-turn-on = ONにする
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = ピンを表示
 world-show-help = ゲーム内のピンの表示・非表示を切り替えます
 world-style = 見た目
@@ -1037,6 +1046,7 @@ world-names-help = 「近くのみ」は 20 m 以内
 world-level-help = プレイヤーと同じ高さに表示されます
 world-aim-help = キャラクターが画面中央に重なる場合に調整
 world-behind-help = 立ち止まって周囲を見回すと自動で学習します。矢印がずれる場合は手動で設定してください
+# outdated, English now: Camera and pins
 overlay-world = ワールド内ピン
 overlay-world-radius = 半径
 overlay-world-most = 最大表示数
@@ -1052,6 +1062,7 @@ overlay-world-looks = カメラ：検出中
 overlay-world-sees = カメラ：検出済み
 overlay-world-unfound = カメラが見つかりません
 overlay-world-off = ワールド内ピンはOFFです
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → マップ → ワールド内ピン
 overlay-world-turn = 数秒間、周囲を見回してください
 overlay-world-found = カメラを検出しました
@@ -1572,7 +1583,9 @@ tour-onboarding-help = 困ったときはここからツアーやよくある質
 tour-map-title = マップ
 tour-map-view = ここでマップに表示する内容を選べます。設定したフィルターをビューとして保存すれば、ワンクリックで呼び出せます。パック独自のビューが含まれる場合もあります。
 tour-map-menus = 行を右クリックすると、そのグループだけを表示したり、ピンをすべて発見済みにしたり、自作のグループを編集したりできます。マップ上を右クリックすると、その場所にカスタムピンを追加したり、対応するトレーナーならそこへテレポートしたりできます。
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = マップのピンはゲーム内にも表示できます。このボタンか Ctrl P で設定を開けます。
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = ここでONにすると、このパネルに見た目や距離の設定も表示されます。
 tour-map-layers = マップのスタイルや表示要素を切り替えられます。
 tour-map-more = このメニューには現在地へのピン留め、パック、ショートカットキーの一覧があります。開いて次に進んでください。

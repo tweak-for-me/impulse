@@ -990,8 +990,17 @@ world-save-help = 保留新位置
 world-cancel-help = 將標記留在原位
 world-delete-help = 按兩次
 world-sidebar-key = Ctrl P
-world-off = 直接在遊戲畫面中顯示地圖標記，並標示名稱與距離。
-world-turn-on = 開啟
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = 顯示標記
 world-show-help = 顯示或隱藏遊戲中的標記
 world-style = 外觀
@@ -1037,6 +1046,7 @@ world-names-help = 附近指 20 公尺內
 world-level-help = 顯示在與您相同的高度
 world-aim-help = 當您的角色擋住畫面中央時使用
 world-behind-help = 選用「自動」時，原地轉動視角即可自動偵測。若箭頭位置偏移，請手動設定
+# outdated, English now: Camera and pins
 overlay-world = 世界標記
 overlay-world-radius = 顯示半徑
 overlay-world-most = 同時顯示上限
@@ -1052,6 +1062,7 @@ overlay-world-looks = 鏡頭：尋找中
 overlay-world-sees = 鏡頭：已找到
 overlay-world-unfound = 找不到鏡頭
 overlay-world-off = 世界標記已關閉
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → 地圖 → 世界標記
 overlay-world-turn = 請轉動視角幾秒鐘
 overlay-world-found = 已找到鏡頭
@@ -1572,7 +1583,9 @@ tour-onboarding-help = 遇到困難嗎？這裡有導覽與常見問題解答，
 tour-map-title = 地圖
 tour-map-view = 在此選擇地圖顯示的內容，或將設定好的篩選存成檢視，下次一點即可切回。地圖包也能附帶自己的檢視。
 tour-map-menus = 在項目上按右鍵可僅顯示該群組、將其標記全部設為已找到，或編輯您建立的群組。在地圖上按右鍵則可新增您的標記，或在修改器支援時傳送至該處。
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = 地圖標記也能直接顯示在遊戲畫面中。此按鈕可開啟相關設定，按 Ctrl P 也可以。
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = 在此開啟。開啟後，此面板也會顯示標記的外觀與距離設定。
 tour-map-layers = 切換地圖樣式，並選擇要顯示的項目。
 tour-map-more = 此選單包含標記目前位置、地圖包與地圖快捷鍵。開啟選單即可繼續。

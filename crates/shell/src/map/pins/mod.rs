@@ -1,4 +1,5 @@
-//! The right sidebar. Only the aiming point and camera offset belong to one game.
+//! The right sidebar: camera tracking and the pins that stand in the game. Only preferring the trainer's coordinates, the
+//! aiming point and the camera offset belong to one game.
 
 mod density;
 mod keys;
@@ -13,7 +14,7 @@ use client::{
     map::world::{self, AIMS, BEHIND, BEHIND_WALLS, SIZES},
 };
 use gpui_kit::{
-    AnyView, App, Context, Div, Entity, FocusHandle, Focusable, IntoElement, Render, SharedString, Stateful, Window,
+    AnyView, App, Context, Div, Entity, FocusHandle, Focusable, IntoElement, Render, SharedString, Window,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -21,7 +22,7 @@ use gpui_kit::{
 use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Edge, Press, Size, Variant, anchor, bar, button, eyebrow, icon, scroll_area, setting_row, text, tile},
+    widgets::{Edge, anchor, bar, eyebrow, icon, scroll_area, setting_row, text, tile},
 };
 
 use super::{Board, BoardEvent, markers::Images};
@@ -60,7 +61,7 @@ type WorksIn = Rc<dyn Fn(Option<&GameId>, &App) -> Works>;
 pub struct PinSlots {
     /// The way to see the pins in the game while they are set.
     pub look: AnyView,
-    /// Under the settings, always in view: pins stand by it alone.
+    /// Under the settings, always in view: tracking and the pins hang on it.
     pub camera: AnyView,
     pub works: WorksIn,
 }
@@ -74,8 +75,8 @@ pub struct Pins {
     caps: [Entity<GlobalCap>; 2],
     wheel: Entity<GlobalCap>,
     slots: Option<PinSlots>,
-    /// As last seen: whether pins stand in the game.
-    stand: bool,
+    /// As last seen: whether tracking is on, and whether the pins show.
+    stand: (bool, bool),
     focus: FocusHandle,
     images: Images,
 }
@@ -108,9 +109,10 @@ impl Pins {
         .detach();
         cx.subscribe(hotkeys, |_, _, _: &GlobalsChanged, cx| cx.notify()).detach();
         cx.observe_in(settings, window, |pins, settings, window, cx| {
-            let on = settings.read(cx).prefs().world.on;
+            let world = settings.read(cx).prefs().world;
+            let now = (world.on, world.pins);
             // What had the focus goes with the other body: the map's keys must still reach it.
-            if mem::replace(&mut pins.stand, on) != on && pins.focus.contains_focused(window, cx) {
+            if mem::replace(&mut pins.stand, now) != now && pins.focus.contains_focused(window, cx) {
                 pins.focus.focus(window, cx);
             }
         })
@@ -125,7 +127,10 @@ impl Pins {
             caps,
             wheel: GlobalCap::make(Global::PinWheel, true, hotkeys, cx),
             slots: None,
-            stand: settings.read(cx).prefs().world.on,
+            stand: {
+                let world = settings.read(cx).prefs().world;
+                (world.on, world.pins)
+            },
             focus: cx.focus_handle(),
             images: Images::default(),
         }
@@ -159,48 +164,44 @@ impl Pins {
         slider(key::WORLD_WALLS, Some(key::WORLD_WALLS_HELP), &BEHIND_WALLS, now, percent(now, cx), set, cx)
     }
 
-    /// The way back from the game: it stays with the pins off too.
+    /// The way back from the game: it stays with the pins hidden, or tracking off, too.
     fn look(&self) -> Option<AnyView> {
         self.slots.as_ref().map(|slots| slots.look.clone())
     }
 
-    fn off(&self, cx: &App) -> Stateful<Div> {
+    /// What tracking is for, while it is off.
+    fn idle(&self, cx: &App) -> Div {
         let tk = tokens(cx);
-        let turn = self.change(|world, on| world.on = on);
-        let on = button("world-turn-on", t(cx, key::WORLD_TURN_ON), Variant::Solid, Role::Accent, Size::Md, cx)
-            .on_press(move |_, _, cx| turn(true, cx));
-        let empty = v_flex()
-            .flex_grow(1.)
-            .flex_shrink_0()
+        v_flex()
             .items_center()
-            .justify_center()
             .gap(tk.u(3.5))
             .p(tk.u(6.))
             .child(tile(Role::Accent, 48., cx).child(icon(Icon::Standing.path(), 24., tk.color.accent.ink)))
-            .child(text(Text::Title, t(cx, key::OVERLAY_WORLD), cx).text_center().text_color(tk.color.text_1))
-            .child(text(Text::Body, t(cx, key::WORLD_OFF), cx).text_center().text_color(tk.color.text_3))
-            .child(anchor(anchor::MAP_PINS_ON, on))
-            .children(self.look());
-        // The player's marker hangs on the camera there, pins or not.
-        let game = self.board.read(cx).by_camera().then(|| self.game(false, false, cx).flex_none());
-        // Not the kit's `scroll_area`: its content does not grow to the middle of a tall panel.
-        v_flex().id("pins-off").flex_1().min_h_0().overflow_y_scroll().child(empty).children(game)
+            .child(text(Text::Body, t(cx, key::WORLD_TRACKING_OFF), cx).text_center().text_color(tk.color.text_3))
     }
 
-    fn on(&mut self, window: &Window, cx: &App) -> Div {
+    fn body(&mut self, window: &Window, cx: &App) -> Div {
         let now = self.settings.read(cx).prefs().world;
+        let tracking = toggle(key::WORLD_TRACKING.0, t(cx, key::WORLD_TRACKING), now.on, self.change(|world, on| world.on = on), cx);
+        let tracking = anchor(anchor::MAP_PINS_ON, row(key::WORLD_TRACKING, Some(key::WORLD_TRACKING_HELP), tracking, cx));
+        let top = group(cx).border_t_0().child(tracking);
+        if !now.on {
+            return v_flex().child(top.children(self.look())).child(self.idle(cx)).child(self.game(false, false, cx));
+        }
         let game = self.board.read(cx).game();
         let Works { inside, bodies } = self.slots.as_ref().map_or_else(Works::default, |slots| (slots.works)(game, cx));
-        let on = toggle(key::OVERLAY_WORLD.0, t(cx, key::OVERLAY_WORLD), true, self.change(|world, on| world.on = on), cx);
-        let on = h_flex().flex_none().gap(tokens(cx).u(2.)).child(self.shows.clone()).child(on);
+        let shows = toggle(key::WORLD_PINS.0, t(cx, key::WORLD_PINS), now.pins, self.change(|world, on| world.pins = on), cx);
+        let shows = h_flex().flex_none().gap(tokens(cx).u(2.)).child(self.shows.clone()).child(shows);
+        let top = top.child(row(key::WORLD_PINS, None, shows, cx));
+        if !now.pins {
+            return v_flex().child(top.children(self.look())).child(self.game(false, false, cx));
+        }
         let shown = world::Settings { behind_walls: if inside { now.behind_walls } else { 100 }, ..now };
         // The looks first: a higher one moves nothing under the mouse.
         let smaller = |world: &mut world::Settings, on| world.dynamic = on;
         let groups = |world: &mut world::Settings, on| world.grouping = on;
         let menus = |world: &mut world::Settings, on| world.hide_in_menus = on;
-        let top = group(cx)
-            .border_t_0()
-            .child(anchor(anchor::MAP_PINS_ON, row(key::OVERLAY_WORLD, None, on, cx)))
+        let top = top
             .child(self.styles(now, window, cx))
             .when(bodies, |top| top.child(self.solids(now, window, cx)))
             .child(self.size(now, cx))
@@ -213,11 +214,18 @@ impl Pins {
         v_flex().child(top).child(self.density(now, cx)).child(self.keys(now, inside, cx)).child(self.game(true, inside, cx))
     }
 
+    /// `on`: the pins show, with the aim and the keys for them.
     fn game(&self, on: bool, inside: bool, cx: &App) -> Div {
         let mut rows = group(cx).child(setting_row(eyebrow(t(cx, key::WORLD_GAME), cx), div(), cx));
         if let Some(game) = self.board.read(cx).game() {
             let trainers = self.trainers.clone();
             let profile = trainers.read(cx).game_profile(game);
+            let prefer = {
+                let (trainers, game) = (trainers.clone(), game.clone());
+                let set = move |prefer, cx: &mut App| trainers.update(cx, |trainers, cx| trainers.set_prefer_trainer(&game, prefer, cx));
+                toggle(key::WORLD_PREFER_TRAINER.0, t(cx, key::WORLD_PREFER_TRAINER), profile.prefer_trainer, set, cx)
+            };
+            rows = rows.child(row(key::WORLD_PREFER_TRAINER, Some(key::WORLD_PREFER_TRAINER_HELP), prefer, cx));
             if on {
                 let (trainers, game) = (trainers.clone(), game.clone());
                 let aim = profile.aim.unwrap_or(0);
@@ -243,11 +251,7 @@ impl Pins {
 
 impl Render for Pins {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = if self.settings.read(cx).prefs().world.on {
-            scroll_area("pins-scroll").flex_1().min_h_0().child(self.on(window, cx)).into_any_element()
-        } else {
-            self.off(cx).into_any_element()
-        };
+        let body = scroll_area("pins-scroll").flex_1().min_h_0().child(self.body(window, cx));
         bar(Edge::Left, cx)
             .track_focus(&self.focus)
             .size_full()

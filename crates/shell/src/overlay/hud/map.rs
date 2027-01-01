@@ -1,4 +1,5 @@
-//! What the overlay adds to the map's pin settings: the live camera, and the way to see them change in the game.
+//! What the overlay adds to the map's camera and pin settings: the live camera and where the position comes from, and the way
+//! to see the pins change in the game.
 
 use gpui_kit::{
     App, Context, Entity, IntoElement, Render, Window,
@@ -16,6 +17,7 @@ use tweak_ui::{
 
 use crate::{
     library::Library,
+    map::Maps,
     overlay::{Layer, camera::GameCamera, in_game::InGameEvent},
     run::Runs,
     settings::Settings,
@@ -58,7 +60,7 @@ impl Render for Look {
         let layer = self.layer.read(cx);
         let peeking = layer.peeking();
         let (label, role) = if peeking { (key::WORLD_LOOK_BACK, Role::Accent) } else { (key::WORLD_LOOK, Role::Neutral) };
-        let stand = layer.is_over() && self.game_camera.read(cx).found() && self.settings.read(cx).prefs().world.on;
+        let stand = layer.is_over() && self.game_camera.read(cx).found() && self.settings.read(cx).prefs().world.shows_pins();
         if !peeking && !stand {
             return div().hidden();
         }
@@ -72,6 +74,7 @@ impl Render for Look {
 
 pub(super) struct Camera {
     game_camera: Entity<GameCamera>,
+    maps: Entity<Maps>,
     library: Entity<Library>,
     runs: Entity<Runs>,
     settings: Entity<Settings>,
@@ -80,6 +83,7 @@ pub(super) struct Camera {
 impl Camera {
     pub fn new(
         game_camera: Entity<GameCamera>,
+        maps: &Entity<Maps>,
         library: &Entity<Library>,
         runs: &Entity<Runs>,
         trainers: &Entity<Trainers>,
@@ -87,11 +91,12 @@ impl Camera {
         cx: &mut Context<Self>,
     ) -> Self {
         redraw_on(&[&game_camera, library, runs, trainers, settings], cx);
-        Self { game_camera, library: library.clone(), runs: runs.clone(), settings: settings.clone() }
+        Self { game_camera, maps: maps.clone(), library: library.clone(), runs: runs.clone(), settings: settings.clone() }
     }
 
     fn state<'a>(&self, cx: &'a App) -> (Key, Option<&'a GameCamera>) {
-        if self.runs.read(cx).live_game() != self.library.read(cx).opened().map(|game| &game.id) {
+        let game = self.runs.read(cx).live_game();
+        if game.is_none() || game != self.library.read(cx).opened().map(|game| &game.id) {
             return (key::OVERLAY_WORLD_WAITS, None);
         }
         let camera = self.game_camera.read(cx);
@@ -113,13 +118,20 @@ impl Render for Camera {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (state, camera) = self.state(cx);
         let finds = camera.is_some_and(|camera| camera.can_find(cx));
-        if !finds && !self.settings.read(cx).prefs().world.on {
+        if camera.is_none() && !self.settings.read(cx).prefs().world.on {
             return div().hidden();
         }
         let tk = tokens(cx);
         let lamp = role(state).map_or(tk.color.text_4, |role| tk.color.tone(role).base);
-        let told = camera.filter(|_| finds).and_then(|camera| camera.learned_player_distance(cx));
-        let status = v_flex().min_w_0().child(titled(state, None, cx)).children(told.map(|n| {
+        let follows_camera = self.maps.read(cx).follows_camera(cx);
+        let source = match follows_camera {
+            Some(true) => key::WORLD_SOURCE_CAMERA,
+            Some(false) => key::WORLD_SOURCE_TRAINER,
+            None => key::WORLD_SOURCE_NONE,
+        };
+        let told = camera.filter(|_| follows_camera == Some(true)).and_then(|camera| camera.learned_player_distance(cx));
+        let source = camera.map(|_| text(Text::Meta, t(cx, source), cx).text_color(tk.color.text_3));
+        let status = v_flex().min_w_0().child(titled(state, None, cx)).children(source).children(told.map(|n| {
             let distance = tf(cx, key::OVERLAY_WORLD_BEHIND_TOLD, &[("n", Arg::Num(n.round().into()))]);
             text(Text::Meta, distance, cx).text_color(tk.color.text_3)
         }));

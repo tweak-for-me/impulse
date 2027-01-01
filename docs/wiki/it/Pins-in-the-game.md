@@ -1,5 +1,5 @@
 ## Vedi il tuo primo pin
-<!-- en: see-your-first-pin 49e06376 -->
+<!-- en: see-your-first-pin 49e06376 outdated -->
 
 1. Avvia il gioco da Impulse con un trainer che mostra la tua posizione. Carica il salvataggio. [Nessun trainer o nessuna mappa?](Pins-in-the-game.md#which-way-fits-my-game)
 2. Premi **Ctrl+Shift+O** per aprire l'overlay. Apri **Mappa**, clicca su **Pin nel mondo** accanto alle schede della mappa e scegli **Attiva**.
@@ -11,7 +11,7 @@
 Nello stesso pannello puoi vedere l'anteprima di aspetto, distanza e numero di pin, oppure cliccare su **Vedi nel gioco** per provare le modifiche dal vivo.
 
 ## Come funziona
-<!-- en: how-it-works 2e137f46 -->
+<!-- en: how-it-works 2e137f46 outdated -->
 
 **Cosa tiene fermo un pin?** Impulse abbina un punto sulla mappa a un luogo del gioco, ad esempio l'ingresso di un ponte. Deve anche sapere dove si trova la telecamera del gioco e in che direzione guarda. Mentre ti giri, Impulse disegna il pin nel punto dello schermo in cui compare l'ingresso del ponte.
 
@@ -52,7 +52,7 @@ Punta un pin per usarlo. I tasti compaiono sul pin e sono elencati in **Impostaz
 
 <details>
 <summary>Perché non compare nessun pin dopo averli attivati?</summary>
-<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a -->
+<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a outdated -->
 
 Impulse potrebbe aver trovato la telecamera del menu invece della tua. Anche un aggiornamento del gioco può cambiare il modo in cui la trova. Carica il salvataggio, chiudi i menu del gioco e clicca su **Cerca di nuovo** in **Pin nel mondo**. Guardati intorno nel gioco.
 
@@ -60,7 +60,7 @@ Impulse potrebbe aver trovato la telecamera del menu invece della tua. Anche un 
 
 <details>
 <summary>Perché i pin si allontanano dalla loro posizione mentre cammino?</summary>
-<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 -->
+<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 outdated -->
 
 Se uno dei due punti di riferimento era impreciso, la mappa può sembrare corretta vicino all'altro ma leggermente ruotata o deformata. Apri **⋯ > Correggi la mia posizione** sulla mappa e ricontrolla entrambi i punti rispetto ai riferimenti.
 

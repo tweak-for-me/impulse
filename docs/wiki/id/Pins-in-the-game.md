@@ -1,5 +1,5 @@
 ## Lihat pin pertama Anda
-<!-- en: see-your-first-pin 49e06376 -->
+<!-- en: see-your-first-pin 49e06376 outdated -->
 
 1. Jalankan game dari Impulse dengan trainer yang menampilkan posisi Anda. Muat save game Anda. [Tidak punya trainer atau peta?](Pins-in-the-game.md#which-way-fits-my-game)
 2. Tekan **Ctrl+Shift+O** untuk membuka overlay. Buka **Peta**, klik **Pin di dunia** di sebelah tab peta, lalu pilih **Aktifkan**.
@@ -11,7 +11,7 @@
 Di panel yang sama, lihat pratinjau tampilan, jarak, dan jumlah pin, atau klik **Lihat di game** untuk mencoba perubahannya langsung.
 
 ## Cara kerjanya
-<!-- en: how-it-works 2e137f46 -->
+<!-- en: how-it-works 2e137f46 outdated -->
 
 **Apa yang menahan pin di tempatnya?** Impulse mencocokkan titik di peta dengan lokasi di dalam game, misalnya pintu masuk jembatan. Impulse juga perlu tahu posisi kamera game dan arah pandangnya. Saat Anda berputar, Impulse menampilkan pin tepat di posisi pintu masuk jembatan pada layar Anda.
 
@@ -52,7 +52,7 @@ Bidik pin untuk memilih tindakan. Tombolnya muncul di pin dan tercantum di **Pen
 
 <details>
 <summary>Mengapa pin tidak muncul setelah saya aktifkan?</summary>
-<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a -->
+<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a outdated -->
 
 Impulse mungkin menemukan kamera menu, bukan kamera Anda. Pembaruan game juga bisa mengubah cara Impulse menemukan kamera. Muat save game Anda, tutup semua menu game, lalu klik **Cari lagi** di **Pin di dunia**. Lihat sekeliling di dalam game.
 
@@ -60,7 +60,7 @@ Impulse mungkin menemukan kamera menu, bukan kamera Anda. Pembaruan game juga bi
 
 <details>
 <summary>Mengapa posisi pin makin meleset saat saya berjalan?</summary>
-<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 -->
+<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 outdated -->
 
 Jika salah satu penanda kurang tepat, peta bisa terlihat pas di dekat penanda satunya, tetapi agak miring atau melar. Buka **⋯ > Perbaiki posisi saya** di peta dan periksa kembali kedua titik terhadap penandanya.
 

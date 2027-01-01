@@ -1,5 +1,5 @@
 ## Zobacz pierwszą pinezkę
-<!-- en: see-your-first-pin 49e06376 -->
+<!-- en: see-your-first-pin 49e06376 outdated -->
 
 1. Uruchom grę z Impulse, używając trainera pokazującego twoją pozycję. Wczytaj zapis. [Brak trainera lub mapy?](Pins-in-the-game.md#which-way-fits-my-game)
 2. Naciśnij **Ctrl+Shift+O**, żeby otworzyć nakładkę. Otwórz **Mapa**, kliknij **Pinezki w świecie** obok kart map i wybierz **Włącz**.
@@ -11,7 +11,7 @@
 W tym samym panelu sprawdzisz wygląd, odległość i liczbę pinezek albo klikniesz **Zobacz w grze**, żeby przetestować zmiany na żywo.
 
 ## Jak to działa
-<!-- en: how-it-works 2e137f46 -->
+<!-- en: how-it-works 2e137f46 outdated -->
 
 **Co trzyma pinezkę w miejscu?** Impulse dopasowuje punkt na mapie do miejsca w grze, na przykład wejścia na most. Musi też wiedzieć, gdzie jest kamera gry i w którą stronę patrzy. Gdy się obracasz, Impulse rysuje pinezkę dokładnie tam, gdzie na ekranie widać teraz wejście na most.
 
@@ -52,7 +52,7 @@ Wyceluj w pinezkę, żeby wykonać na niej akcję. Klawisze pojawiają się przy
 
 <details>
 <summary>Dlaczego po włączeniu nie widać pinezek?</summary>
-<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a -->
+<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a outdated -->
 
 Impulse mógł trafić na kamerę menu zamiast twojej. Aktualizacja gry też potrafi zmienić sposób wyszukiwania kamery. Wczytaj zapis, zamknij menu gry i kliknij **Znajdź ponownie** w **Pinezki w świecie**. Rozejrzyj się w grze.
 
@@ -60,7 +60,7 @@ Impulse mógł trafić na kamerę menu zamiast twojej. Aktualizacja gry też pot
 
 <details>
 <summary>Dlaczego pinezki coraz bardziej uciekają od swoich miejsc, gdy idę?</summary>
-<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 -->
+<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 outdated -->
 
 Jeśli jeden punkt orientacyjny był zaznaczony niedokładnie, mapa może wyglądać dobrze przy drugim, ale być lekko obrócona lub rozciągnięta. Otwórz **⋯ > Popraw moją pozycję** na mapie i sprawdź oba miejsca względem punktów orientacyjnych.
 

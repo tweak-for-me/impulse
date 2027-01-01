@@ -1092,8 +1092,17 @@ world-save-help = garde la nouvelle position
 world-cancel-help = laisse le repère où il était
 world-delete-help = appuyer deux fois
 world-sidebar-key = Ctrl P
-world-off = Retrouvez les repères de la carte directement en jeu, chacun avec son nom et sa distance.
-world-turn-on = Activer
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = Afficher les repères
 world-show-help = affiche ou masque les repères en jeu
 world-style = Aspect
@@ -1139,6 +1148,7 @@ world-names-help = Proches : à moins de 20 m
 world-level-help = Ils s'affichent à votre hauteur
 world-aim-help = Si votre personnage cache le centre
 world-behind-help = Auto détecte la distance à l'arrêt quand vous regardez autour de vous. Réglez-la si votre flèche est décalée
+# outdated, English now: Camera and pins
 overlay-world = Repères dans le monde
 overlay-world-radius = Rayon
 overlay-world-most = Repères simultanés
@@ -1154,6 +1164,7 @@ overlay-world-looks = Caméra : recherche en cours
 overlay-world-sees = Caméra : trouvée
 overlay-world-unfound = Caméra introuvable
 overlay-world-off = Repères dans le monde désactivés
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → Carte → Repères dans le monde
 overlay-world-turn = Regardez autour de vous quelques secondes
 overlay-world-found = Caméra trouvée
@@ -1675,7 +1686,9 @@ tour-onboarding-help = Bloqué ? Les visites guidées et réponses sont ici, et 
 tour-map-title = La carte
 tour-map-view = Choisissez ici ce qu'affiche la carte, ou enregistrez vos filtres en tant que vue pour y revenir en un clic. Les packs peuvent aussi inclure leurs propres vues.
 tour-map-menus = Faites un clic droit sur une ligne pour n'afficher que ce groupe, marquer tous ses repères comme trouvés ou modifier un groupe que vous avez créé. Faites un clic droit sur la carte pour y poser votre propre repère, ou vous y téléporter quand le trainer le permet.
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = Les repères de la carte peuvent s'afficher directement en jeu. Ce bouton ouvre leurs paramètres, tout comme Ctrl P.
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = Activez-les ici. Ensuite, ce panneau permet aussi de régler leur aspect et leur distance.
 tour-map-layers = Changez le style de la carte et choisissez ce qu'elle affiche.
 tour-map-more = Ce menu regroupe la pose de repère sur votre position, les packs et les raccourcis de la carte. Ouvrez-le pour continuer.

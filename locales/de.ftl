@@ -1062,8 +1062,17 @@ world-save-help = übernimmt die neue Position
 world-cancel-help = lässt den Marker an seiner alten Position
 world-delete-help = zweimal drücken
 world-sidebar-key = Ctrl P
-world-off = Zeigt die Marker der Karte direkt im Spiel, jeweils mit Namen und Entfernung.
-world-turn-on = Einschalten
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = Marker zeigen
 world-show-help = blendet die Marker im Spiel ein oder aus
 world-style = Aussehen
@@ -1109,6 +1118,7 @@ world-names-help = „Nah“ gilt bis 20 m
 world-level-help = Stehen auf deiner eigenen Höhe
 world-aim-help = Falls deine Figur die Mitte verdeckt
 world-behind-help = „Auto“ lernt den Wert, wenn du stillstehst und dich umschaust. Anpassen, falls dein Pfeil versetzt ist
+# outdated, English now: Camera and pins
 overlay-world = Marker in der Welt
 overlay-world-radius = Radius
 overlay-world-most = Marker gleichzeitig
@@ -1124,6 +1134,7 @@ overlay-world-looks = Kamera: wird gesucht
 overlay-world-sees = Kamera: gefunden
 overlay-world-unfound = Kamera nicht gefunden
 overlay-world-off = Marker in der Welt sind aus
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → Karte → Marker in der Welt
 overlay-world-turn = Schau dich ein paar Sekunden um
 overlay-world-found = Kamera gefunden
@@ -1645,7 +1656,9 @@ tour-onboarding-help = Kommst du nicht weiter? Touren und Antworten findest du h
 tour-map-title = Die Karte
 tour-map-view = Wähle hier aus, was die Karte zeigt, oder speichere deine gesetzten Filter als Ansicht, um sie mit einem Klick wieder aufzurufen. Pakete können eigene Ansichten mitbringen.
 tour-map-menus = Rechtsklicke auf eine Zeile, um nur diese Gruppe zu zeigen, alle ihre Marker als gefunden zu markieren oder eine eigene Gruppe zu bearbeiten. Rechtsklicke auf die Karte, um dort einen eigenen Marker zu setzen oder dich dorthin zu teleportieren, wenn der Trainer es kann.
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = Die Marker der Karte können direkt im Spiel angezeigt werden. Dieser Button öffnet ihre Einstellungen, genau wie Ctrl P.
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = Schalte sie hier ein. Danach kannst du in diesem Panel auch Aussehen und Entfernung anpassen.
 tour-map-layers = Ändere den Kartenstil und wähle, was angezeigt wird.
 tour-map-more = Dieses Menü enthält Marker an deiner Position, Pakete und die Tasten der Karte. Öffne es, um fortzufahren.

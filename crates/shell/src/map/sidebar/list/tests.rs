@@ -40,7 +40,7 @@ fn totals_cover_every_page_and_only_order_changes_with_a_fix() {
     assert_eq!(results.selected(&board, SHOWN), None);
     assert_eq!(results.selected(&board, ids.len()), Some(ids.len() - 1));
     board.fixed = true;
-    board.player = Some(Fix { position: [ids.len() as f64, 0., 0.], bearing: None, height: true });
+    board.player = Some(Fix { position: [ids.len() as f64, 0., 0.], bearing: None, height: true, camera: false });
     results.order(&board, true);
     assert_eq!(results.selected(&board, SHOWN), Some(0));
     assert_eq!(board.saved.numbered_pin(last).unwrap().0, ids.len());

@@ -1,5 +1,5 @@
 ## Voir votre premier repère
-<!-- en: see-your-first-pin 49e06376 -->
+<!-- en: see-your-first-pin 49e06376 outdated -->
 
 1. Lancez le jeu depuis Impulse avec un trainer qui indique votre position. Chargez votre sauvegarde. [Pas de trainer ni de carte ?](Pins-in-the-game.md#which-way-fits-my-game)
 2. Appuyez sur **Ctrl+Shift+O** pour ouvrir l'overlay. Ouvrez **Carte**, cliquez sur **Repères dans le monde** à côté des onglets de carte et choisissez **Activer**.
@@ -11,7 +11,7 @@
 Dans le même panneau, prévisualisez l'aspect, la distance et le nombre de repères, ou cliquez sur **Voir en jeu** pour tester vos réglages en direct.
 
 ## Comment ça fonctionne
-<!-- en: how-it-works 2e137f46 -->
+<!-- en: how-it-works 2e137f46 outdated -->
 
 **Qu'est-ce qui maintient un repère en place ?** Impulse associe un point de la carte à un endroit du jeu, comme l'entrée d'un pont. Il doit aussi savoir où se trouve la caméra et vers où elle regarde. Quand vous tournez, Impulse dessine le repère là où l'entrée du pont apparaît maintenant à l'écran.
 
@@ -52,7 +52,7 @@ Visez un repère pour interagir avec lui. Les touches s'affichent sur le repère
 
 <details>
 <summary>Pourquoi aucun repère n'apparaît après activation ?</summary>
-<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a -->
+<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a outdated -->
 
 Impulse a peut-être trouvé la caméra des menus au lieu de la vôtre. Une mise à jour du jeu peut aussi changer la façon de la détecter. Chargez votre sauvegarde, fermez les menus du jeu et cliquez sur **Rechercher à nouveau** dans **Repères dans le monde**. Regardez autour de vous en jeu.
 
@@ -60,7 +60,7 @@ Impulse a peut-être trouvé la caméra des menus au lieu de la vôtre. Une mise
 
 <details>
 <summary>Pourquoi les repères se décalent-ils en marchant ?</summary>
-<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 -->
+<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 outdated -->
 
 Si un des deux points de calage était imprécis, la carte peut sembler juste près de l'autre mais être légèrement tournée ou étirée. Ouvrez **⋯ > Corriger ma position** sur la carte et vérifiez les deux points par rapport aux repères visuels.
 

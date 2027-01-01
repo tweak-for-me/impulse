@@ -1,9 +1,8 @@
 //! PIN HERE: a user's pin where the player stands in the live game, with a shot of it. PIN THERE: where they look.
 
-use std::{future::Future, time::Duration};
+use std::future::Future;
 
 use blocking::unblock;
-use futures::future::{self, Either};
 use gpui_kit::{App, Context, Entity, SharedString};
 use model::{Frame, Places, Ref};
 
@@ -14,8 +13,6 @@ use crate::{
     ui::art,
 };
 
-// The trainer answers well within it; past it no pin is placed.
-const FIX_WITHIN: Duration = Duration::from_secs(3);
 // The note's copy of the shot, at most this many texels across: 64 px at a large scale.
 const SHOT_NOTE: u32 = 192;
 
@@ -31,14 +28,6 @@ impl Maps {
             return self.unplaced(cx);
         };
         let fix = tracker.update(cx, |tracker, cx| tracker.next_fix(&frame, cx));
-        let timeout = cx.background_executor().timer(FIX_WITHIN);
-        // The receiver goes at the timeout: the tracker stops asking for it.
-        let fix = async move {
-            match future::select(fix, timeout).await {
-                Either::Left((Ok(fix), _)) => Some(fix),
-                _ => None,
-            }
-        };
         let shot = shot(cx);
         cx.spawn(async move |maps, cx| {
             // The shot is awaited whatever comes: its end shows the overlay again.
@@ -74,7 +63,7 @@ impl Maps {
     /// A pin at `position` in the game's world, on the map it was aimed by: a closed board may hold another tab, an open one
     /// gives way. Whether one was put.
     pub fn pin_at(&mut self, Ground { map, frame, tied_to, .. }: &Ground, position: [f64; 3], cx: &mut Context<Self>) -> bool {
-        let fix = Fix { position, height: true, bearing: None };
+        let fix = Fix { position, height: true, bearing: None, camera: false };
         let held = self.hold(map, true, cx) && self.board.read(cx).map.ready().is_some_and(|held| &held.tied_to == tied_to);
         let Some(name) = held.then(|| self.put(map, frame, fix, None, cx)).flatten() else {
             log::warn!("PIN THERE: the live map is not one the big board can take");
@@ -86,7 +75,7 @@ impl Maps {
 
     /// With the name of its map.
     fn put(&mut self, map: &Ref, frame: &Frame, at: Fix, picture: Option<Vec<u8>>, cx: &mut Context<Self>) -> Option<SharedString> {
-        self.board.update(cx, |board, cx| board.pin_player(map, frame, at.position, at.height, picture, cx))?;
+        self.board.update(cx, |board, cx| board.pin_player(map, frame, at, picture, cx))?;
         Some(self.offers.iter().find(|offer| offer.id == *map).map(|offer| offer.name.clone()).unwrap_or_default().into())
     }
 

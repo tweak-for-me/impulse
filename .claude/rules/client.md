@@ -30,8 +30,8 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 - A map's first load takes over 0.7's folder or the older file whole; the older files are never written or removed. An export holds no account id.
 
 ### The game's camera
-- `camera::Fit` is how the camera's coordinates lie on the trainer's: axes, signs and units, told from where both have the player. No fit, no pins: a guess would put them in wrong places. An offset between the two is not told yet, only logged as no fit.
-- `cameras.json` is a cache: the ways to the camera and the fit are found anew when they lead nowhere.
+- A trainer map needs a match of axes, signs and units before the camera can place the player or the pins. No translation between origins is assumed.
+- Losing the camera or a trainer fix does not invalidate the saved match. Only an explicit search with a location trainer forgets it.
 
 ### Hotkeys
 - `bindings.json` takes over `hotkeys.json` and `overlay.json` once, only when it is missing (not unreadable); the older files are never written.

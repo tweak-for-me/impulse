@@ -1,6 +1,6 @@
 //! A board's copy of a map: waited for, taken from the other board or its own load, let go of.
 
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
 use anyhow::Result;
 use client::{
@@ -142,6 +142,8 @@ impl Board {
 
     /// Lets go of the copy shown and of what points into it.
     fn unload(&mut self) {
+        // Same run, but pending teleports belong to the old map.
+        self.run_id = Arc::new(*self.run_id);
         self.search.unload();
         (self.map, self.icons, self.settled) = (Load::Pending, None, false);
         (self.card, self.waiting, self._fixes) = (None, None, None);
@@ -188,7 +190,9 @@ mod tests {
         assert!(!board.requested(&offer, other.as_ref(), &locale), "each may tie it otherwise");
         offer.revision = Some("b".into());
         assert!(!board.requested(&offer, game.as_ref(), &locale));
+        let pending_move = Arc::downgrade(&board.run_id);
         board.forget();
         assert!(board.asked().is_none());
+        assert!(pending_move.upgrade().is_none());
     }
 }

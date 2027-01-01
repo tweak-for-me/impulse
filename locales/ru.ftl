@@ -1110,8 +1110,17 @@ world-save-help = сохраняет новое место
 world-cancel-help = оставляет точку на месте
 world-delete-help = нажмите дважды
 world-sidebar-key = Ctrl P
-world-off = Точки карты прямо в игре, с названием и расстоянием.
-world-turn-on = Включить
+# world-title = Camera & tracking
+# world-tracking = Camera tracking
+# world-tracking-help = Uses the camera to follow you on the map and minimap in all games. Finding the camera takes some CPU time
+# world-tracking-off = Turn on camera tracking to follow your position with or without pins in the game. Otherwise, only a trainer can report your position.
+# world-pins = Show pins in the game
+# world-prefer-trainer = Prefer trainer coordinates
+# world-prefer-trainer-help = Try the trainer first in this game. Use the camera if the trainer loses you or reports an unlikely position
+# world-camera-inactive = Camera inactive
+# world-source-camera = Position from the camera
+# world-source-trainer = Position from the trainer
+# world-source-none = No position yet
 world-show = Показывать точки
 world-show-help = показывает или скрывает точки в игре
 world-style = Вид
@@ -1157,6 +1166,7 @@ world-names-help = «Рядом» означает в пределах 20 м
 world-level-help = Они показываются на вашей высоте
 world-aim-help = Если персонаж закрывает центр экрана
 world-behind-help = В режиме «Авто» определяется, когда вы стоите и осматриваетесь. Задайте вручную, если стрелка смещена
+# outdated, English now: Camera and pins
 overlay-world = Точки в мире игры
 overlay-world-radius = Радиус
 overlay-world-most = Точек одновременно
@@ -1172,6 +1182,7 @@ overlay-world-looks = Камера: ищем
 overlay-world-sees = Камера: найдена
 overlay-world-unfound = Камера не найдена
 overlay-world-off = Точки в мире игры выключены
+# outdated, English now: { $key } → Map → Camera & tracking
 overlay-world-unfound-help = { $key } → Карта → Точки в мире игры
 overlay-world-turn = Осмотритесь несколько секунд
 overlay-world-found = Камера найдена
@@ -1695,7 +1706,9 @@ tour-onboarding-help = Нужна помощь? Туры и ответы все�
 tour-map-title = Карта
 tour-map-view = Выбирайте, что показывать на карте, или сохраните настроенные фильтры как вид, чтобы возвращаться к ним в один клик. Паки тоже могут добавлять свои виды.
 tour-map-menus = Нажмите правой кнопкой по строке, чтобы оставить только эту группу, отметить все её точки найденными или изменить свою группу. Нажмите правой кнопкой по карте, чтобы поставить точку или телепортироваться туда, если трейнер это умеет.
+# outdated, English now: Click here or press Ctrl P to open Camera & tracking.
 tour-map-pins = Точки карты можно показывать прямо в игре. Их настройки открывает эта кнопка или Ctrl P.
+# outdated, English now: Turn on camera tracking to follow your position on the map. You can hide pins in the game without losing tracking, or choose to follow the trainer instead for this game.
 tour-map-pins-on = Включите их здесь. После этого в этой же панели можно настроить и их вид, и расстояние.
 tour-map-layers = Меняйте стиль карты и выбирайте, что на ней показывать.
 tour-map-more = В этом меню находятся точки на вашем месте, паки и горячие клавиши карты. Откройте его, чтобы продолжить.

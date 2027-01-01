@@ -1,5 +1,5 @@
 ## 查看您的第一個標記
-<!-- en: see-your-first-pin 49e06376 -->
+<!-- en: see-your-first-pin 49e06376 outdated -->
 
 1. 在 Impulse 中透過可顯示位置的修改器啟動遊戲，並讀取您的存檔。[沒有修改器或地圖？](Pins-in-the-game.md#which-way-fits-my-game)
 2. 按下 **Ctrl+Shift+O** 開啟重疊介面。開啟 **地圖**，點選地圖分頁旁的 **世界標記**，然後選擇 **開啟**。
@@ -11,7 +11,7 @@
 同一個面板中可以預覽標記的外觀、距離與數量，或點選 **在遊戲中檢視**，即時查看調整後的效果。
 
 ## 運作原理
-<!-- en: how-it-works 2e137f46 -->
+<!-- en: how-it-works 2e137f46 outdated -->
 
 **標記如何固定在原地？** Impulse 會把地圖上的位置對應到遊戲中的實際地點，例如橋的入口。它還需要知道遊戲鏡頭的位置和面向。當您轉動視角時，Impulse 就會把標記畫在橋口目前出現在畫面上的位置。
 
@@ -52,7 +52,7 @@
 
 <details>
 <summary>開啟後還是看不到任何標記</summary>
-<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a -->
+<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a outdated -->
 
 Impulse 可能抓到了選單鏡頭，而不是遊戲鏡頭；遊戲更新也可能改變鏡頭的尋找方式。請讀取存檔並關閉所有遊戲選單，再到 **世界標記** 中點選 **重新尋找**，回到遊戲後轉動視角幾秒鐘。
 
@@ -60,7 +60,7 @@ Impulse 可能抓到了選單鏡頭，而不是遊戲鏡頭；遊戲更新也可
 
 <details>
 <summary>越走遠，標記的位置就偏離得越多</summary>
-<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 -->
+<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 outdated -->
 
 如果其中一個地標點錯了，另一點附近看起來會很準，但整張地圖會稍微旋轉或縮放偏移。請開啟地圖的 **⋯ > 修正我的位置**，重新對照兩個地標檢查位置。
 

@@ -1,5 +1,5 @@
 ## İlk işaretini gör
-<!-- en: see-your-first-pin 49e06376 -->
+<!-- en: see-your-first-pin 49e06376 outdated -->
 
 1. Konumunu gösteren bir trainer ile oyunu Impulse'tan başlat. Kaydını yükle. [Trainer veya harita yok mu?](Pins-in-the-game.md#which-way-fits-my-game)
 2. Overlay'i açmak için **Ctrl+Shift+O** tuşlarına bas. **Harita** bölümünü aç, harita sekmelerinin yanındaki **Dünyadaki işaretler** seçeneğine tıkla ve **Aç** de.
@@ -11,7 +11,7 @@
 Aynı panelde işaretlerin görünüşünü, mesafesini ve sayısını önizleyebilir ya da değişiklikleri canlı denemek için **Oyunda gör** düğmesine tıklayabilirsin.
 
 ## Nasıl çalışır?
-<!-- en: how-it-works 2e137f46 -->
+<!-- en: how-it-works 2e137f46 outdated -->
 
 **İşareti yerinde tutan nedir?** Impulse, haritadaki bir noktayı oyundaki bir yerle, örneğin bir köprünün girişiyle eşleştirir. Ayrıca oyun kamerasının nerede olduğunu ve nereye baktığını da bilmesi gerekir. Sen döndükçe Impulse işareti, köprü girişi ekranında o an nerede görünüyorsa oraya çizer.
 
@@ -52,7 +52,7 @@ Bir işaretle işlem yapmak için üzerine nişan al. Kullanabileceğin tuşlar 
 
 <details>
 <summary>İşaretleri açtıktan sonra neden hiçbiri görünmüyor?</summary>
-<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a -->
+<!-- en: why-are-there-no-pins-after-i-turn-them-on 44fec69a outdated -->
 
 Impulse senin kameran yerine menü kamerasını bulmuş olabilir. Bir oyun güncellemesi de kameranın bulunma biçimini değiştirmiş olabilir. Kaydını yükle, oyun menülerini kapat ve **Dünyadaki işaretler** içinde **Tekrar bul** düğmesine tıkla. Oyunda etrafına bak.
 
@@ -60,7 +60,7 @@ Impulse senin kameran yerine menü kamerasını bulmuş olabilir. Bir oyun günc
 
 <details>
 <summary>Yürüdükçe işaretler neden yerlerinden uzaklaşıyor?</summary>
-<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 -->
+<!-- en: why-do-pins-get-farther-from-their-places-as-i-walk ebfb3992 outdated -->
 
 Referans noktalarından biri kaymışsa harita diğerinin yakınında doğru görünür ama hafifçe dönmüş veya esnemiş olabilir. Haritada **⋯ > Konumumu düzelt** seçeneğini aç ve her iki noktayı da gerçek yerleriyle karşılaştır.
 
