@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{CheckTile, Press, Size, Variant, button, check_tile, steps, text},
+    widgets::{CheckTile, Press, Size, Variant, button, check_tile, scroll_area, steps, text},
 };
 
 use super::{FirstRun, Step, agree::Shown};
@@ -173,7 +173,7 @@ fn needs(texts: Vec<SharedString>, cx: &App) -> Div {
 }
 
 impl Render for FirstRunView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let first_run = self.first_run.read(cx);
         if !first_run.is_up() {
             return div();
@@ -199,19 +199,22 @@ impl Render for FirstRunView {
             .gap(tk.u(2.))
             .child(text(Text::Headline, t(cx, title), cx).text_color(tk.color.text_1))
             .children(lead.map(|lead| text(Text::Hint, t(cx, lead), cx).text_color(tk.color.text_3)));
+        // Compact at the minimum window height, full spacing at the default.
+        let room = ((window.viewport_size().height - px(640.)) / px(160.)).clamp(0., 1.);
+        let space = |units: f32| tk.u(3. + (units - 3.) * room);
+        let gutter = tk.u(4.);
+        let content = v_flex().px(gutter).gap(space(6.)).child(head).child(body);
         let column = v_flex()
             .w(px(WIDTH))
             .max_w_full()
             .flex_1()
             .min_h_0()
-            .gap(tk.u(6.))
-            .pt(tk.u(10.))
-            .pb(tk.u(7.))
-            .child(steps("first-steps", labels, at, cx).w_full())
-            .child(head)
-            .child(body)
-            .child(div().flex_1())
-            .child(footer);
+            .gap(space(6.))
+            .pt(space(10.))
+            .pb(space(7.))
+            .child(steps("first-steps", labels, at, cx).w_full().flex_none())
+            .child(scroll_area(("first-content", at)).flex_1().mx(-gutter).child(content))
+            .child(footer.flex_none());
         div().flex().flex_col().items_center().size_full().px(tk.u(6.)).child(column)
     }
 }

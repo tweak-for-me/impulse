@@ -179,7 +179,7 @@ pub fn message(words: impl IntoElement, buttons: impl IntoIterator<Item = Statef
     v_flex()
         .gap(t.u(4.))
         .child(styled(div(), Text::Body, t).text_color(t.color.text_2).child(words))
-        .child(h_flex().justify_end().gap(t.u(2.)).pt(t.u(1.)).children(buttons))
+        .child(h_flex().flex_wrap().justify_end().gap(t.u(2.)).pt(t.u(1.)).children(buttons))
 }
 
 /// Rows under a caption over a rule.

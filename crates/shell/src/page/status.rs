@@ -4,7 +4,7 @@ use gpui_kit::{App, Div, Entity, Hsla, IntoElement, SharedString, component::h_f
 use i18n::{Arg, Key};
 use tweak_ui::{
     Text, tokens,
-    widgets::{Edge, Press, WithTip, anchor, bar, icon, icon_button, separator, text},
+    widgets::{Edge, Press, WithTip, anchor, bar, clipped, icon, icon_button, separator, text},
 };
 
 use super::{Page, owners::Owners};
@@ -42,7 +42,7 @@ impl Page {
             .child(div().flex_1())
             .children(chip(updates, cx))
             .child(anchor(anchor::LOG, log_button(&self.log, cx)))
-            .child(anchor(anchor::HOTKEYS, hotkeys_status(hotkeys.read(cx), cx)))
+            .child(anchor(anchor::HOTKEYS, hotkeys_status(hotkeys.read(cx), cx)).flex_none())
             .child(version(updates, cx))
     }
 }
@@ -54,17 +54,18 @@ fn run_status(library: &Library, runs: &Runs, cx: &App) -> Vec<Div> {
         return vec![text(Text::Meta, t(cx, key::PAGE_IDLE), cx)];
     };
     let live = h_flex()
+        .flex_none()
         .gap(tk.u(2.))
         .child(div().size(px(7.)).flex_none().bg(tk.color.accent.base))
         .child(text(Text::Meta, t(cx, key::PAGE_LIVE), cx).text_color(tk.color.accent.ink));
-    let name = text(Text::Meta, game.name.clone(), cx);
+    let name = div().min_w_0().child(clipped("live-game", Text::Meta, game.name.clone()));
     if runs.solo(&game.id).is_some() {
         return vec![live, name];
     }
     let sheets = runs.live_sheets(cx).map(|(_, sheet)| sheet);
     let (active, total) = sheets.fold((0, 0), |(active, total), sheet| (active + sheet.active(), total + sheet.cheats().len()));
     let counts = [("active", Arg::Num(active as f64)), ("total", Arg::Num(total as f64))];
-    vec![live, name, text(Text::Meta, tf(cx, key::PAGE_ACTIVE, &counts), cx)]
+    vec![live, name, text(Text::Meta, tf(cx, key::PAGE_ACTIVE, &counts), cx).flex_none()]
 }
 
 /// Opens and closes the log, with its errors and warnings.

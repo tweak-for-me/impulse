@@ -6,19 +6,20 @@ use std::sync::Arc;
 
 use client::Registry;
 use gpui_kit::{
-    App, Context, Div, Entity, IntoElement, Render, Subscription, Window,
+    App, Context, Div, Entity, IntoElement, Render, SharedString, Subscription, Window,
     component::{
         h_flex,
         input::{InputEvent, InputState},
         v_flex,
     },
     prelude::*,
+    px,
 };
 use i18n::Arg;
 use model::{FailureKind, Form};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Press, Size, Variant, button, callout, text, text_field},
+    widgets::{DialogHandle, Press, Size, Variant, button, callout, dialog, text, text_field},
 };
 
 use super::SetupNotice;
@@ -27,7 +28,7 @@ use crate::{
     agreements::account_sources,
     ui::{
         assets::Icon,
-        dialog::{Kept, link, message, show, titled},
+        dialog::{Kept, card, link, message, show},
         input::input,
         key,
         text::{self as words, failed, t, tf},
@@ -120,13 +121,16 @@ impl SignedOut {
         match (self.is_open(cx), self.dialog.is_open(cx)) {
             (true, false) => {
                 self.form = self.registry.form();
-                let title = if self.form.is_some() { key::SIGNED_OUT_FORM_TITLE } else { key::SIGNED_OUT_TITLE };
-                let width = self.form.is_some().then_some(FORM_WIDTH);
-                let view = cx.weak_entity();
-                let closed = move |window: &mut Window, cx: &mut App| {
-                    _ = view.update(cx, |view, cx| view.closed(window, cx));
-                };
-                self.dialog = show(titled(title, width, cx.entity(), cx).ignore_scrim().on_close(closed), window, cx);
+                let (view, closed) = (cx.entity(), cx.weak_entity());
+                let notice = dialog(self.heading(cx).0, move |handle, _, cx| {
+                    let (title, width) = view.read(cx).heading(cx);
+                    card(title, Some(handle), view.clone(), cx).when_some(width, |card, width| card.w(px(width)))
+                })
+                .ignore_scrim()
+                .on_close(move |window, cx| {
+                    _ = closed.update(cx, |view, cx| view.closed(window, cx));
+                });
+                self.dialog = show(notice, window, cx);
             }
             (false, true) => self.close(window, cx),
             _ => {}
@@ -228,6 +232,18 @@ impl SignedOut {
             .children(notes)
     }
 
+    fn presentation(&self, cx: &App) -> (Option<&Form>, bool) {
+        let no_browser = self.account.read(cx).failure().is_some_and(|failure| failure.kind == FailureKind::NoBrowser);
+        (self.form.as_ref().filter(|_| !no_browser), no_browser)
+    }
+
+    fn heading(&self, cx: &App) -> (SharedString, Option<f32>) {
+        match self.presentation(cx) {
+            (Some(_), _) => (t(cx, key::SIGNED_OUT_FORM_TITLE), Some(FORM_WIDTH)),
+            _ => (t(cx, key::SIGNED_OUT_TITLE), None),
+        }
+    }
+
     fn notice_body(&self, names: &str, no_browser: bool, trying: bool, status: Option<Div>, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
         let close = button("signed-out-close", t(cx, key::SIGNED_OUT_CLOSE), Variant::Outline, Role::Neutral, Size::Md, cx)
@@ -255,11 +271,8 @@ impl SignedOut {
 impl Render for SignedOut {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let names = account_sources(&self.registry, cx);
-        let account = self.account.read(cx);
-        let trying = account.trying();
-        // The form needs the runtime too.
-        let no_browser = account.failure().is_some_and(|failure| failure.kind == FailureKind::NoBrowser);
-        let form = self.form.as_ref().filter(|_| !no_browser);
+        let trying = self.account.read(cx).trying();
+        let (form, no_browser) = self.presentation(cx);
         let status = self.status(form.is_some(), no_browser, cx);
         match form {
             Some(form) => self.form_body(form, &names, trying, status, cx),
