@@ -8,7 +8,7 @@ mod row;
 mod shown;
 mod view;
 
-use std::{collections::HashSet, mem, sync::Arc};
+use std::{collections::HashSet, sync::Arc};
 
 use client::library::{Game, GameId};
 use gpui_kit::{
@@ -261,16 +261,18 @@ impl CheatList {
     }
 
     fn reworded(&mut self, cx: &mut Context<Self>) {
-        let of = |list: &Self| list.printed.as_ref().map(|printed| (printed.sheet, printed.run));
-        let (was, edition) = (of(self), self.edition);
-        let picks = self.printed.as_mut().map(|printed| mem::take(&mut printed.picks));
+        let (previous, edition) = (self.printed.take(), self.edition);
         self.print(cx);
         // The same rows in other words: an open menu or dialog still acts on them.
-        if of(self) == was {
+        if let (Some(mut old), Some(new)) = (previous, &mut self.printed)
+            && old.game == new.game
+            && old.sheet == new.sheet
+            && old.run == new.run
+        {
+            old.recycle(None, cx);
+            new.drafts = old.drafts;
+            new.picks = old.picks;
             self.edition = edition;
-        }
-        if let (Some(printed), Some(picks)) = (&mut self.printed, picks) {
-            printed.picks = picks;
         }
     }
 

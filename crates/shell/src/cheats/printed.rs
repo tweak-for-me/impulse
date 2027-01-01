@@ -82,9 +82,9 @@ pub(super) struct Draft {
 }
 
 impl Draft {
-    fn capture(text: SharedString, once: bool, value: f64) -> Option<Self> {
-        let changed = if once { !text.is_empty() } else { text != number(value).as_str() };
-        changed.then_some(Self { text, once })
+    fn capture(text: SharedString, once: bool, staged: bool) -> Option<Self> {
+        let keep = if once { !text.is_empty() } else { staged };
+        keep.then_some(Self { text, once })
     }
 }
 
@@ -201,7 +201,7 @@ impl Printed {
             if host.is_some_and(|window| std::mem::take(&mut field.mounted) || field.input.focus_handle(cx).is_focused(window)) {
                 return true;
             }
-            if let Some(draft) = Draft::capture(field.input.read(cx).value(), field.once, field.shown) {
+            if let Some(draft) = Draft::capture(field.input.read(cx).value(), field.once, field.staged) {
                 self.drafts.insert(index, draft);
             }
             false
@@ -241,7 +241,8 @@ impl Field {
     pub(super) fn put(&mut self, value: f64, window: &mut Window, cx: &mut App) {
         if !self.once {
             self.shown = value;
-            self.input.update(cx, |input, cx| input.set_value(number(value), window, cx));
+            self.staged = false;
+            self.input.update(cx, |input, cx| input.set_value(field_number(value), window, cx));
         }
     }
 }
@@ -254,6 +255,12 @@ pub(super) fn text_input(bytes: bool, size: Option<u32>, window: &mut Window, cx
         true => text.bytes().all(|b| b.is_ascii_hexdigit() || b == b' ' || b == b'?') && size.is_none_or(|size| text.len() <= size * 3),
         false => size.is_none_or(|size| text.chars().count() <= size),
     })
+}
+
+/// Keep editable decimals intact, but not a floating-point tail that would not fit the field.
+pub(super) fn field_number(value: f64) -> String {
+    let exact = value.to_string();
+    if exact.len() <= INPUT_CHARS && exact != "-0" { exact } else { number(value) }
 }
 
 /// A field that takes a number as a trainer does.
@@ -350,7 +357,7 @@ fn row(cheat: &Cheat, slots: &[Option<Chord>], keys: &[ValueKey], cx: &App) -> R
 mod tests {
     use model::{Chord, Kind};
 
-    use super::{Bindings, Draft, caps};
+    use super::{Bindings, Draft, caps, field_number};
 
     #[test]
     fn only_a_single_available_action_binds_inline() {
@@ -366,10 +373,13 @@ mod tests {
 
     #[test]
     fn recycling_keeps_only_user_text_and_never_rounds_a_draft() {
-        assert!(Draft::capture("1.2346".into(), false, 1.23456).is_none());
-        assert!(Draft::capture("".into(), true, 7.).is_none());
-        for (text, once) in [("", false), ("-", false), ("7.00", true), ("7", true)] {
-            assert_eq!(Draft::capture(text.to_owned().into(), once, 7.).unwrap().text, text);
+        assert_eq!(field_number(0.00001), "0.00001");
+        let rounded = field_number(1e-11);
+        assert_eq!(rounded, "0");
+        assert!(Draft::capture(rounded.into(), false, false).is_none());
+        assert!(Draft::capture("".into(), true, false).is_none());
+        for (text, once) in [("0", false), ("0.00001", false), ("", false), ("-", false), ("7.00", true), ("7", true)] {
+            assert_eq!(Draft::capture(text.to_owned().into(), once, true).unwrap().text, text);
         }
     }
 

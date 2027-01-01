@@ -14,12 +14,9 @@ use model::{Cheat, Kind};
 use crate::{
     cheats::{
         CheatList,
-        printed::{Field, number_input, text_input},
+        printed::{Field, field_number, number_input, text_input},
     },
-    ui::{
-        key,
-        text::{number, t},
-    },
+    ui::{key, text::t},
 };
 
 impl CheatList {
@@ -50,7 +47,7 @@ impl CheatList {
         }
         let once = cheat.args.once;
         let draft = printed.drafts.remove(&index).map(|draft| draft.text);
-        let staged = once && draft.as_ref().is_some_and(|text| !text.trim().is_empty());
+        let staged = draft.as_ref().is_some_and(|text| !once || !text.trim().is_empty());
         let (kind, bytes, size) = (cheat.kind, cheat.args.bytes, cheat.args.size);
         let input = cx.new(|cx| {
             let (input, hint) = match kind {
@@ -62,7 +59,7 @@ impl CheatList {
             match draft {
                 Some(draft) => input.default_value(draft),
                 None if once => input,
-                None => input.default_value(number(value)),
+                None => input.default_value(field_number(value)),
             }
         });
         let typed = cx.subscribe_in(&input, window, move |list, input, event: &InputEvent, window, cx| {
@@ -75,7 +72,8 @@ impl CheatList {
         let Some(printed) = &mut self.printed else { return };
         let Some(field) = printed.fields.get_mut(&index).filter(|field| field.input == *input) else { return };
         match event {
-            InputEvent::Change if field.once => {
+            InputEvent::Change if !field.once => field.staged = true,
+            InputEvent::Change => {
                 let holds = !input.read(cx).value().trim().is_empty();
                 if field.staged != holds {
                     field.staged = holds;
@@ -86,14 +84,14 @@ impl CheatList {
             InputEvent::PressEnter { .. } | InputEvent::Blur
                 if !field.once && self.shown.as_ref().is_some_and(|shown| shown.contains(index)) =>
             {
-                self.typed(index, input, window, cx);
+                self.typed(index, window, cx);
             }
             _ => {}
         }
     }
 
     /// The typed value as the control sets it; `Set` then shows it, else the field shows the value again.
-    fn typed(&mut self, index: usize, input: &Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
+    fn typed(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let settable = self.is_running(cx) || self.edited(cx).is_some();
         let Some((cheat, now)) = self.current(index, cx) else { return };
         if cheat.args.button.is_some() {
@@ -102,9 +100,9 @@ impl CheatList {
         let Some(field) = self.printed.as_ref().and_then(|p| p.fields.get(&index)) else { return };
         // A report during focus must not turn an untouched blur into a write.
         if settable
-            && let Some(value) = field_value(input, cheat, field.shown, cx)
-            && number(value) != number(field.shown)
-            && number(value) != number(now)
+            && let Some(value) = field_value(field, cheat, cx)
+            && value != field.shown
+            && value != now
         {
             self.set_value(index, value, cx);
         } else if let Some(printed) = &mut self.printed {
@@ -156,12 +154,11 @@ impl CheatList {
 }
 
 /// The value the field's text means: an untouched one is the value itself, even off the step.
-pub(super) fn field_value(input: &Entity<InputState>, cheat: &Cheat, now: f64, cx: &App) -> Option<f64> {
-    let text = input.read(cx).value();
-    if text.trim() == number(now) {
-        return Some(now);
+pub(super) fn field_value(field: &Field, cheat: &Cheat, cx: &App) -> Option<f64> {
+    if !field.staged && !field.once {
+        return Some(field.shown);
     }
-    parsed(&text, cheat)
+    parsed(&field.input.read(cx).value(), cheat)
 }
 
 fn parsed(text: &str, cheat: &Cheat) -> Option<f64> {

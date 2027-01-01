@@ -253,16 +253,16 @@ impl CheatList {
     }
 
     fn press_button(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some((cheat, now)) = self.current(index, cx) else { return };
+        let Some((cheat, _)) = self.current(index, cx) else { return };
         // It flashes on `RunEvent::Pressed`, as a hotkey's press does.
         if cheat.kind == Kind::Button {
             return self.to_run(cx, |runs, run, cx| runs.press(run, index, cx));
         }
-        let input = self.printed.as_ref().and_then(|printed| printed.input(index));
-        if let Some(value) = input.and_then(|input| field_value(input, cheat, now, cx)) {
+        let field = self.printed.as_ref().and_then(|printed| printed.fields.get(&index));
+        if let Some(value) = field.and_then(|field| field_value(field, cheat, cx)) {
             self.set_value(index, value, cx);
+            self.flash(index, cx);
         }
-        self.flash(index, cx);
     }
 
     fn ticks(&self, draw: &Draw, index: usize, running: bool, live: bool, cx: &Context<Self>) -> impl IntoElement {
