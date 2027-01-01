@@ -5,7 +5,7 @@
 use std::array;
 
 use gpui_kit::{
-    Context, Entity, SharedString, Window,
+    Context, Entity, Focusable, SharedString, Window,
     component::input::{InputEvent, InputState},
 };
 use i18n::Key;
@@ -15,7 +15,7 @@ use tweak_ui::look;
 use super::fonts::Face;
 use crate::{
     settings::SettingsView,
-    ui::{input::input, key},
+    ui::{Look, input::input, key},
 };
 
 /// An `overrides` key, its name and its value, in the order the fields show.
@@ -50,6 +50,13 @@ pub(in crate::settings) struct LookFields {
 
 impl LookFields {
     pub fn new(window: &mut Window, cx: &mut Context<SettingsView>) -> Self {
+        cx.observe_global_in::<Look>(window, |view, window, cx| {
+            let fields = &view.look_fields;
+            if !Face::ALL.into_iter().any(|face| fields.face(face).focus_handle(cx).is_focused(window)) {
+                view.fonts_follow(window, cx);
+            }
+        })
+        .detach();
         let mut field = |placeholder, which| {
             let (state, relabel) = input(placeholder, window, cx);
             relabel.detach();
@@ -59,6 +66,7 @@ impl LookFields {
                 // Typing is a search: the list opens under the field.
                 (Field::Face(face), InputEvent::Change) => view.open_font_list(face, true, cx),
                 (Field::Face(face), InputEvent::PressEnter { .. }) => view.keep_face(face, window, cx),
+                (Field::Face(_), InputEvent::Blur) => view.fonts_follow(window, cx),
                 (Field::Color(at), InputEvent::PressEnter { .. } | InputEvent::Blur) => view.keep_color(at, window, cx),
                 _ => {}
             })
@@ -84,13 +92,23 @@ impl LookFields {
 }
 
 impl SettingsView {
+    pub(super) fn fonts_follow(&self, window: &mut Window, cx: &mut Context<Self>) {
+        for face in Face::ALL {
+            let state = self.look_fields.face(face);
+            let name = face.current(look::knobs(cx));
+            if state.read(cx).value() != name {
+                let name = name.to_owned();
+                state.update(cx, |state, cx| state.set_value(name, window, cx));
+            }
+        }
+    }
+
     /// The fields show the look drawn: after a preset, a paste, a load or a field kept.
     pub(in crate::settings) fn fields_follow(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let knobs = look::knobs(cx);
-        let shown = [(&self.look_fields.ui, knobs.font.to_string()), (&self.look_fields.mono, knobs.mono.to_string())];
+        self.fonts_follow(window, cx);
         let set = self.settings.read(cx).colors(cx);
         let colors = COLORS.map(|(_, _, of)| of(&set).map(|color| format!("#{:06X}", color.hex())).unwrap_or_default());
-        for (state, text) in shown.into_iter().chain(self.look_fields.colors.iter().zip(colors)) {
+        for (state, text) in self.look_fields.colors.iter().zip(colors) {
             if state.read(cx).value() != text.as_str() {
                 state.update(cx, |state, cx| state.set_value(text, window, cx));
             }

@@ -52,6 +52,12 @@ impl Help {
         let onboard = settings.read(cx).first_start();
         let help = cx.weak_entity();
         let manual = cx.new(|cx| Manual::new(help, open, window, cx));
+        cx.observe_global::<Texts>(|help, cx| {
+            if help.dialog.is_open(cx) {
+                help.manual.update(cx, Manual::relist);
+            }
+        })
+        .detach();
         Self { tours, settings, onboard, manual, dialog: None }
     }
 

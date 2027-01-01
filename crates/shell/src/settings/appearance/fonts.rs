@@ -30,6 +30,8 @@ pub(super) enum Face {
 }
 
 impl Face {
+    pub(super) const ALL: [Self; 2] = [Self::Ui, Self::Mono];
+
     pub(super) fn setting(self) -> &'static Setting {
         match self {
             Face::Ui => &LOOK_FONT,
@@ -45,7 +47,7 @@ impl Face {
         }
     }
 
-    fn current(self, knobs: &Knobs) -> &str {
+    pub(super) fn current(self, knobs: &Knobs) -> &str {
         match self {
             Face::Ui => &knobs.font,
             Face::Mono => &knobs.mono,
@@ -70,7 +72,7 @@ pub(in crate::settings) struct Matches {
 
 impl SettingsView {
     pub(super) fn fonts(&self, cx: &Context<Self>) -> [Anchored<Div>; 2] {
-        [Face::Ui, Face::Mono].map(|face| item(face.setting(), cx).child(self.font_picker(face, cx)))
+        Face::ALL.map(|face| item(face.setting(), cx).child(self.font_picker(face, cx)))
     }
 
     /// The rows of the open list: DEFAULT (the preset's and the language's face), then the installed families. What is
@@ -109,7 +111,7 @@ impl SettingsView {
                 // The field shows the face again, whatever was typed and left.
                 MenuEvent::Open(false) => {
                     view.open_font_list(face, false, cx);
-                    view.fields_follow(window, cx);
+                    view.fonts_follow(window, cx);
                 }
                 MenuEvent::Pick(at) => view.pick_font(face, at, window, cx),
             })
@@ -149,7 +151,7 @@ impl SettingsView {
             });
         }
         self.menu = None;
-        self.fields_follow(window, cx);
+        self.fonts_follow(window, cx);
         cx.notify();
     }
 
@@ -167,7 +169,7 @@ impl SettingsView {
             self.pick_font(face, at, window, cx);
         } else {
             self.open_font_list(face, false, cx);
-            self.fields_follow(window, cx);
+            self.fonts_follow(window, cx);
         }
     }
 }

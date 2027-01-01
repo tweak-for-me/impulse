@@ -82,7 +82,7 @@ impl Manual {
         self.relist(cx);
     }
 
-    fn relist(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn relist(&mut self, cx: &mut Context<Self>) {
         let (query, wiki) = (self.filter.query(cx), pages(cx));
         let places = match query.is_empty() {
             true => (0..wiki.len()).map(|page| Place { page, block: None }).collect(),
