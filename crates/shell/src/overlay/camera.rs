@@ -187,7 +187,7 @@ impl GameCamera {
         self.status() == Some(Status::Found)
     }
 
-    /// The game has a menu open: nothing of ours shows in it then, but for the HUD. Never with `hide_in_menus` off.
+    /// The game has a menu open: nothing of ours shows in it then, but for the HUD and the notes. Never with `hide_in_menus` off.
     pub fn in_menu(&self, cx: &App) -> bool {
         self.session.as_ref().is_some_and(|session| session.menu.open()) && !self.layer.read(cx).is_over()
     }

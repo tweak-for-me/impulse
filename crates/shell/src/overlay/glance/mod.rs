@@ -77,6 +77,11 @@ impl Kind {
         matches!(self, Kind::Minimap | Kind::Nearby | Kind::Tracking)
     }
 
+    /// A note may be of what the user has to know.
+    fn stays_in_menus(self) -> bool {
+        self == Kind::Toasts
+    }
+
     fn layer(self) -> u32 {
         match self {
             Kind::Minimap => GLANCE_LAYER,
@@ -287,8 +292,10 @@ impl Glance {
         // The open overlay shows the same docks.
         let shown = game.is_some() || self.layer.read(cx).is_over();
         self.follow(shown && follow, cx);
+        let in_menu = self.camera.read(cx).in_menu(cx);
         let visible = std::array::from_fn::<_, { KINDS.len() }, _>(|at| {
             due[at]
+                && (!in_menu || KINDS[at].stays_in_menus())
                 && match KINDS[at] {
                     Kind::Minimap => self.live.read(cx).placed(),
                     Kind::Nearby => self.nearby.read(cx).popup().is_some(),
@@ -309,16 +316,13 @@ impl Glance {
         let route = if frame_size.is_some() { Route::Game } else { Route::Over };
         // Under Wine nothing goes over the game.
         let allowed = !self.refused && (route == Route::Game || !client::wine());
-        // The map follows on: the panes come back as they would have been.
-        if self.camera.read(cx).in_menu(cx) {
-            return self.pause_atlas(cx);
-        }
         if let Some(game) = game.filter(|_| allowed && visible.contains(&true)) {
             // A window without a place is followed until it has one.
             let layout = self.layout(game, frame_size, visible, cx)?;
             return self.next_atlas(game, layout, route, cx);
         }
-        if game.is_none() && visible[0] {
+        // The other panes come back as the menu closes.
+        if in_menu || game.is_none() && visible[0] {
             return self.pause_atlas(cx);
         }
         // A new window would keep the keys waiting.
