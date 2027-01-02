@@ -172,7 +172,8 @@ impl Render for IconPicker {
         let found = |name: &str| name.to_lowercase().contains(&query);
         let mut built_in = Vec::new();
         for category in board.layers.categories.iter().filter(|category| matches!(category.id, Link::Map(_))) {
-            for group in category.groups.iter().filter(|group| found(&group.name) || found(&category.name)) {
+            let named = found(&category.name);
+            for group in category.groups.iter().filter(|group| named || found(&group.name)) {
                 let (Some(face), Link::Map(id)) = (&group.face, &group.id) else { continue };
                 let image = self.images.glyph(board.icon(Some(face), cx), legible(group.color, cx), GLYPH, window, cx);
                 let (slot, pick) = (("map-icon-built-in", built_in.len()), IconRef::Group(id.clone()));

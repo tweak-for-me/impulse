@@ -37,7 +37,7 @@ use super::{
         flash::flash,
         input::{input, slash},
         key,
-        text::{Texts, t, tf},
+        text::{t, tf},
     },
 };
 
@@ -74,8 +74,6 @@ pub struct LogView {
     follow: bool,
     // Runs while the copy button shows its confirmation.
     copied: Option<Task<()>>,
-    // The COPY n caption of the last count and texts revision.
-    copy_label: Option<(usize, u64, SharedString)>,
     filter: Entity<InputState>,
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
@@ -129,7 +127,6 @@ impl LogView {
             anchor: None,
             follow: true,
             copied: None,
-            copy_label: None,
             filter,
             scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle(),
@@ -257,20 +254,10 @@ impl LogView {
         cx.notify();
     }
 
-    // Made when the count or the language changes, not per repaint.
-    fn copy_text(&mut self, cx: &App) -> SharedString {
-        let count = self.selected.len();
-        if count == 0 {
-            return t(cx, key::LOG_COPY_ALL);
-        }
-        let revision = cx.global::<Texts>().revision();
-        match &self.copy_label {
-            Some((n, rev, text)) if *n == count && *rev == revision => text.clone(),
-            _ => {
-                let text = tf(cx, key::LOG_COPY, &[("count", Arg::Num(count as f64))]);
-                self.copy_label = Some((count, revision, text.clone()));
-                text
-            }
+    fn copy_text(&self, cx: &App) -> SharedString {
+        match self.selected.len() {
+            0 => t(cx, key::LOG_COPY_ALL),
+            count => tf(cx, key::LOG_COPY, &[("count", Arg::Num(count as f64))]),
         }
     }
 
@@ -376,7 +363,8 @@ impl LogView {
 
     fn detail(&self, cx: &App) -> impl IntoElement {
         let tk = tokens(cx);
-        let record = self.anchor.and_then(|seq| self.all.iter().find(|record| record.seq == seq));
+        // `all` is in the journal's order, by `seq`.
+        let record = self.anchor.and_then(|seq| self.all.binary_search_by_key(&seq, |record| record.seq).ok()).map(|at| &self.all[at]);
         styled(bar(Edge::Top, cx), Text::Code, tk)
             .id("log-detail")
             .h(px(92.))
@@ -422,8 +410,7 @@ impl Render for LogView {
                             "log-rows",
                             self.rows.len(),
                             cx.processor(|view, range: Range<usize>, _, cx| {
-                                let rows = view.rows[range].to_vec();
-                                rows.iter().map(|record| view.row(record, cx).into_any_element()).collect::<Vec<_>>()
+                                view.rows[range].iter().map(|record| view.row(record, cx).into_any_element()).collect::<Vec<_>>()
                             }),
                         )
                         .track_scroll(&self.scroll)

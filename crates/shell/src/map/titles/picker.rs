@@ -21,15 +21,13 @@ use crate::{
     library::Library,
     map::Maps,
     ui::{
+        choices::{SHOWN, area},
         dialog::{Kept, show_at, titled},
-        input::filter_input,
+        input::filter_with,
         key,
         text::{t, text},
     },
 };
-
-/// Rows shown at once: the filter narrows the rest.
-const SHOWN: usize = 50;
 
 struct Open {
     game: GameId,
@@ -37,9 +35,19 @@ struct Open {
     /// Indices into the titles, likest first, and each title's name in lower case for the filter.
     order: Vec<usize>,
     names: Vec<String>,
+    /// What the filter leaves of `order`: made when either changes, not per repaint.
+    shown: Vec<usize>,
     filter: Entity<InputState>,
     scroll: ScrollHandle,
     _typed: Subscription,
+}
+
+impl Open {
+    fn narrow(&mut self, typed: &str) {
+        let query = typed.trim().to_lowercase();
+        let names = &self.names;
+        self.shown = self.order.iter().copied().filter(|&at| names.get(at).is_some_and(|name| name.contains(&query))).take(SHOWN).collect();
+    }
 }
 
 pub struct TitlePicker {
@@ -63,13 +71,18 @@ impl TitlePicker {
 
     /// Opens for `game`; the sources are asked for their titles again.
     pub fn open(&mut self, game: &Game, window: &mut Window, cx: &mut Context<Self>) {
-        let (filter, typed) = filter_input(key::PICKER_FILTER, window, cx);
+        let (filter, typed) = filter_with(key::PICKER_FILTER, window, cx, |picker: &mut Self, field, _| {
+            if let Some(open) = &mut picker.open {
+                open.narrow(&field.value());
+            }
+        });
         let (game, name) = (game.id.clone(), game.name.clone());
         self.open = Some(Open {
             game,
             name,
             order: Vec::new(),
             names: Vec::new(),
+            shown: Vec::new(),
             filter: filter.clone(),
             scroll: ScrollHandle::new(),
             _typed: typed,
@@ -84,6 +97,8 @@ impl TitlePicker {
         let all = self.titles.read(cx).all();
         open.order = likeness(&open.name, all.iter().map(|title| title.name.as_str()));
         open.names = all.iter().map(|title| title.name.to_lowercase()).collect();
+        let typed = open.filter.read(cx).value();
+        open.narrow(&typed);
         cx.notify();
     }
 
@@ -120,15 +135,8 @@ impl Render for TitlePicker {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(open) = self.open.as_ref() else { return div().into_any_element() };
         let tk = tokens(cx);
-        let query = open.filter.read(cx).value().trim().to_lowercase();
         let titles = self.titles.read(cx).all();
-        let rows: Vec<_> = open
-            .order
-            .iter()
-            .filter(|&&at| open.names.get(at).is_some_and(|name| name.contains(&query)))
-            .filter_map(|&at| titles.get(at).map(|title| self.row(at, title, cx)))
-            .take(SHOWN)
-            .collect();
+        let rows: Vec<_> = open.shown.iter().filter_map(|&at| titles.get(at).map(|title| self.row(at, title, cx))).collect();
         let field = text_field(&open.filter, t(cx, key::PICKER_FILTER));
         let list = match rows.is_empty() {
             true => div()
@@ -137,14 +145,7 @@ impl Render for TitlePicker {
                 .into_any_element(),
             false => div()
                 .relative()
-                .child(
-                    ListBox::new(
-                        div().id("titles").max_h(px(320.)).overflow_y_scroll().track_scroll(&open.scroll).flex().flex_col(),
-                        t(cx, key::MAP_LINK_TITLE),
-                        None,
-                    )
-                    .rows(rows),
-                )
+                .child(ListBox::new(area("titles", &open.scroll), t(cx, key::MAP_LINK_TITLE), None).rows(rows))
                 .vertical_scrollbar(&open.scroll)
                 .into_any_element(),
         };
