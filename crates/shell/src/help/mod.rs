@@ -12,7 +12,6 @@ use tweak_ui::{
     tour::{Tour, Tours},
     widgets::{DialogHandle, Dialogs},
 };
-
 use wiki::{Page, Place};
 
 use crate::{

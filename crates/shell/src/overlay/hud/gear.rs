@@ -1,10 +1,9 @@
 //! The cog at the HUD's bottom right: the overlay's own hotkey, bound without leaving the game (the OVERLAY tab has it
 //! too). A dock's settings are in its own header.
 
+use client::bindings::Global;
 use gpui_kit::{App, Entity, IntoElement, base::Align, prelude::*, px};
 use tweak_ui::widgets::{Side, popover};
-
-use client::bindings::Global;
 
 use crate::{
     hotkeys::{GlobalCap, Hotkeys},

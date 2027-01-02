@@ -10,7 +10,6 @@ use futures::{
     stream::BoxStream,
 };
 use model::{Account, Failure, FailureKind, Form, SignIn, channel};
-
 use parking_lot::Mutex;
 
 use super::{Wand, send};

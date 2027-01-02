@@ -7,6 +7,7 @@ use std::{
 };
 
 use blocking::unblock;
+use client::media;
 use gpui_kit::{
     AnyElement, App, Bounds, Context, IntoElement, Pixels, Render, Task, Window, canvas, component::v_flex, div, prelude::*, px, size,
 };
@@ -15,8 +16,6 @@ use tweak_ui::{
     widgets::{Press, Size, Variant, button, text},
 };
 use video::{Frame, ID3D11Device, NoAv1Decoder, Playback};
-
-use client::media;
 
 use crate::ui::{art::Router, key, text::t};
 

@@ -4,14 +4,13 @@
 use std::{io::Cursor, path::PathBuf, sync::Arc};
 
 use anyhow::{Result, bail};
+use client::{Registry, media};
 use futures::future::BoxFuture;
 use gpui_kit::{
     App, Global, ImageSource, RenderImage, Window,
     http_client::{AsyncBody, HttpClient, Request, Response, StatusCode, Url, http::HeaderValue},
 };
 use image::{DynamicImage, Frame, ImageFormat, ImageReader, Limits};
-
-use client::{Registry, media};
 use model::Image;
 
 /// The registry for the fetches that run off the UI thread: read it on the UI thread, move the `Arc` into the closure.

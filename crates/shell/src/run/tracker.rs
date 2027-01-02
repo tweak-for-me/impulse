@@ -8,11 +8,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+use client::map::heading::{Bearing, Heading, arc};
 use futures::channel::oneshot;
 use gpui_kit::{Context, EventEmitter, Task};
 use model::{Camera, Failure, FailureKind, Frame, Session};
-
-use client::map::heading::{Bearing, Heading, arc};
 
 // Failed answers in a row before the player counts as lost (a menu, a loading screen); asking goes on,
 // slower each time, but soon enough for the minimap to come back with the player.

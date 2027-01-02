@@ -5,10 +5,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use client::media::Fetched;
 use gpui_kit::RenderImage;
 use rustc_hash::FxHashMap as HashMap;
-
-use client::media::Fetched;
 
 /// Level, column, row.
 pub type Key = (u8, u32, u32);

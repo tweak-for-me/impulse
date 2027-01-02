@@ -18,7 +18,6 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-
 use i18n::Arg;
 use model::StoreId;
 use tweak_ui::{

@@ -1,10 +1,9 @@
 //! The minimap dock: what it says with no live map, and its settings: whether it turns with the player, whether it
 //! marks the Nearby pin, and its keys.
 
+use client::bindings::Global;
 use gpui_kit::{App, Context, Div, Entity, div, prelude::*};
 use tweak_ui::tokens;
-
-use client::bindings::Global;
 
 use crate::{
     hotkeys::{GlobalCap, Hotkeys},

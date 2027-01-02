@@ -1,7 +1,6 @@
 use std::{fs, path::Path, time::Duration};
 
 use anyhow::{Context, Result, bail};
-
 use model::{Failure, FailureKind, Game};
 
 use super::Marks;
