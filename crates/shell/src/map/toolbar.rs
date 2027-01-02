@@ -12,6 +12,7 @@ use super::{
     MapEvent, MapView,
     own::{add_map, edit_map},
     panel::{linkable, linked, unlink},
+    words::with_key,
 };
 use crate::ui::{anchor, assets::Icon, key, text::t};
 
@@ -41,7 +42,7 @@ impl MapView {
         let switch = |side, id: &'static str, name, glyph: Icon, shortcut| {
             let active = self.side == side;
             let ink = if active { tk.color.accent.ink } else { tk.color.text_3 };
-            let name = format!("{} ({})", t(cx, name), t(cx, shortcut));
+            let name = with_key(&t(cx, name), shortcut, cx);
             icon_button(id, name, icon(glyph.path(), 15., ink), 32., cx)
                 .aria_toggled(active.into())
                 .on_press(cx.listener(move |view, _, window, cx| view.toggle_side(side, window, cx)))

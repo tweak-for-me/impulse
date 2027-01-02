@@ -10,7 +10,7 @@ use gpui_kit::{
     prelude::*,
     px, radians,
 };
-use i18n::{Arg, Key};
+use i18n::Key;
 use model::Map;
 use tweak_ui::{
     Radius, Text, tokens,
@@ -35,13 +35,14 @@ use crate::{
         more::{More, WIDTH as MORE_WIDTH},
         pictures::{fill, picture, stand_in},
         plain,
+        words::with_key,
     },
     ui::{
         anchor,
         assets::Icon,
         floating, key,
         menu::menu_title,
-        text::{failed, t, text as source_text, tf},
+        text::{failed, t, text as source_text},
     },
 };
 
@@ -272,11 +273,6 @@ fn zoom_plate(cx: &Context<Stage>) -> Div {
     let zoom_in = button("map-zoom-in", key::MAP_ZOOM_IN, Icon::Plus, Corner::Top, KEY_ZOOM);
     let zoom_out = button("map-zoom-out", key::MAP_ZOOM_OUT, Icon::Minus, Corner::Bottom, 1. / KEY_ZOOM);
     plate(false, vec![zoom_in, zoom_out], cx)
-}
-
-/// A button's name with the key that does the same.
-fn with_key(name: &str, key: Key, cx: &App) -> SharedString {
-    tf(cx, key::MAP_WITH_KEY, &[("name", Arg::Str(name)), ("key", Arg::Str(&t(cx, key)))])
 }
 
 /// MAP STYLE, the map's tile sets when it has more than one, then SHOW ON MAP: its layers, grouping on the minimap for a

@@ -3,11 +3,15 @@
 mod reading;
 
 use client::map::state::Layers;
-use gpui_kit::App;
+use gpui_kit::{App, SharedString};
+use i18n::{Arg, Key};
 use model::{Group, Map, Pin, Region};
 use rustc_hash::FxHashMap;
 
-use crate::ui::{key, text::t};
+use crate::ui::{
+    key,
+    text::{t, tf},
+};
 pub use reading::{Reading, reading};
 
 /// A game position: X, Y and Z, each as `number` writes it.
@@ -15,6 +19,11 @@ pub(super) fn position_text(position: [f64; 3], number: fn(f64) -> String, cx: &
     let [ax, ay, az] = key::MAP_AXES.map(|axis| t(cx, axis));
     let [x, y, z] = position.map(number);
     format!("{ax} {x}  {ay} {y}  {az} {z}")
+}
+
+/// A button's name with the key that does the same.
+pub(super) fn with_key(name: &str, key: Key, cx: &App) -> SharedString {
+    tf(cx, key::MAP_WITH_KEY, &[("name", Arg::Str(name)), ("key", Arg::Str(&t(cx, key)))])
 }
 
 /// As the map prints a position.
