@@ -1,6 +1,7 @@
 //! Paths as the launchers write them, and as Windows resolves them.
 
 use std::{
+    fmt::Write,
     fs, io,
     os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
     path::{Component, Path, PathBuf},
@@ -23,9 +24,15 @@ pub(crate) fn inside(exe: &str) -> Option<String> {
 
 /// `text` as a part of a link.
 pub(crate) fn percent(text: &str) -> String {
-    text.bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") })
-        .collect()
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+    }
+    out
 }
 
 /// The path of an install's start executable, when it has one.

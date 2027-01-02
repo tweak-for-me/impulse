@@ -7,6 +7,8 @@ mod tests;
 use std::{
     collections::{HashMap, HashSet},
     f64::consts::PI,
+    fmt::Write as _,
+    io::Write as _,
 };
 
 use anyhow::{Context, Result, anyhow};
@@ -354,12 +356,12 @@ fn https(url: &str) -> bool {
 fn region_id(outer: &[Point]) -> String {
     let mut hasher = Sha256::new();
     for p in outer {
-        hasher.update(format!("{:.7},{:.7};", p.x, p.y).as_bytes());
+        let _ = write!(hasher, "{:.7},{:.7};", p.x, p.y);
     }
     let digest = hasher.finalize();
     let mut out = String::from("~");
     for b in &digest[..8] {
-        out.push_str(&format!("{b:02x}"));
+        let _ = write!(out, "{b:02x}");
     }
     out
 }
@@ -385,8 +387,8 @@ fn relink(markdown: &str, pins: &HashSet<String>) -> String {
         let pin =
             rest[start + 2..end].split_once("location=").map(|(_, id)| id.split('&').next().unwrap_or(id)).filter(|id| pins.contains(*id));
         match (pin, label_start(&rest[..start])) {
-            (Some(id), _) => out.push_str(&format!("{}]({}{id})", &rest[..start], model::PIN_LINK)),
-            (None, Some(open)) => out.push_str(&format!("{}{}", &rest[..open], &rest[open + 1..start])),
+            (Some(id), _) => out.extend([&rest[..start], "](", model::PIN_LINK, id, ")"]),
+            (None, Some(open)) => out.extend([&rest[..open], &rest[open + 1..start]]),
             (None, None) => out.push_str(&rest[..start]),
         }
         rest = &rest[end + 1..];

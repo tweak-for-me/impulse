@@ -2,7 +2,6 @@
 //! else the newest of our own copies of its files (`files`). A choice of the newest is a choice to follow it.
 
 use std::{
-    cmp::Reverse,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -101,7 +100,7 @@ impl Setting {
             versions.extend(feed.iter().map(|release| (release.version().to_vec(), version(release.label.clone(), false))));
         }
         // Stable: of one version twice, the first is the one here, or the one written last.
-        versions.sort_by_key(|(number, _)| Reverse(number.clone()));
+        versions.sort_by(|(a, _), (b, _)| b.cmp(a));
         versions.dedup_by(|later, first| later.0 == first.0);
         State { install, ours, real, versions: versions.into_iter().map(|(_, version)| version).collect() }
     }

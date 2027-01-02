@@ -1,5 +1,7 @@
 //! What an icon font draws: a glyph's outline or its picture.
 
+use std::fmt::Write;
+
 use model::Glyph;
 use ttf_parser::{Face, GlyphId, OutlineBuilder, RasterImageFormat, Rect, gsub::SubstitutionSubtable};
 
@@ -67,8 +69,7 @@ impl Normalized {
         for &(x, y) in points {
             let x = (f64::from(x) - self.center.0) * self.scale + 0.5;
             let y = 0.5 - (f64::from(y) - self.center.1) * self.scale;
-            // Adding zero turns -0 into 0.
-            self.path.push_str(&format!(" {} {}", round(x), round(y)));
+            let _ = write!(self.path, " {} {}", round(x), round(y));
         }
     }
 }
@@ -95,6 +96,7 @@ impl OutlineBuilder for Normalized {
     }
 }
 
+/// To four decimals; adding zero turns -0 into 0.
 fn round(v: f64) -> f64 {
     (v * 1e4).round() / 1e4 + 0.
 }
