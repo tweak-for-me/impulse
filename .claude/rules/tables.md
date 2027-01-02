@@ -25,6 +25,7 @@ Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table
 - A Pascal exception (`loadFromFile` on a missing or locked file) skips `pcall` and corrupts the Lua thread for good: `rpc.lua` checks `fileExists` first and reads only our closed staged file. Lua's `io` cannot open a path outside the ANSI code page.
 - A message box CE shows stops it, since no one sees it: a `CheatEngineTableVersion` newer than CE or past 30 (`for_ce` drops it). `ceshare.lua` in a copy's `autorun` does the same, and so does an error in `rpc.lua`: CE never dials, and the start times out.
 - CE refuses a signed table (root `<Signature>`, about one in ten on FearLess), silently under Wine, and our cuts void the signature anyway: `for_ce` drops it.
+- Under Wine CE's own desktop hides none of its windows: `launch` answers the tutorial question CE's first start asks in each prefix (`First Time User`), and `rpc.lua` hides the rest (`IMPULSE_CE_HIDE`) once up and at each request.
 - CE's UE extension (`Extensions\UETools`) calls the process-opened handler it found, and our copy, without CE's autorun, has none: `rpc.lua` puts one first, or its error opens CE's Lua window at every attach.
 - Under Proton's Wine (10, 11) the 64-bit CE lists none of a 32-bit game's modules, so `aobscanmodule` and `game.exe+offset` fail: such a game gets `cheatengine-i386.exe` there.
 - CE before 7.7 has no `json` and no TCP client (`connectToTCPServer`), and 7.7's `json` writes a number past 2^32 as hex text: `rpc.lua` has its own JSON, and an install before 7.7 is refused.

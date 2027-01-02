@@ -14,6 +14,10 @@ showSelectionList = function() return -1, "" end
 local chained = MainForm.OnProcessOpened
 MainForm.OnProcessOpened = function(...) if chained then pcall(chained, ...) end end
 
+-- Under Wine a desktop of its own hides no window (IMPULSE_CE_HIDE): CE hides its own once up, and at each request.
+local hide = os.getenv("IMPULSE_CE_HIDE") and hideAllCEWindows
+if hide then createTimer(1, hide) end
+
 -- Our own JSON: CE before 7.7 has no json module, and 7.7's writes a number past 2^32 as hex text.
 local escapes = { ['"'] = '\\"', ["\\"] = "\\\\", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
 local unescapes = { ['"'] = '"', ["\\"] = "\\", ["/"] = "/", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t" }
@@ -314,7 +318,10 @@ local function handle(line)
   local op = decoded and type(request) == "table" and ops[request.op]
   if not op then return { err = "bad request" } end
   -- An error escaping synchronize leaves this thread waiting forever.
-  local synced, done, result = pcall(synchronize, function() return pcall(op, request) end)
+  local synced, done, result = pcall(synchronize, function()
+    if hide then pcall(hide) end
+    return pcall(op, request)
+  end)
   if not (synced and done) then return { err = tostring(synced and result or done) } end
   return { result = result }
 end

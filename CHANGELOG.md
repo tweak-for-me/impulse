@@ -7,6 +7,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 
 ### Linux
 
+- Cheat Engine stays hidden while a table runs: its window and its question about the tutorial no longer show over the game.
 - Cheat Engine no longer opens a Lua error window each time a table attaches to a game.
 
 ## [0.17.0] - 2026-12-31

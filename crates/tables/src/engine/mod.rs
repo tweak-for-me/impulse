@@ -326,9 +326,19 @@ fn launch(folder: &Path, game: Option<&Process>, port: &str, token: &str) -> Res
         disk::replace(&script, RPC.as_bytes())?;
     }
     let exe = exe(folder, game);
+    let mut env = vec![("IMPULSE_CE_PORT", port), ("IMPULSE_CE_TOKEN", token)];
+    // Under Wine a desktop of its own hides none of CE's windows: it hides them itself, and the question its first start
+    // in a prefix asks about its tutorial is answered here.
+    if agent::wine() {
+        env.push(("IMPULSE_CE_HIDE", "1"));
+        let answered = windows_registry::CURRENT_USER.create(r"Software\Cheat Engine").and_then(|key| key.set_u32("First Time User", 0));
+        if let Err(e) = answered {
+            log::debug!("CE may ask about its tutorial: {e}");
+        }
+    }
     // From our copies' folder: a copy's name says its version, and the rest may name the user.
     log::debug!("start {}", exe.strip_prefix(folder.parent().unwrap_or(folder)).unwrap_or(&exe).display());
-    Hidden::start(&exe, &[("IMPULSE_CE_PORT", port), ("IMPULSE_CE_TOKEN", token)])
+    Hidden::start(&exe, &env)
 }
 
 /// The 32-bit CE for a 32-bit game under Wine, where the 64-bit one lists none of its modules (Proton's toolhelp
