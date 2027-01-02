@@ -26,6 +26,7 @@ Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps. 
 - The bridge (WebView2) starting with no runtime is `FailureKind::NoBrowser`; Turnstile answers go to `'*'`, since a `file://` origin is null.
 - Under Wine, WebView2 (159) never starts when DirectWrite lacks Tahoma, the UI font, which Valve's Wine drops from some prefixes: its browser thread's stack overflows. A stand-in under Wine's font Replacements fixes it: Wine uses one only where the family is missing.
 - Wine's DirectComposition is a stub, and WebView2 (159) drawing without the GPU may ask it for a device and crash its browser (Wine 11.23, not Valve's 11.0): the bridge turns `ForceSWDCompWhenDCompFallbackRequired` off under Wine.
+- WebView2 ignores `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` once the app sets its own arguments: under Wine `browser_args` appends it, the way to try a flag there.
 - `platforms.uwp.ignore` is not read: it filters Wand's own package scan.
 
 ## Decisions

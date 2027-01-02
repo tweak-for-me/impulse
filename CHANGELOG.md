@@ -7,6 +7,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 
 ### Linux
 
+- `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` now reaches WebView2, to try a flag when signing in fails. (#92)
 - Cheat Engine stays hidden while a table runs: its window and its question about the tutorial no longer show over the game.
 - Cheat Engine no longer opens a Lua error window each time a table attaches to a game.
 

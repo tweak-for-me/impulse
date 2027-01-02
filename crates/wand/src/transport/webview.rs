@@ -2,7 +2,7 @@
 
 use std::{
     borrow::Cow,
-    fs,
+    env, fs,
     path::{Path, PathBuf},
     thread,
     time::{Duration, Instant},
@@ -42,6 +42,8 @@ const WINE_FEATURES_OFF: &str = ",ForceSWDCompWhenDCompFallbackRequired";
 // Wine enforces none of the sandbox's limits, and started beside a game in a second Steam Linux Runtime container the
 // broker cannot set its sandboxed children up: each dies at once and no page loads.
 const WINE_ARGS: &str = " --no-sandbox";
+/// What WebView2 would read arguments from, were they not the app's.
+const EXTRA_ARGS: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
 
 /// How long a busy profile is waited for.
 const BUSY: Duration = Duration::from_secs(90);
@@ -181,7 +183,10 @@ fn bridge_file(data_dir: &Path) -> Result<PathBuf> {
 // One `--disable-features`: Chromium keeps only the last.
 fn browser_args() -> String {
     let (off, args) = if agent::wine() { (WINE_FEATURES_OFF, WINE_ARGS) } else { ("", "") };
-    format!("--disable-features={FEATURES_OFF}{off} {BROWSER_ARGS}{args}")
+    // WebView2 drops its own variable for the arguments an app sets: under Wine, where it is the way to try one, it
+    // comes after ours.
+    let extra = env::var(EXTRA_ARGS).ok().filter(|_| agent::wine()).map(|extra| format!(" {extra}")).unwrap_or_default();
+    format!("--disable-features={FEATURES_OFF}{off} {BROWSER_ARGS}{args}{extra}")
 }
 
 fn same_page(uri: &str, page: &Url) -> bool {
@@ -227,6 +232,16 @@ fn watch(webview: &WebView, died: impl Fn() + 'static) -> windows::core::Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn webview2s_own_variable_follows_our_arguments_under_wine_only() {
+        // SAFETY: no other test reads or writes this variable.
+        unsafe { env::set_var(EXTRA_ARGS, "--trial-flag") };
+        let args = browser_args();
+        // SAFETY: as above.
+        unsafe { env::remove_var(EXTRA_ARGS) };
+        assert_eq!(args.ends_with(" --trial-flag"), agent::wine(), "{args}");
+    }
 
     #[test]
     fn the_bridge_navigates_only_to_its_own_page() {
