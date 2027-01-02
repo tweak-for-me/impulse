@@ -32,6 +32,18 @@ impl Locale {
     }
 }
 
+/// A character that shows nothing yet changes how the text beside it reads: a control, a mark that turns the direction
+/// (a stranger's `gpj.exe` shown as `exe.jpg`), a hidden tag. A stranger's text is refused or cleaned of them.
+pub fn unseen(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
+}
+
+/// A stranger's text of several lines without its unseen characters.
+pub fn clean(text: &str) -> String {
+    text.chars().filter(|c| matches!(c, '\n' | '\t') || !unseen(*c)).collect()
+}
+
 impl Text {
     pub fn key(domain: &SourceId, key: &str) -> Self {
         Self::Key { domain: domain.clone(), key: key.into(), args: Vec::new() }

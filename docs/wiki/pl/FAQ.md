@@ -167,7 +167,7 @@ Tak. Otwórz [panel zdalny](Remote-panel.md) w przeglądarce mobilnej albo w apl
 
 <details>
 <summary>Czym są wtyczki i skąd je wziąć?</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 Wtyczki dodają źródła treści. [Impulse Maps Extended](Plugins.md) dodaje mapy z MapGenie. Obsługa wtyczek jest w wersji alfa.
 

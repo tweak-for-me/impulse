@@ -21,6 +21,8 @@ const BODY: u8 = 0;
 const RING: u8 = 1;
 const BEAM: u8 = 2;
 const QUIET: u8 = 4;
+const TRACKED: u8 = 8;
+const AIMED: u8 = 16;
 
 /// The marks that make up the one of a pin, back to front.
 pub fn parts(stand: Stand) -> impl Iterator<Item = overlay_sdk::Stand> {
@@ -28,16 +30,29 @@ pub fn parts(stand: Stand) -> impl Iterator<Item = overlay_sdk::Stand> {
     let (last, target) = match stand {
         Stand::Flat => (Stood::Flat, None),
         Stand::Over => (Stood::Over, None),
-        Stand::Body { colour: [red, green, blue], quiet, target } => {
+        Stand::Body { colour: [red, green, blue], quiet, target, aimed } => {
             let part = |part| Stood::Body([red, green, blue, part]);
-            (part(if quiet { BODY | QUIET } else { BODY }), target.then(|| [RING, BEAM].map(part)))
+            let flags = (u8::from(quiet) * QUIET) | (u8::from(target) * TRACKED) | (u8::from(aimed) * AIMED);
+            (part(BODY | flags), target.then(|| [RING, BEAM].map(part)))
         }
     };
     target.into_iter().flatten().chain([last])
 }
 
 /// Then how far it comes from its axis to each side, in the shape's units.
-pub fn model(Body { solid, metre, share }: Body) -> (Shape, f32) {
+pub fn model(Body { solid, custom, metre, share, count }: Body, height: u32) -> (Shape, f32) {
+    if let Some(uniforms) = custom {
+        let [half, top] = uniforms.size;
+        let core = top * 0.6;
+        let mut shape =
+            Shape { top, middle: core, life: LIFE * metre * share, least: 0.045 * share, most: MOST * share, ..Shape::default() };
+        shape.numbers[96..101].copy_from_slice(&[half, top, core, 0.7, 6.]);
+        shape.numbers[104..120].copy_from_slice(&uniforms.numbers);
+        limit(&mut shape, count);
+        let pixels = shape.numbers[101] / (1.2 + 2. * half / top);
+        shape.most = shape.most.min(pixels / height.max(1) as f32);
+        return (shape, half);
+    }
     // It would be lost in the distance without more.
     let (solids, least, look) = match solid {
         model::Solid::Medal => (medal(), 0.045, Look { core: 0.88, glow: 1., beam: 6., ..Look::default() }),
@@ -45,6 +60,11 @@ pub fn model(Body { solid, metre, share }: Body) -> (Shape, f32) {
         model::Solid::Chevrons => (chevrons(), 0.045, Look { core: 0.72, glow: 1., beam: 6., ..Look::default() }),
     };
     shape(solids, Look { life: LIFE * metre * share, least: least * share, most: MOST * share, ..look })
+}
+
+/// Keep the sum of all custom rectangles within 512 squared pixels, even looking straight down.
+pub fn limit(shape: &mut Shape, bodies: usize) {
+    shape.numbers[101] = (512. / (bodies.max(1) as f32).sqrt()).floor();
 }
 
 /// A coin with the icon on both faces, over a spike.
@@ -90,10 +110,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_body_guide_compiles_for_every_driver() {
+        let guide = include_str!("../../../../plugins/SHADERS.md").split_once("## Bodies and marks").unwrap().1;
+        let source = guide.split_once("```wgsl\n").unwrap().1.split_once("```").unwrap().0;
+        overlay_shader::safe::marks(source, crate::BODY_HOST).unwrap();
+    }
+
+    #[test]
+    fn hostile_distances_and_loops_still_compile_for_every_driver() {
+        overlay_shader::compile(concat!(include_str!("body.wgsl"), include_str!("solid.wgsl"), include_str!("builtin.wgsl"))).unwrap();
+        for expr in [
+            "loop { continue; } return 0.;",
+            "var a: array<f32, 8>; a[u32(number(1))] = at.x; return a[u32(time)];",
+            "return sqrt(-abs(at.x));",
+            "return length(at) - 1e30;",
+        ] {
+            let text = format!("fn body(at: vec3f, time: f32) -> f32 {{ {expr} }}");
+            let shader = overlay_shader::safe::marks(&text, crate::BODY_HOST).unwrap_or_else(|e| panic!("{expr}: {e}"));
+            assert!(shader.bytes().len() < 1 << 20);
+        }
+    }
+
+    #[test]
+    fn a_crowd_cannot_spend_more_pixels_than_one_close_mark() {
+        let mut shape = Shape::default();
+        for count in 1..=1024 {
+            limit(&mut shape, count);
+            assert!(shape.numbers[101].powi(2) * count as f32 <= 512. * 512.);
+        }
+        assert_eq!(shape.numbers[101], 16.);
+    }
+
+    #[test]
     fn a_target_has_a_ring_and_a_beam_below_its_body() {
         let parts = |stand| parts(stand).collect::<Vec<_>>();
-        let body = |quiet, target| Stand::Body { colour: [1, 2, 3], quiet, target };
-        assert_eq!(parts(body(false, true)), [RING, BEAM, BODY].map(|part| Stood::Body([1, 2, 3, part])));
+        let body = |quiet, target| Stand::Body { colour: [1, 2, 3], quiet, target, aimed: false };
+        assert_eq!(parts(body(false, true)), [RING, BEAM, BODY | TRACKED].map(|part| Stood::Body([1, 2, 3, part])));
         assert_eq!(parts(body(true, false)), [Stood::Body([1, 2, 3, QUIET])]);
         assert_eq!([Stand::Flat, Stand::Over].map(parts), [[Stood::Flat], [Stood::Over]]);
     }
@@ -102,7 +154,7 @@ mod tests {
     fn a_solid_is_life_size_in_any_units_and_never_lost_nor_all_over_the_picture() {
         for solid in [Medal, Beacon, Chevrons] {
             for metre in [1., 100.] {
-                let (shape, _) = model(Body { solid, metre, share: 1. });
+                let (shape, _) = model(Body { solid, custom: None, metre, share: 1., count: 1 }, 1080);
                 // How high its head is, by the metres that the picture holds from bottom to top.
                 let heads = [2., 8., 400.].map(|tall| shape.head([0.; 3], 1, tall * metre)[1] / metre);
                 assert!(heads[0] < 0.6 && (1. ..1.3).contains(&heads[1]) && heads[2] > 17., "{solid:?}: {heads:?}");

@@ -30,7 +30,7 @@ use parking_lot::Mutex;
 use crate::models;
 
 /// Blocking. `load` brings the DLL into the game, once the game is ours alone.
-pub fn inside(pid: u32, dll: &str, load: impl FnOnce() -> Result<()> + Send + 'static) -> Result<Canvas> {
+pub fn inside(pid: u32, dll: &str, shader: overlay_sdk::Shader, load: impl FnOnce() -> Result<()> + Send + 'static) -> Result<Canvas> {
     let (events, seen) = unbounded();
     let (answer, loaded) = channel();
     let open = Open::default();
@@ -43,7 +43,7 @@ pub fn inside(pid: u32, dll: &str, load: impl FnOnce() -> Result<()> + Send + 's
             done.then_some(()).ok_or("the DLL did not load")
         }
     };
-    let overlay = Overlay::inside(pid, Dll::by(dll, load).shader(models::SHADER), teller(pid, events, answer, open.clone()))
+    let overlay = Overlay::inside(pid, Dll::by(dll, load).shader(shader), teller(pid, events, answer, open.clone()))
         .context("start the overlay's thread")?;
     loaded.recv().context("the overlay's thread ended")??;
     Ok(Canvas { layers: Box::new(Shown { overlay, layers: RefCell::default(), open }), events: seen.boxed() })
@@ -256,7 +256,13 @@ impl Scene for SdkScene {
     fn show(&self, marks: Vec<WorldMark>, body: Option<Body>) {
         let parts =
             |WorldMark { at, sprite, slack, stand }| models::parts(stand).map(move |stand| Mark { at, sprite: cut(sprite), slack, stand });
-        let shape = body.map_or_else(Shape::default, |body| models::model(body).0);
+        let shape = body.map_or_else(Shape::default, |body| {
+            let mut shape = models::model(body, self.frame().unwrap_or_default().1).0;
+            if body.custom.is_some() {
+                models::limit(&mut shape, marks.iter().filter(|m| matches!(m.stand, model::Stand::Body { .. })).count());
+            }
+            shape
+        });
         self.world.stand(marks.into_iter().flat_map(parts).collect::<Vec<_>>(), shape);
     }
 
@@ -287,7 +293,7 @@ impl Scene for SdkScene {
 
     fn project(&self, points: &[[f32; 3]], body: Option<Body>) -> Option<Projection> {
         let view = self.world.view()?;
-        let model = body.map(models::model);
+        let model = body.map(|b| models::model(b, self.frame().unwrap_or_default().1));
         let stands = |at, [_, low]: [f32; 2]| {
             let (shape, reach) = model.as_ref()?;
             let [_, head] = view.body(at, shape)?;

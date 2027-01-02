@@ -41,14 +41,13 @@ fn items(hotkeys: &Entity<Hotkeys>, target: Target, cx: &App) -> Vec<Item> {
     let unset = item(t(cx, key::HOTKEYS_UNSET), Icon::Close).disabled(required(&target) || now.is_none());
     let mut items = vec![change, choose(unset, &target, Choice::Unbound)];
     let valued = matches!(target, Target::Value { .. });
-    // The user made the others: they have no default.
-    if matches!(target, Target::Global(_) | Target::Cheat { .. }) {
+    if matches!(target, Target::Global(_) | Target::Extra(_) | Target::Cheat { .. }) {
         let keys = default.map_or_else(|| t(cx, key::HOTKEYS_NONE).to_string(), |chord| chord.to_string());
         let reset = item(tf(cx, key::HOTKEYS_DEFAULT, &[("keys", Arg::Str(&keys))]), Icon::Undo).disabled(now == default);
         items.push(choose(reset, &target, Choice::Default));
     }
     let flags = hotkeys.flags(&target);
-    if !matches!(target, Target::Global(_)) {
+    if target.trainer().is_some() {
         let of = target.clone();
         let block = item(t(cx, key::HOTKEYS_BLOCK), Icon::EyeOff).checked(flags.block).rule();
         items.push(block.on_pick_in(&view, move |hotkeys, _, cx| hotkeys.set_blocks(&of, !flags.block, cx)));
@@ -81,6 +80,7 @@ impl Hotkeys {
     fn keys(&self, target: &Target, cx: &App) -> (Option<Chord>, Option<Chord>, Option<Kind>) {
         let (trainer, cheat) = match target {
             Target::Global(global) => return (self.global(*global).map(Key::chord), global.default_key().map(Key::chord), None),
+            Target::Extra(id) => return (self.store.extra(id).map(Key::chord), None, None),
             Target::Collection { trainer, id } => {
                 let kept = self.trainers.read(cx).profiles().trainer(trainer).collection(*id);
                 return (kept.and_then(Collection::chord), None, None);
@@ -98,7 +98,7 @@ impl Hotkeys {
                 (slot(&sheet.hotkeys[at]), slot(&cheat.hotkeys))
             }
             Target::Value { id, .. } => (sheet.value_keys[at].iter().find(|key| key.id == *id).and_then(|key| key.chord), None),
-            Target::Global(_) | Target::Collection { .. } => (None, None),
+            Target::Global(_) | Target::Extra(_) | Target::Collection { .. } => (None, None),
         };
         (now, default, Some(cheat.kind))
     }
@@ -106,7 +106,7 @@ impl Hotkeys {
     /// Opens `target`'s menu, or closes the one open; a capture ends either way.
     fn show_menu(&mut self, target: Option<Target>, cx: &mut Context<Self>) {
         self.cancel(cx);
-        self.menu = target;
+        self.menu = target.filter(|target| self.available(target));
         cx.notify();
     }
 }

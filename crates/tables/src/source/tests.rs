@@ -133,6 +133,8 @@ fn a_start_script_alone_is_offered_for_trust() {
         script: true,
         trusted: None,
         file: None,
+        filename: String::new(),
+        asset: None,
         imported: None,
     };
     let code = super::imported(&entry).code.expect("its start script runs Lua");

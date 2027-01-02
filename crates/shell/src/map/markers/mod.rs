@@ -1,5 +1,6 @@
 //! Pin markers and group icons as images: each look is an SVG rendered once and kept.
 
+mod custom;
 pub mod svg;
 mod symbol;
 mod world;
@@ -18,8 +19,7 @@ use symbol::{Emblem, PICTURE, brightness, hex, marker_svg};
 pub use symbol::{FOUND_OPACITY, GROUP_CELL, GROUP_RADIUS, HEAD_ABOVE, HEAD_RADIUS, Look, Marker, MarkerPalette, SIZE, TIP, ink};
 use world::Template;
 pub use world::{
-    Backing, Detail, DrawnPin, Label, LabelAt, LabelPart, PlacedImage, Pose, WorldMarker, WorldPin, head, label_room, lightened,
-    plate_height,
+    Backing, Detail, DrawnPin, Label, LabelAt, LabelPart, PlacedImage, Pose, WorldMarker, WorldPin, label_room, lightened, plate_height,
 };
 
 impl MarkerPalette {
@@ -77,6 +77,7 @@ enum Key {
 #[derive(Default)]
 pub struct Images {
     made: HashMap<Key, Option<Arc<RenderImage>>>,
+    custom: custom::Sprites,
     // Groups of one category share it. Only finished sprites enter the atlas.
     blanks: HashMap<Blank, Option<Arc<RenderImage>>>,
 }
@@ -94,8 +95,11 @@ impl Images {
             WorldMarker::Pin(_, Detail::Dot) => (WorldMarker::Pin(Style::Round, Detail::Dot), GroupIcon::Default),
             _ => (world, icon),
         };
-        let image = self.sprite(Blank { marker, scale: scale.to_bits(), palette: world::PALETTE, world: Some(world) }, icon, cx)?;
-        let (left, top) = Template::of(world).tip();
+        let blank = Blank { marker, scale: scale.to_bits(), palette: world::PALETTE, world: Some(world) };
+        let (image, (left, top)) = match self.custom.sprite(blank, icon, cx) {
+            Some(image) => (image, self.template(world).tip()),
+            None => (self.sprite(blank, icon, cx)?, Template::of(world).tip()),
+        };
         Some(PlacedImage { image, at: [left, top].map(|tip| -tip as f32 * scale), overlap: 0 })
     }
 
@@ -115,11 +119,7 @@ impl Images {
     fn sprite(&mut self, blank: Blank, icon: GroupIcon, cx: &App) -> Option<Arc<RenderImage>> {
         let Blank { marker, scale, palette, world } = blank;
         let scale = f32::from_bits(scale);
-        let (head, emblem) = match icon {
-            GroupIcon::Glyph(at, glyph) => (Head::Glyph(at), Emblem::Glyph(&glyph.path)),
-            GroupIcon::Picture(face, _) => (Head::Picture(face.clone()), Emblem::Picture),
-            GroupIcon::Pending | GroupIcon::Default => (Head::Default, Emblem::Default),
-        };
+        let (head, emblem) = icon.parts();
         self.made
             .entry(Key::Marker(blank, head))
             .or_insert_with(|| {
@@ -188,7 +188,7 @@ impl Images {
     /// Forgets every image; the caller drops them from the atlas.
     pub fn clear(&mut self) -> Vec<Arc<RenderImage>> {
         self.blanks.clear();
-        self.made.drain().filter_map(|(_, image)| image).collect()
+        self.made.drain().filter_map(|(_, image)| image).chain(self.custom.clear()).collect()
     }
 }
 

@@ -6,7 +6,7 @@
 mod tests;
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
@@ -42,6 +42,11 @@ struct Saved {
 pub struct Entry {
     pub id: String,
     pub name: String,
+    /// Older downloads kept only their stem; local files kept their full path.
+    #[serde(default)]
+    pub filename: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<String>,
     pub revision: String,
     /// The cheats it sets, as last mapped.
     pub cheats: u32,
@@ -113,7 +118,12 @@ impl Index {
     pub fn load(root: &Path) -> Self {
         // A draft never outlives the run that checked it.
         let _ = fs::remove_dir_all(root.join(DRAFTS));
-        let saved = Stored::load(root.join(FILE));
+        let mut saved = Stored::<Saved>::load(root.join(FILE));
+        for entry in &mut saved.get_mut().tables {
+            if entry.filename.is_empty() {
+                entry.filename = filename(entry.file.as_deref(), &entry.name);
+            }
+        }
         let state = Mutex::new(State { saved, watchers: Vec::new(), drafts: HashSet::new() });
         let index = Self { root: root.to_owned(), state };
         index.sweep();
@@ -178,6 +188,22 @@ impl Index {
         Ok(entry)
     }
 
+    /// Explicitly adding a plugin's private copy makes it visible, with the same revision and choices.
+    pub fn claim(&self, id: &str, name: String, filename: String, file: Option<PathBuf>) -> Result<(Entry, bool)> {
+        let mut state = self.state.lock();
+        let mut entry = state.find(id).cloned().ok_or_else(missing)?;
+        if entry.asset.take().is_none() {
+            return Ok((entry, true));
+        }
+        entry.name = name;
+        entry.filename = filename;
+        entry.file = file;
+        entry.imported = Some(now());
+        state.update(&entry)?;
+        state.tell();
+        Ok((entry, false))
+    }
+
     /// Keeps a checked file and its records apart from the live ones (blocking).
     pub fn stage(&self, revision: &str, text: &[u8], records: Records) -> Result<()> {
         disk::replace(&self.draft_file(revision), text)?;
@@ -192,6 +218,9 @@ impl Index {
     pub fn commit(&self, id: &str, base: &str, revision: &str, file: Option<PathBuf>) -> Result<Entry> {
         let mut state = self.state.lock();
         let entry = state.find(id).cloned().ok_or_else(missing)?;
+        if entry.asset.is_some() {
+            return Err(missing());
+        }
         if entry.revision != base {
             let changed = Failure::new(FailureKind::Refused).saying(app_text(CHANGED));
             return Err(anyhow!("table {id} changed since the check").context(changed));
@@ -221,29 +250,86 @@ impl Index {
             lua: mapped.lua,
             script: mapped.script,
             trusted: None,
+            filename: filename(file.as_deref(), &entry.name),
             file,
             imported: Some(now()),
             ..entry
         };
         state.update(&updated)?;
         state.drafts.remove(revision);
-        self.drop_files(&state, base);
+        if state.with_revision(base).is_none() {
+            self.drop_files(base);
+        }
         state.tell();
         Ok(updated)
     }
 
-    /// Forgets the table and, when no other has its revision, its files (blocking). One already gone is no error.
-    pub fn remove(&self, id: &str, offered: Option<&str>) -> Result<()> {
-        let mut state = self.state.lock();
-        let Some(entry) = state.find(id).cloned() else { return Ok(()) };
-        if offered.map(|revision| offered_parts(revision).0) != Some(entry.revision.as_str()) {
-            let changed = Failure::new(FailureKind::Refused).saying(app_text(TRUST_CHANGED));
-            return Err(anyhow!("table {id} replaced before deletion").context(changed));
+    pub fn rename(&self, id: &str, name: &str) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 255 || name.chars().any(char::is_control) {
+            return Err(anyhow!("invalid table name").context(Failure::new(FailureKind::Refused)));
         }
-        state.saved.try_edit(|saved| saved.tables.retain(|entry| entry.id != id))?;
-        self.drop_files(&state, &entry.revision);
+        let mut state = self.state.lock();
+        let mut entry = state.find(id).cloned().ok_or_else(missing)?;
+        if entry.asset.is_some() {
+            return Err(missing());
+        }
+        entry.name = name.into();
+        state.update(&entry)?;
         state.tell();
         Ok(())
+    }
+
+    pub fn remove(&self, id: &str, offered: Option<&str>) -> Result<()> {
+        Ok(self.remove_many([(id, offered)]).pop().unwrap()?)
+    }
+
+    /// One commit and one snapshot, even for thousands of rows. A table already gone is no error.
+    pub fn remove_many<'a>(&self, offers: impl IntoIterator<Item = (&'a str, Option<&'a str>)>) -> Vec<Result<(), Failure>> {
+        let mut state = self.state.lock();
+        let entries: HashMap<_, _> = state.saved.tables.iter().map(|e| (e.id.as_str(), e)).collect();
+        let mut remove = HashSet::new();
+        let mut results: Vec<_> = offers
+            .into_iter()
+            .map(|(id, offered)| {
+                let Some(entry) = entries.get(id) else { return Ok(()) };
+                if entry.asset.is_some() {
+                    return Err(missing().into());
+                }
+                if offered.map(|revision| offered_parts(revision).0) != Some(entry.revision.as_str()) {
+                    return Err(Failure::new(FailureKind::Refused).saying(app_text(TRUST_CHANGED)));
+                }
+                remove.insert(id);
+                Ok(())
+            })
+            .collect();
+        if remove.is_empty() {
+            return results;
+        }
+        let mut files = HashSet::new();
+        if let Err(error) = state.saved.try_edit(|saved| {
+            saved.tables.retain(|entry| {
+                if !remove.contains(entry.id.as_str()) {
+                    return true;
+                }
+                files.insert(entry.revision.clone());
+                false
+            })
+        }) {
+            let failure = crate::failed("table delete", error);
+            for result in results.iter_mut().filter(|r| r.is_ok()) {
+                *result = Err(failure.clone());
+            }
+            return results;
+        }
+        for entry in &state.saved.tables {
+            files.remove(&entry.revision);
+        }
+        for revision in files {
+            self.drop_files(&revision);
+        }
+        state.tell();
+        results
     }
 
     /// The count and the Lua of `revision`'s records mapped anew, with or without trust; held only while that is still
@@ -279,11 +365,12 @@ impl Index {
         Ok(updated)
     }
 
-    /// Removes what no entry names, a write cut short too; never when `imports.json` could not be read, which names
-    /// none.
+    /// Removes what no entry names, a write cut short too; never when `imports.json` is gone, damaged or not this
+    /// version's: it names none, and the files are all that is left of the user's tables.
     fn sweep(&self) {
         let state = self.state.lock();
-        if !state.saved.saves() {
+        let damaged = self.root.join(FILE).with_extension("damaged.json").exists();
+        if !state.saved.saves() || state.saved.tables.is_empty() || damaged {
             return;
         }
         let used: HashSet<&str> = state.saved.tables.iter().map(|entry| entry.revision.as_str()).collect();
@@ -297,12 +384,10 @@ impl Index {
         }
     }
 
-    /// The files of `revision`, unless an entry has it.
-    fn drop_files(&self, state: &State, revision: &str) {
-        if state.with_revision(revision).is_none() {
-            let _ = fs::remove_file(self.file(revision));
-            let _ = fs::remove_file(self.records_file(revision));
-        }
+    /// Under the index lock, once no entry references this revision.
+    fn drop_files(&self, revision: &str) {
+        let _ = fs::remove_file(self.file(revision));
+        let _ = fs::remove_file(self.records_file(revision));
     }
 
     fn draft_file(&self, revision: &str) -> PathBuf {
@@ -320,6 +405,10 @@ impl Index {
     fn records_file(&self, revision: &str) -> PathBuf {
         self.root.join(RECORDS).join(format!("{revision}.json"))
     }
+}
+
+pub fn filename(path: Option<&Path>, stem: &str) -> String {
+    path.and_then(Path::file_name).map_or_else(|| format!("{stem}.CT"), |leaf| leaf.to_string_lossy().into_owned())
 }
 
 /// Unix seconds.

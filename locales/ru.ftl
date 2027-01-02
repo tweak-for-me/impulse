@@ -12,6 +12,13 @@ clear-filter = Очистить фильтр
 cancel = Отмена
 done = Готово
 stop-first = Сначала остановите трейнер.
+# today = Today
+# yesterday = Yesterday
+# The same inside a sentence: read today, 14:02.
+# lately-today = today, { $time }
+# lately-yesterday = yesterday
+# spent-hours = { $hours } h { $minutes } min
+# spent-minutes = { $minutes } min
 day = { $day } { $month ->
     [1] янв
     [2] фев
@@ -79,6 +86,13 @@ page-search-key = Ctrl K
 page-add-game = Добавить игру
 page-get-on = Получить в { $store }
 page-add-manually = Добавить игру вручную...
+# home-desktop = Desktop
+# home-open = Open { $name }
+# home-hold = Hold
+# home-key-open = Enter
+# home-key-back = Esc
+# home-key-x = Ctrl Enter
+# home-key-y = Shift Enter
 page-admin = Запущен от имени администратора: подключается и к играм с правами администратора
 page-overlay = Оверлей
 page-process = Процесс
@@ -105,6 +119,29 @@ page-tab-mods = { $count ->
 }
 page-tables = Таблицы
 page-tables-yours = Ваши таблицы
+# page-tables-named = { $count ->
+#     [one] { $count } of your tables has its name. A table may not fit every game version.
+#    *[other] { $count } of your tables have its name. A table may not fit every game version.
+# }
+# page-tables-with-name = With its name
+# page-table-use = Use
+# page-tables-choose = Choose from your tables…
+# page-tables-all-yours = All your tables
+# page-table-used = { $name } is this game's table now
+# choose-title = Choose a table for { $game }
+# choose-filter = filter by name, file or game
+# choose-several = Ctrl or Shift picks several
+# choose-add = { $count ->
+#     [one] Add { $count } table
+#    *[other] Add { $count } tables
+# }
+# choose-first = { $name } is used now, the other waits in the game's list
+# choose-none = { $count ->
+#     [one] Your table does not match { $query }
+#    *[other] None of your { $count } tables matches { $query }
+# }
+# choose-none-hint = Names, files and games were searched, not what is inside a table
+# choose-plugin = From a plugin
 page-table-import = Импортировать таблицу…
 page-table-all = Все таблицы
 page-table-settings = Настройки
@@ -268,7 +305,19 @@ import-hotkeys = { $count ->
    *[other] { $count } хоткея из файла
 }
 import-hotkeys-hint = их можно переназначить как в обычном трейнере
+# outdated, English now: Single-player only: tables write into the game's memory.
 import-single = Только для одиночной игры: таблица изменяет память игры.
+# import-many-done = { $count ->
+#     [one] { $done } of { $count } file imported
+#    *[other] { $done } of { $count } files imported
+# }
+# import-many-title = Import tables
+# import-many-code = { $mods }. Its code is off until you trust it
+# import-many-into = Into the group
+# import-many-here = Already in your tables, left where it is
+# import-many-joined = They are in { $game }'s list now.
+# import-many-more = Choose more files
+# import-many-close = Done
 import-checked = Файл { $file } проверен.
 import-mods = Моды
 import-added = Добавлено: { $count }
@@ -288,7 +337,58 @@ import-stays = Таблица { $name } осталась без изменени
 import-another = Выбрать другой файл
 import-more = { $names } и ещё { $count }
 sources-tables-empty = Таблиц пока нет
+# outdated, English now: Import .CT files, several at once if you like, or drop them here. A table can be used for any of your games.
 sources-tables-empty-hint = Импортируйте таблицу на вкладке Cheat Engine у игры или перетащите файл .CT в окно.
+# group-new = New group
+# group-new-option = New group…
+# group-import-into = Import into { $group }
+# group-your-games = Your games
+# group-none = No group
+# group-new-takes = { $count ->
+#     [one] { $count } table goes in
+#    *[other] { $count } tables go in
+# }
+# group-new-named = A group named “{ $name }”
+# group-new-no-game = For no game
+# group-new-hint = Enter makes it, Esc drops it
+# group-import = Import into it…
+# group-rename = Rename
+# group-game = Its game
+# group-ungroup = Ungroup
+# group-stays = Tables stay
+# group-joins = They join the game's list too
+# group-drop = { $count ->
+#     [one] Drop to import { $count } file here
+#    *[other] Drop to import { $count } files here
+# }
+# group-empty = Drop tables here
+# your-tables-filter = filter
+# your-tables-col-name = Table
+# your-tables-col-mods = Mods
+# your-tables-col-code = Code
+# your-tables-col-used = Used by
+# your-tables-col-imported = Imported
+# your-tables-in-use = In use
+# your-tables-running = Running
+# your-tables-use-it = Use it
+# your-tables-no-game = No game
+# your-tables-games = { $count ->
+#     [one] { $count } game
+#    *[other] { $count } games
+# }
+# your-tables-use-for = Use for a game…
+# your-tables-move = Move to group
+# your-tables-rename = Rename
+# your-tables-selected = { $count ->
+#     [one] { $count } selected
+#    *[other] { $count } selected
+# }
+# your-tables-delete-many = { $count ->
+#     [one] Delete { $count } table?
+#    *[other] Delete { $count } tables?
+# }
+# your-tables-delete-many-goes = Their pins, hotkeys and collections go with them. The files on your disk stay.
+# your-tables-shared = Games that share a table share its pins, hotkeys and collections.
 sources-table-serves = используется: { $games }
 sources-table-serves-none = пока не привязана к играм
 sources-table-replace = Заменить более новым файлом
@@ -305,8 +405,11 @@ sources-table-delete-serves = { $count ->
 sources-table-delete-serves-none = Сейчас она не используется ни в одной игре.
 sources-table-delete-goes = Её закрепления, хоткеи и коллекции тоже удалятся. Исходный файл на диске останется.
 sources-table-not-deleted = Не удалось удалить: { $why }
+# outdated, English now: Trusted
 sources-table-code-trusted = Код разрешён
+# outdated, English now: Off
 sources-table-code-off = Код отключён
+# sources-table-code-none = None
 sources-table-code-trust = Доверять коду таблицы
 sources-table-code-keep-off = Отключить код таблицы
 sources-table-code-failed = Не удалось изменить: { $why }
@@ -1058,6 +1161,7 @@ overlay-dock-session = Сессия
 overlay-dock-minimap = Миникарта
 overlay-dock-nearby = Рядом
 overlay-dock-toasts = Уведомления
+# overlay-dock-hide = { $dock }: hide
 overlay-dock-full = На весь экран
 overlay-dock-restore = Обычный размер
 overlay-nearby-sample-name = Пример точки
@@ -1501,10 +1605,18 @@ remote-run-ended = Работа остановлена: { $why }. Моды мо�
 
 plugins-install = Установить
 plugins-install-hint = выберите папку или .zip с manifest.json и подтвердите доступ плагина к сайтам
+# outdated, English now: Choose a folder
 plugins-folder = Папка
+# outdated, English now: Choose a .zip
 plugins-zip = ZIP
 plugins-pick-folder = Выберите папку плагина
 plugins-pick-zip = Выберите .zip плагина
+# plugins-safe = Plugins are off for this start
+# plugins-access = Permissions
+# plugins-items = Contributions
+# plugins-upgrade = Made for another version of Impulse
+# plugins-upgrade-hint = Install it again to get one that works here. Your settings stay.
+# outdated, English now: No plugins yet
 plugins-none = плагинов нет
 plugins-approve-title = Установить { $name } { $version }?
 plugins-replaces = заменяет версию { $version }
@@ -1512,12 +1624,38 @@ plugins-hosts = Загрузки с
 plugins-links = Ссылки на
 plugins-no-hosts = нет адресов
 plugins-new = Новый
+# outdated, English now: Check the requested access. A plugin can send data it reads to the listed hosts. Install only plugins you trust.
 plugins-sandbox = Плагин работает в песочнице: доступ есть только к адресам из списка. Устанавливайте только плагины, которым доверяете.
 plugins-approve = Разрешить
 plugins-cancel = Отмена
 plugins-version = версия { $version }, занимает { $size }
 plugins-remove = Удалить
+# plugins-storage = Saved data: { $size }. Disable the plugin to clear its data.
+# plugins-clear-storage = Clear
+# plugins-first = Move to front
 plugins-value = значение
+# plugins-progress = Progress
+# A part and the plugin that adds it: "Try counter, from Boss timers".
+# plugins-from = { $part }, from { $plugin }
+# The head over what plugins add to a menu or a search.
+# plugins-group = From plugins
+# plugins-part-menu = { $part }: what adds it, move, turn off
+# The head over a plugin's name: this part is added by it.
+# plugins-part-by = Added by
+# plugins-part-late = It did not answer in time
+# plugins-part-failed = It ran into an error
+# plugins-part-at = At { $time }.
+# plugins-part-at-own = At { $time }. Impulse's own card can stand in.
+# plugins-part-old = These numbers are from { $time }
+# plugins-part-old-late = The last try to refresh them ran past its time.
+# plugins-part-old-failed = The last try to refresh them failed.
+# plugins-part-refused = { $plugin } could not do that now
+# plugins-try-again = Try again
+# plugins-use-own = Use Impulse's own
+# plugins-see-why = See why
+# plugins-turn-off = Turn off
+# plugins-move-up = Move { $name } up
+# plugins-move-down = Move { $name } down
 
 ## Resources
 
@@ -1626,8 +1764,6 @@ about-coffee = Угостить кофе
 about-contact = Контакт
 about-contact-hint = всё остальное или личный вопрос: { $address }
 about-email = Почта
-alpha = Альфа
-plugins-alpha-hint = плагины экспериментальные: формат может измениться, а плагин может перестать работать после обновления
 
 ## Updates
 
@@ -2097,3 +2233,552 @@ sync-auto = Синхронизировать автоматически
 sync-auto-hint = при изменении, при запуске и каждые несколько минут
 sync-stays = На каждом ПК остаются свои: камера и виды, установленные игры, окно.
 sync-privacy = Политика конфиденциальности
+
+## Table search
+
+# your-tables-find = Find tables
+# your-tables-get-finder = Get a plugin that finds them
+# your-tables-none-hint = { $about } A plugin can look for one on the sites players use.
+# discovery-hint = { $count ->
+#     [one] The name goes to the site below, through { $plugin }. Nothing else does.
+#    *[other] The name goes to the { $count } sites below, through { $plugin }. Nothing else does.
+# }
+# discovery-query = Name of the game
+# discovery-col-table = Table
+# discovery-col-version = For version
+# discovery-col-date = Date
+# discovery-col-site = Site
+# discovery-site-found = { $count ->
+#     [one] { $count } found
+#    *[other] { $count } found
+# }
+# discovery-site-none = Nothing there
+# discovery-site-wait = { $minutes ->
+#     [one] Busy, again in { $minutes } minute
+#    *[other] Busy, again in { $minutes } minutes
+# }
+# discovery-site-closed = Lets no programs in
+# discovery-site-open = Open
+# discovery-unchecked = Impulse does not check what a table does. Your Cheat Engine runs its scripts.
+# discovery-add = Add
+# discovery-added = Added
+# discovery-in-library = { $file } is in your tables
+# discovery-use = Use it for { $game }
+# discovery-search = Search
+# discovery-long = Sites often use a shorter name. Try { $name }, or import a file you have.
+# discovery-loading = Looking for tables…
+# discovery-downloading = Downloading table…
+# discovery-empty = No site has a table under this name
+# discovery-unavailable = Enable the tables engine to import a table.
+
+# plugins-draft = Draft
+# plugins-draft-hint = Runs a plugin from your folder and reloads it on every save, for this session only. You approve its access first.
+# plugins-watch = Watch a folder
+# plugins-digest = Digest
+# plugins-watch-warning = Whoever can change this folder can run code with this access
+# plugins-watch-approve = Approve and watch
+# plugins-watching = Watching for this session: { $folder }
+# plugins-watch-stop = Stop watching
+# plugins-watch-review = Watching stopped: the draft asks for more
+# plugins-watch-stopped = Watching stopped. Check the plugin and its folder before starting again.
+
+# plugins-by = by { $author }
+# plugins-adds = What it adds
+# plugins-adds-dock = A dock in the overlay
+# plugins-adds-panel = A panel on the game page
+# plugins-adds-status = A line in the status bar
+# plugins-adds-menu = An entry in a game's menu
+# plugins-adds-command = A command in search
+# plugins-adds-settings = A page of its own settings
+# plugins-adds-looks = { $count ->
+#     [one] A look in Appearance
+#    *[other] { $count } looks in Appearance
+# }
+# plugins-adds-effects = Moving effects. They follow your Motion setting: still when reduced, off when none
+# plugins-adds-maps = Maps for your games
+# plugins-adds-pins = A pin style, on the map and in the game
+# plugins-adds-pack = Cheat Engine tables that come with it
+# plugins-adds-tables = A search for Cheat Engine tables, on the page of a game that has none
+# plugins-adds-home = A full-screen home, in place of the library and the game page
+# plugins-adds-session = The session view, in place of Impulse's own
+# plugins-adds-found = What marks pins found, in place of Impulse's own
+# plugins-adds-search = Results in search
+# plugins-adds-background = Runs on a schedule
+# plugins-adds-automation = Runs by itself
+# plugins-approve-sub = by { $author }, from { $repo }. { $size }.
+# plugins-trust = Install only plugins you trust.
+# access-none = Asks for nothing
+# access-sum-sees = Sees { $what }. It connects to nothing, so nothing leaves this PC.
+# access-sum-sends = It can send your data out
+# access-sum-sends-what = It reads { $what }, and it connects to { $hosts }. What it reads, it can send there.
+# access-group-sends = It can send to { $host }
+# access-group-changes = It changes
+# access-group-sees = It sees
+# access-group-connects = Connects to
+# access-group-also = Also
+# access-read-games = Your list of games: names, favorites, how many mods
+# access-read-game = Which game is open
+# access-read-run = Whether a game is running
+# access-read-sheet = The open game's mods and collections
+# access-read-values = The values you set in mods
+# access-read-map = Which map is open and how much is found
+# access-read-player = Where you are in the game, while a map shows it
+# access-read-settings = Two settings: the banner and the trainer filter
+# access-sees-games = Sees your list of games: names, favorites, how many mods
+# access-sees-game = Sees which game is open
+# access-sees-run = Sees whether a game is running
+# access-sees-sheet = Sees the open game's mods and collections
+# access-sees-values = Sees the values you set in mods
+# access-sees-map = Sees which map is open and how much is found
+# access-sees-player = Sees where you are in the game, while a map shows it
+# access-sees-settings = Sees two settings: the banner and the trainer filter
+# access-write-favorite = Adds and removes favorites
+# access-write-selection = Opens a game's page, leaves a full-screen home and looks for games again
+# access-write-collection = Turns collections on and off in a running game
+# access-write-value = Changes mods in a running game
+# access-write-found = Marks pins as found
+# access-write-setting = Changes those two settings
+# access-run = Starts games you press
+# access-event-pin = Acts when a pin is found
+# access-background = Runs on a schedule while Impulse is open
+# access-storage = Keeps up to { $size } of its own data
+# access-hosts = Connects to { $hosts }
+# access-links = Opens links to { $hosts } in your browser
+# plugins-update-title = Update { $name }?
+# plugins-update-sub = from { $old } to { $new }, by { $author }, from { $repo }. { $size }.
+# plugins-update-more = It asks for more: now it can send your data out
+# plugins-group-new = New access
+# plugins-group-before = As before
+# plugins-group-parts = Parts
+# plugins-gone = Gone
+# plugins-update-keep = Keep { $version }
+# plugins-update-approve = Approve and update
+# plugins-watch-title = Watch { $name } for this session?
+# plugins-watch-private = Impulse reloads what is saved there without asking again. Use a private folder, not a shared or synced one.
+# access-table = Sees the game name you search for
+# access-query = Sees what you search for
+# access-found = Sees pins while you play to mark them as found
+# access-search-out = Searching sends the game name you type to the sites below. It sees nothing else of yours.
+# access-sum-empty = Asks for nothing. It reads nothing and connects to nothing.
+# access-sum-changes = { $what }. It connects to nothing.
+# access-sum-both = { $what }. It also sees { $reads }. It connects to nothing.
+# access-event-live = Acts when mods go live
+# access-event-end = Acts when a session ends
+# plugins-trust-site = Install it only if you trust the author and the site.
+# plugins-no-author = Author not named
+# plugins-watch-foot = If its access changes, watching stops and asks.
+# plugins-update-foot = { $version } stays as it is if you leave it.
+# plugins-what-changed = What changed
+# plugins-local = This PC
+# plugins-path = Folder
+# plugins-item = { $place }: { $title }
+
+# plugins-kind-all = All
+# plugins-kind-themes = Themes
+# plugins-kind-interface = Interface
+# plugins-kind-maps = Maps
+# plugins-kind-tables = Tables
+# plugins-kind-automation = Automation
+# plugins-kind-pins = Pin styles
+# plugins-kind-tools = Tools
+# plugins-place-home = Home
+# plugins-place-session = Session
+# plugins-place-found = Found pins
+# plugins-place-page = On the game page
+# plugins-place-overlay = In the overlay
+# plugins-place-status = In the status bar
+# plugins-place-menu = Game menu
+# plugins-place-command = Commands
+# plugins-place-background = Schedule
+# plugins-place-search = Search
+# plugins-place-settings = Settings
+
+# plugins-browse = Browse plugins
+# plugins-search = search by name, author or text
+# plugins-count = { $count ->
+#         [one] One plugin
+#        *[other] { $count } plugins
+#     }
+# plugins-count-of = { $shown } of { $count }
+# plugins-sort-name = By name
+# plugins-sort-new = Newest first
+# plugins-kind-more = More { $count }
+# plugins-repo-all = All repositories
+# plugins-works-here = Works here
+# plugins-none-match = Nothing matches { $query }
+# plugins-none-match-hint = { $count ->
+#         [one] One repository was searched.
+#        *[other] { $count } repositories were searched.
+#     } A plugin from elsewhere can be added by its link.
+# plugins-offline-copy = Offline. This is the copy from { $when }.
+# plugins-repo-stale = { $name } did not answer. Its copy is from { $when }.
+# plugins-no-description = No description
+# plugins-no-readme = The author wrote no description
+# plugins-not-stated = Not stated
+# plugins-about = About
+# plugins-changes = { $count ->
+#     [0] Changes
+#    *[other] Changes { $count }
+#     }
+# plugins-settings = Settings
+# plugins-size = Size
+# plugins-license = License
+# plugins-source = Source
+# plugins-support = Author
+# plugins-can = What it can do
+# plugins-looks = Looks / { $count }
+# plugins-needs-app = Needs Impulse { $version }, this is { $current }
+# plugins-needs-app-older = Version { $version } of this plugin still works here.
+# plugins-withdrawn = { $repo } withdrew { $version } on { $date }
+# plugins-withdrawn-reason = Its reason: { $reason }. Impulse turned it off here.
+# plugins-two-repos = Two repositories have it
+# plugins-follow = Use this one
+# plugins-followed = Followed
+# plugins-download-progress = { $done } of { $size }
+# plugins-next-theme = Installed. Its look is not on yet
+# plugins-next-place = Installed. Impulse's own { $place } is still in place
+# plugins-next-tables = { $name } works now
+# plugins-use = Use it
+# plugins-show-where = Show me where
+# plugins-not-now = Not now
+# plugins-fail-network = Nothing was downloaded
+# plugins-fail-hash = The file is not the one the repository listed
+# plugins-fail-manifest = Its manifest has a mistake
+# plugins-report = Report to copy
+# plugins-tab-installed = Installed
+# plugins-tab-places = Places
+# plugins-tab-repos = Repositories
+# plugins-tab-authors = For authors
+# plugins-add = Add
+# plugins-update = Update
+# plugins-count-themes = { $count ->
+#         [one] One theme
+#        *[other] { $count } themes
+#     }
+# plugins-looking = Looking at what is there
+# plugins-looking-hint = Impulse reads the list from { $host }. Nothing about you is sent.
+# plugins-reading = Reading { $name }
+# plugins-open = Open
+# plugins-off = Turn off
+# plugins-older = Install { $version }
+# plugins-needs = Needs { $version }
+# plugins-not-linux = Not on Linux
+# plugins-not-windows = Not on Windows
+# plugins-withdrawn-label = Withdrawn
+# plugins-stale = Its repository did not answer
+# plugins-offline = No connection
+# plugins-offline-detail = Installed plugins work as they are. New ones and updates wait for the network.
+# plugins-empty-catalog = No plugins in these repositories
+# plugins-clear-search = Clear the search
+# plugins-by-link = Add by link
+# plugins-grid-back = All themes
+# plugins-percent = { $count } %
+# plugins-away = { $host } did not answer.
+# plugins-interrupted = The download stopped at { $done }. Nothing was installed.
+# plugins-no-space = No room on drive { $drive }
+# plugins-space = It needs { $needed }, { $free } is free.
+# plugins-bad-file = Impulse threw it away. Nothing was installed. The author may have replaced it a moment ago.
+# plugins-again = Read the repository again
+# plugins-failed = The plugin was not installed
+# plugins-notes = The same settings are in Settings, Plugins, { $name }.
+# plugins-yours = Yours
+# plugins-next-fill = One thing to fill in before it works
+# plugins-came-from = Comes from
+# plugins-from-installed = { $from }, installed { $installed }
+# plugins-from-checked = { $from }, installed { $installed }, checked { $checked }
+# plugins-other-hint = Using the other one installs its copy of this plugin. You approve it first, and keep your settings.
+# plugins-none-here = Nothing here works on this PC
+# plugins-details = Details
+# plugins-nothing-read = No repository answered
+# plugins-next-use = Use in place of Impulse's own
+# plugins-no-date = Date not stated
+# plugins-support-link = Support
+# plugins-no-readme-hint = What it adds and what it can do is shown above.
+
+# plugins-own = Impulse's own
+# plugins-repo-skipped = { $count ->
+#         [one] One entry cannot be read
+#        *[other] { $count } entries cannot be read
+#     }
+# plugins-repo-line-skipped = { $line }. { $count ->
+#         [one] One entry cannot be read:
+#        *[other] { $count } entries cannot be read:
+#     }
+# plugins-repo-why = see why
+# plugins-file-at = { $file }, line { $line }, column { $column }
+# plugins-field = { $field } is not a field.
+# plugins-field-hint = { $field } is not a field. Did you mean { $near }?
+
+# plugins-trying = Trying { $name }
+# plugins-trying-hint = Yours comes back unless you keep this one
+# plugins-try-keep = Keep
+# plugins-try-back = Back to { $look }
+# look-in-use = In use
+# look-yours = Yours
+# look-more = More themes
+# look-effects = Its effects move with Motion, now { $motion }. Reduced keeps them still, None takes them away.
+# look-by-impulse = Impulse
+# look-browse = In Browse
+
+# plugins-none-hint = A plugin adds to Impulse or takes the place of a part of it: a look, a home, maps, a search for tables. You see what it can do before it is installed.
+# plugins-add-file = Add from a link or a file
+# plugins-updates = { $count ->
+#         [one] One update
+#        *[other] { $count } updates
+#     }
+# plugins-updates-ask = { $count ->
+#         [one] One asks for more access
+#        *[other] { $count } ask for more access
+#     }
+# plugins-check = Check now
+# plugins-checked = Checked { $when }
+# plugins-update-all = Update all
+# plugins-review = Review
+# plugins-out = { $version } is out. Nothing new in access
+# plugins-out-asks = { $version } is out and asks for more access
+# plugins-updating = { $count ->
+#         [one] Updating one plugin
+#        *[other] Updating { $count } plugins
+#     }
+# plugins-updated = { $count } updated
+# plugins-updated-row = Updated to { $version } just now
+# plugins-whats-new = What's new
+# plugins-on-not-in-place = On, but Impulse's own { $place } is in place
+# plugins-one-at-a-time = One at a time
+# plugins-one-hint = Turning one on turns the other off
+# plugins-order = Order
+# plugins-approved-on = You approved this on { $date }
+# plugins-saved = Saved data
+# plugins-clear-off = Turn it off to clear
+# plugins-files = Files
+# plugins-open-folder = Open the folder
+# plugins-other-repos = Other repositories
+# plugins-remove-title = Remove { $name }?
+# plugins-remove-body = Its files go from this PC, { $size }.
+# plugins-remove-keep = Keep its settings and saved data
+# plugins-remove-keep-hint = { $size }. They are there if you install it again.
+# plugins-stopped = Stopped after { $count } failures in a row, { $when }
+# plugins-stopped-title = It stopped after { $count } failures in a row
+# plugins-turn-on-again = Turn on again
+# plugins-write-author = Write to the author
+# plugins-changed = Its files are not the ones you approved
+# plugins-reinstall = Install { $version } again
+# plugins-safe-title = This start runs without plugins
+# plugins-safe-hint = The last start did not finish. { $name } was starting when Impulse closed, so it may be the reason.
+# plugins-safe-rest = Turn { $name } off, start the rest
+# plugins-safe-all = Start all
+# plugins-waits = Waits for the next start
+# plugins-offline-hint = Installed plugins work. Last checked { $when }.
+# plugins-on-pc = On this PC
+# plugins-page = Its page
+# plugins-part-position = { $place }, { $position } of { $count }
+# plugins-no-update = Up to date
+# plugins-always = Always
+# plugins-see = See plugins
+# plugins-no-start = The last start did not finish. You can start the plugins again here.
+# plugins-save-first = It asks what to do with its settings and saved data
+# plugins-faults = What failed
+# plugins-disabled = Not running
+# plugins-copy = Copy
+# plugins-offline-label = Offline
+# plugins-moving = position
+# plugins-mods = Mods
+# plugins-more-menu = More actions
+# plugins-update-wait = Waiting to update
+# plugins-home-help = The library and the game page
+# plugins-session-help = The card beside the map
+# plugins-found-help = What counts as found while you play
+# plugins-page-help = Under the map, left to right
+# plugins-overlay-help = Top right, downwards
+# plugins-status-help = After the state
+# plugins-checked-never = Not checked yet
+# plugins-on-off = { $name }: on or off
+
+# plugins-add-title = Add a plugin or a repository
+# plugins-add-link = Link
+# plugins-add-placeholder = owner/name, a GitHub link or an index.json
+# plugins-add-look = Look
+# plugins-add-looking = Looking at { $host }
+# plugins-add-hint = Impulse looks what is there and tells you before it adds anything.
+# plugins-add-local = From this PC
+# plugins-drop = or drop one on the window
+# plugins-drop-now = Drop to add { $file }
+# plugins-found-repo = { $name }, a repository
+# plugins-found-trust = Whoever runs it decides what it offers. Each plugin still asks you before it is installed.
+# plugins-add-repo = Add repository
+# plugins-found-one = One plugin, not a repository. Impulse looks at this address for its updates.
+# plugins-see-page = See its page
+# plugins-found-none = Nothing for Impulse there
+# plugins-found-none-hint = The address answers, but it has no index.json and no manifest.json.
+# plugins-not-address = This is not an address. Try owner/name, a GitHub link or the address of an index.json.
+# plugins-repo-line = { $count ->
+#         [one] One plugin
+#        *[other] { $count } plugins
+#     }, read { $when }
+# plugins-repo-silent = Did not answer since { $date }. { $count ->
+#         [one] One plugin in the last copy
+#        *[other] { $count } plugins in the last copy
+#     }
+# plugins-repo-moved = It moved to { $address }
+# plugins-repo-remove = Remove { $name }?
+# plugins-repo-remove-body = { $count ->
+#         [one] One plugin from it is installed. It stays and works, and gets no more updates.
+#        *[other] { $count } plugins from it are installed. They stay and work, and get no more updates.
+#     }
+# plugins-direct = Plugins followed by their own address
+# plugins-reloaded = Reloaded at { $time }, in { $ms } ms
+# plugins-not-loaded = This save did not load: { $count ->
+#         [one] one mistake
+#        *[other] { $count } mistakes
+#     }
+# plugins-not-loaded-hint = The save from { $time } keeps running. Impulse tries again on the next save.
+# plugins-log = Log
+# plugins-check-folder = Check a plugin
+# plugins-guide = The author's guide
+# plugins-drop-detail = You see what it can do before it is installed.
+# plugins-repo-add = Add a repository
+# plugins-repo-add-hint = A link to it is enough
+# plugins-repo-intro = A repository is a list of plugins at an address. Whoever runs it decides what it offers. Impulse reads it when it checks for updates, and keeps the last copy for when it cannot.
+# plugins-repo-known = This repository is already on the list.
+# plugins-repo-reread = Read again
+# plugins-repo-move = Follow the new address
+# plugins-repo-problem = { $entry }, line { $line }: { $why }
+# plugins-repo-unread = Not read yet
+# plugins-start-rest = Start the rest
+# plugins-watch-access = Access you approved
+# plugins-guide-hint = The parts a plugin can add, the widgets, six small examples
+# plugins-publish-hint = A GitHub repository with an index.json is a repository of plugins. The guide has the file.
+# plugins-check-hint = Reads the manifest and says what is wrong. Runs nothing.
+# plugins-ok = Nothing to fix
+# plugins-show-how = Show me how
+# plugins-log-all = All
+# plugins-log-warnings = Warnings
+# plugins-log-errors = Errors
+# plugins-log-clear = Clear
+# plugins-level-info = info
+# plugins-level-warn = warn
+# plugins-level-error = error
+# plugins-reloads = Reloads
+# plugins-slowest = Slowest draw
+# plugins-problems = Problems
+# plugins-stay = Stay stopped
+# plugins-resume = Review and go on
+# plugins-browse-search = Search the repositories you have
+# plugins-install-file = Install this file
+# plugins-install-local = Impulse does not check for updates to a plugin from a file or folder.
+
+# plugins-publish = Publish
+# plugins-slow = { $part }, { $ms } ms of { $max }
+# plugins-log-empty = No messages
+# plugins-watch-ended = Stopped at { $time }
+
+# plugins-find-copy = From the repository
+# plugins-file-listed = The repositories also list a plugin with this ID. Install from there to get updates. The files may differ.
+# plugins-not-installed = No changes were made.
+
+# plugins-check-app = Check for app updates
+# plugins-see-space = See what takes space
+# plugins-my-draft = It is my draft
+# plugins-source-stale = You see the copy from { $when }. Installing needs the site back.
+# plugins-failed-update = { $version } was not installed. Your version still works.
+# plugins-page-missing = This plugin is no longer listed.
+# plugins-looks-short = { $count } looks
+# plugins-was-starting = Was starting when Impulse closed
+# plugins-next-dock = Its dock is in the overlay
+# plugins-next-dock-hint = It shows over a running game, in the top right corner.
+# plugins-next-panel = Its panel is on the game page
+# plugins-next-panel-hint = It shows under the map, for the games it knows.
+# plugins-next-status = Its line is in the status bar
+# plugins-next-status-hint = It shows at the bottom, after the state.
+# plugins-next-settings = Its page is in Settings
+# plugins-next-settings-hint = It has a tab of its own there.
+# plugins-next-maps = { $count ->
+#         [one] One of your games has a map now
+#        *[other] { $count } of your games have a map now
+#     }
+# plugins-next-map-open = Open the map of { $game }
+# plugins-next-save = Save and start
+# plugins-place-it = Place it
+# plugins-where-empty = It has nothing to show there now.
+
+
+# your-tables-change-failed = The table list could not be changed.
+# your-tables-save-failed = The table list could not be saved. The changes are here until you close Impulse.
+# your-tables-moved = { $count ->
+#     [one] Moved one table
+#    *[other] Moved { $count } tables
+# }
+# your-tables-held = { $name }: stop the running trainer first.
+# your-tables-removed = { $name } removed from this game
+# your-tables-use-many = { $name } is used now, the others wait in the game's list
+# your-tables-reading = Reading
+# your-tables-mods-imported = { $mods }, { $when }
+# your-tables-mods-code = { $mods }, code { $code }
+# your-tables-find-more = Choose from your tables
+# discovery-site-unavailable = Unavailable
+# discovery-site-searching = Searching…
+# discovery-site-until = Busy until { $time }
+# discovery-not-table = Not a table
+# discovery-games = { $count ->
+#     [one] One game
+#    *[other] { $count } games
+# }
+
+# discovery-by = by { $author }
+# discovery-not-said = Not said
+# discovery-keep = Keep looking
+# discovery-open-page = Open its page
+# discovery-short = Search for { $name }
+# discovery-dropped = A table you find in the browser can be dropped on this window.
+# discovery-runs = Cheat Engine will run it with the game, hidden.
+# discovery-pending = Searching, { $count } so far
+# discovery-next = More files
+# discovery-too-long = This name is too long. Try a shorter name.
+# discovery-no-site = Nothing for this game
+# discovery-stopped = Stopped
+# your-tables-clear = Clear
+# your-tables-actions = Actions for { $name }
+# your-tables-description = Mods: { $mods }. Code: { $code }. Used by: { $usage }.
+# your-tables-in-group = in { $group }
+# your-tables-out-of = { $count } of { $total }
+# your-tables-delete-linked = { $used ->
+#     [one] One of them serves
+#    *[other] { $used } of them serve
+#     } { $count ->
+#     [one] one game
+#    *[other] { $count } games
+#     }: { $games }.
+# your-tables-not-changed = Not changed: { $why }
+# your-tables-choose-game = Choose a game
+# your-tables-in-progress = { $file }: { $stage }
+# your-tables-loading = Reading { $file }…
+# your-tables-deleting = Deleting tables…
+# your-tables-delete-unused = None of them serve a game now.
+# plugins-next-find = Find tables for a game
+# plugins-see-approved = See what it could do
+# plugins-turned-off = Turned off
+# access-data-game = the open game
+# access-data-games = your list of games
+# access-data-run = session activity
+# access-data-sheet = mods and collections
+# access-data-values = your mod values
+# access-data-map = map progress
+# access-data-player = your position in the game
+# access-data-settings = banner and trainer filter settings
+# access-data-pins = pin activity
+# access-data-table = the game name you search for
+# access-data-query = your searches
+# plugins-next-finder-hint = Type a game's name in the finder to look for tables.
+# plugins-numbered = { $name } / { $count }
+# plugins-in-place = In place
+# plugins-waiting-network = { $version } is known, and waits for the network
+# plugins-awaiting-review = { $name } waits for your review
+# plugins-no-connections = Connects to nothing
+# plugins-changed-detail = { $count } of { $total } files changed on this PC. Impulse does not run them. Your settings stay.
+# plugins-watch-kept = The save from { $time } keeps running until you decide or close Impulse.
+# plugins-load-failed-at = Not loaded at { $time }
+# plugins-read-again = Look again
+# plugins-group-removed = Access no longer requested
+# plugins-new-parts = New parts
+# plugins-watch-changed = Watching stopped: the draft changed
+# plugins-watch-id = The draft has a different plugin ID.

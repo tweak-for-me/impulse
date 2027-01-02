@@ -7,7 +7,7 @@ use gpui_kit::{App, SharedString};
 
 pub use palette::Search;
 
-use crate::ui::Run;
+use crate::ui::{Credit, Run};
 
 /// Which row comes first among equal matches: what the user has, then Settings, what they could get, how it works.
 #[derive(Clone, Copy)]
@@ -32,6 +32,8 @@ pub struct Item {
     /// Words before the tag: a trainer's mod count.
     pub meta: Option<SharedString>,
     pub icon: Option<&'static str>,
+    /// The plugin it is from: its picture is in place of an icon.
+    pub credit: Option<Credit>,
     pub tier: Tier,
     /// Runs once the search closed; it checks itself that what it acts on is still there.
     pub run: Run,
@@ -40,7 +42,24 @@ pub struct Item {
 impl Item {
     /// A row that does something, found by its name, its tag (the game it acts on) and its English (`ui::text::english`).
     pub fn command(name: SharedString, english: String, tag: SharedString, icon: &'static str, run: Run) -> Self {
-        Self { search: format!("{name}\n{tag}").to_lowercase(), name, english, tag, meta: None, icon: Some(icon), tier: Tier::Library, run }
+        Self {
+            search: format!("{name}\n{tag}").to_lowercase(),
+            name,
+            english,
+            tag,
+            meta: None,
+            icon: Some(icon),
+            credit: None,
+            tier: Tier::Library,
+            run,
+        }
+    }
+
+    /// A plugin's row, found by `about` (what it acts on) too.
+    pub fn credited(name: SharedString, about: &str, credit: &Credit, run: Run) -> Self {
+        let search = format!("{name}\n{}\n{about}", credit.name).to_lowercase();
+        let (tag, credit) = (credit.name.clone(), Some(credit.clone()));
+        Self { search, name, english: String::new(), tag, meta: None, icon: None, credit, tier: Tier::Library, run }
     }
 }
 

@@ -30,6 +30,9 @@ pub enum Entry {
     OwnTrainer,
     /// A trainer from a file this source imports, its kind's name, as the game's.
     Import(SourceId, Text),
+    ChooseTable,
+    FindTables,
+    GetFinder,
     /// Takes the import in use off the game.
     Unimport,
     /// A list of the trainer's releases beside it, never picked itself.
@@ -243,6 +246,7 @@ mod tests {
             support: Support::NoTrainer,
             mods: 0,
             stamp: Default::default(),
+            cover: None,
             hero: None,
             spare: None,
             thumbnail: None,
@@ -278,7 +282,7 @@ mod tests {
             revision: None,
             retired: false,
         };
-        let from = Choice { offer, name: "T".into(), record: record.map(|record| Ref::parse(record).unwrap()) };
+        let from = Choice { offer, name: "T".into(), record: record.map(|record| Ref::parse(record).unwrap()), asset: None };
         let tabs = vec![Tab { engine: engine.clone(), current: Some(from), kept: Vec::new() }];
         Game { engine: Some(engine), tabs, ..game(install(Origin::Launcher(StoreId::parse("gog:1").unwrap())), None) }
     }

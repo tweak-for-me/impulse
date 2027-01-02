@@ -5,17 +5,17 @@ use std::{rc::Rc, sync::Arc};
 
 use client::library::{Choice, Game, GameId};
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Window, base::Align, component::h_flex, prelude::*, px,
+    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Window, base::Align, component::h_flex, prelude::*,
 };
 use i18n::Arg;
-use model::SourceId;
+use model::{Ref, SourceId};
 use tweak_ui::{
     Text, tokens,
     widgets::{Dropdown, MenuEvent, WithTip, icon, select, text, tip},
 };
 
 use crate::{
-    library::{Library, import, remove_from_game},
+    library::{Library, choose_for, find_for, import, remove_from_game, use_tables},
     run::Runs,
     trainer::Trainers,
     ui::{
@@ -32,7 +32,55 @@ pub struct TableSelect {
     library: Entity<Library>,
     trainers: Entity<Trainers>,
     open_sources: OpenSources,
-    open: Option<(Arc<Game>, Rc<[SharedString]>)>,
+    open: Option<Options>,
+}
+
+struct Options {
+    game: Arc<Game>,
+    labels: Rc<[SharedString]>,
+    tables: Rc<[(Ref, u32)]>,
+    named: bool,
+    /// Below the tables, in this order.
+    actions: Vec<Action>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Action {
+    Choose,
+    Import,
+    Settings,
+    Find,
+}
+
+impl Options {
+    fn new(game: &Arc<Game>, library: &Library, cx: &App) -> Self {
+        let mut labels = Vec::new();
+        let mut tables = Vec::new();
+        for choice in game.active_tab().into_iter().flat_map(|tab| tab.choices()) {
+            labels.push(SharedString::from(choice.name.as_ref()));
+            tables.push((choice.offer.id.clone(), choice.offer.cheats));
+        }
+        let named = tables.is_empty();
+        if named {
+            for table in library.named_tables() {
+                labels.push(SharedString::from(table.name.as_ref()));
+                tables.push((table.id.clone(), table.mods));
+            }
+        }
+        let mut actions = vec![Action::Choose, Action::Import, Action::Settings, Action::Find];
+        actions.retain(|action| *action != Action::Choose || library.can_choose());
+        labels.extend(actions.iter().map(|action| {
+            let label = match action {
+                Action::Choose => key::PAGE_TABLES_CHOOSE,
+                Action::Import => key::PAGE_TABLE_IMPORT,
+                Action::Settings => key::PAGE_TABLE_ALL,
+                Action::Find if library.sites().next().is_some() => key::TABLES_FIND,
+                Action::Find => key::TABLES_GET_FINDER,
+            };
+            t(cx, label)
+        }));
+        Self { game: game.clone(), labels: labels.into(), tables: tables.into(), named, actions }
+    }
 }
 
 impl TableSelect {
@@ -59,37 +107,62 @@ impl TableSelect {
             None => t(cx, key::PAGE_TABLE_NONE),
         };
         let face = h_flex().gap(tk.u(1.5)).child(icon(Icon::FileImport.path(), 13., tk.color.text_2)).child(shown.clone());
-        let trigger = select("table", face, cx).min_w(px(160.));
+        let trigger = select("table", face, cx).min_w(tk.px(160.));
         let (view, drawn) = (cx.weak_entity(), game.clone());
         let on_event = move |event, window: &mut Window, cx: &mut App| {
             _ = view.update(cx, |view, cx| view.menu_event(event, &drawn, &source, window, cx));
         };
         let current = current.map(|_| 0);
         let name = t(cx, key::PAGE_TABLES);
-        let Some((_, labels)) = &self.open else {
+        let Some(options) = &self.open else {
             let held = self.library.read(cx).held(&game.id);
             let menu = Dropdown::new(move |_| trigger, name, [shown], current, on_event).disabled(held);
             return Some(if held { menu.tip(tip(t(cx, key::SOURCES_HELD))).into_any_element() } else { menu.into_any_element() });
         };
-        let (view, drawn, tables) = (cx.weak_entity(), game.clone(), game.clone());
+        let (view, drawn, tables) = (cx.weak_entity(), game.clone(), options.tables.clone());
         let on_act = move |at: usize, _action: usize, window: &mut Window, cx: &mut App| {
             _ = view.update(cx, |view, cx| view.remove(&drawn, at, window, cx));
         };
-        let (count, remove) = (choices(game).count(), t(cx, key::PAGE_TABLE_REMOVE));
-        let menu = Dropdown::windowed(move |_| trigger, name, labels.clone(), current, px(360.), on_event)
-            .group(0, t(cx, key::PAGE_TABLES_YOURS), None)
+        let count = tables.len();
+        let named = options.named;
+        let remove = t(cx, key::PAGE_TABLE_REMOVE);
+        let width = if count == 0 && !options.actions.contains(&Action::Choose) { 268. } else { 360. };
+        let mut menu = Dropdown::windowed(move |_| trigger, name, options.labels.clone(), current, tk.px(width), on_event)
             .footer(count)
             .details(move |at, cx| {
-                let choice = choices(&tables).nth(at).unwrap();
-                let meta = tf(cx, key::PAGE_TABLE_MODS, &[("count", Arg::Num(choice.offer.cheats.into()))]);
-                (meta, vec![(Icon::Close.path(), remove.clone())])
+                let meta = tf(cx, key::PAGE_TABLE_MODS, &[("count", Arg::Num(tables[at].1.into()))]);
+                (meta, if named { vec![] } else { vec![(Icon::Close.path(), remove.clone())] })
             })
-            .icon(count, Icon::FileImport.path())
-            .icon(count + 1, Icon::Settings.path())
-            .meta(count + 1, t(cx, key::PAGE_TABLE_SETTINGS))
             .on_act(on_act)
             .align(Align::Start)
             .open(true);
+        if count > 0 {
+            menu = menu.group(0, t(cx, if named { key::PAGE_TABLES_WITH_NAME } else { key::PAGE_TABLES_YOURS }), None);
+        }
+        let credit = self.library.read(cx).finder_credit().cloned();
+        for (action, at) in options.actions.iter().zip(count..) {
+            menu = match (action, &credit) {
+                (Action::Choose, _) => menu.icon(at, Icon::Table.path()).meta(at, self.library.read(cx).table_count().to_string()),
+                (Action::Import, _) => menu.icon(at, Icon::FileImport.path()),
+                (Action::Settings, _) => menu.icon(at, Icon::Settings.path()).meta(at, t(cx, key::PAGE_TABLE_SETTINGS)),
+                (Action::Find, Some(credit)) => menu.meta(at, credit.name.clone()),
+                (Action::Find, None) => menu.icon(at, Icon::Search.path()),
+            };
+        }
+        if named || credit.is_some() {
+            let find = options.actions.iter().position(|action| *action == Action::Find).map(|at| count + at);
+            menu = menu.option_lead(move |index, cx| {
+                if Some(index) == find
+                    && let Some(credit) = &credit
+                {
+                    return credit.picture(16.).into_any_element();
+                }
+                if named && index < count {
+                    return icon(Icon::Table.path(), 14., tokens(cx).color.text_3).into_any_element();
+                }
+                gpui_kit::Empty.into_any_element()
+            });
+        }
         Some(menu.into_any_element())
     }
 
@@ -99,45 +172,37 @@ impl TableSelect {
             return;
         }
         match event {
-            MenuEvent::Open(open) => self.open = open.then(|| (game.clone(), labels(game, cx))),
+            MenuEvent::Open(open) => self.open = open.then(|| Options::new(game, self.library.read(cx), cx)),
             MenuEvent::Pick(at) => {
-                self.open = None;
-                self.pick(game, at, source, window, cx);
+                let Some(options) = self.open.take() else { return };
+                match (options.tables.get(at), at.checked_sub(options.tables.len()).and_then(|at| options.actions.get(at))) {
+                    (Some((id, _)), _) if options.named => {
+                        use_tables(&self.library, &game.id, std::slice::from_ref(id), window, cx);
+                    }
+                    (Some((id, _)), _) => {
+                        self.library.update(cx, |lib, cx| lib.set_trainer(&game.id, Some(id), cx));
+                    }
+                    (_, Some(Action::Choose)) => choose_for(&self.library, &game.id, window, cx),
+                    (_, Some(Action::Import)) => import(&self.library, Some(game.id.clone()), source.clone(), None, cx),
+                    (_, Some(Action::Settings)) => (self.open_sources)(source, window, cx),
+                    (_, Some(Action::Find)) => find_for(&self.library, &game.id, window, cx),
+                    (None, None) => (),
+                }
             }
         }
         cx.notify();
-    }
-
-    /// Row `at` of the menu, as `labels` lists them.
-    fn pick(&self, game: &Game, at: usize, source: &SourceId, window: &mut Window, cx: &mut Context<Self>) {
-        match choices(game).nth(at) {
-            Some(choice) => {
-                self.library.update(cx, |library, cx| library.set_trainer(&game.id, Some(choice.names()), cx));
-            }
-            None if at == choices(game).count() => import(&self.library, Some(game.id.clone()), source.clone(), None, cx),
-            None => (self.open_sources)(source, window, cx),
-        }
     }
 
     fn remove(&mut self, game: &Arc<Game>, at: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(choice) = choices(game).nth(at) else { return };
-        self.open = None;
+        let Some(options) = self.open.take() else { return };
         cx.notify();
-        if self.available(game, cx) {
-            remove_from_game(&self.library, &game.id, &choice.offer.id, window, cx);
+        if !options.named
+            && self.available(game, cx)
+            && let Some((id, _)) = options.tables.get(at)
+        {
+            remove_from_game(&self.library, &game.id, id, window, cx);
         }
     }
-}
-
-/// The tables of the engine `game` uses.
-fn choices(game: &Game) -> impl Iterator<Item = &Choice> {
-    game.active_tab().into_iter().flat_map(|tab| tab.choices())
-}
-
-/// The menu's rows: the tables, the import and the list of all.
-fn labels(game: &Game, cx: &App) -> Rc<[SharedString]> {
-    let tables = choices(game).map(|choice| SharedString::from(choice.name.as_ref()));
-    tables.chain([t(cx, key::PAGE_TABLE_IMPORT), t(cx, key::PAGE_TABLE_ALL)]).collect()
 }
 
 impl Render for TableSelect {
@@ -148,14 +213,14 @@ impl Render for TableSelect {
             self.open = None;
             return row;
         };
-        if self.open.as_ref().is_some_and(|(from, _)| !self.available(from, cx)) {
+        if self.open.as_ref().is_some_and(|options| !self.available(&options.game, cx)) {
             self.open = None;
         }
         let tab = game.active_tab();
         let current = tab.and_then(|tab| tab.current.as_ref());
         let slash = || text(Text::Meta, "/", cx).text_color(tk.color.text_4);
         let counts = current.map(|current| self.counts(&game.id, current, cx));
-        let mine = current.is_some() || tab.is_some_and(|tab| !tab.kept.is_empty());
+        let mine = current.is_some_and(|choice| choice.asset.is_none());
         row.children(self.select(game, current, cx))
             .when_some(counts, |row, counts| row.child(slash()).child(counts))
             .when(mine, |row| row.child(slash()).child(text(Text::Meta, t(cx, key::PAGE_TABLE_YOURS), cx)))

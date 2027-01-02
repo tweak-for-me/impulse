@@ -2,18 +2,40 @@
 
 mod links;
 
-use std::{cmp::Reverse, collections::HashSet};
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
-use model::{StoreId, Title};
+use model::{SourceId, StoreId, Title};
 
 use super::Game;
 pub use links::Links;
 
+fn stores(game: &Game) -> impl Iterator<Item = &StoreId> {
+    let own = game.record.iter().flat_map(|record| &record.store_ids);
+    own.chain(game.install.as_ref().and_then(|found| found.install.origin.store_id()))
+}
+
+/// The `games` with no map of their own that get one from `source`: [`matched`] over all of them at once.
+pub fn mapped_by<'a>(games: &'a [Arc<Game>], titles: &[Title], source: &SourceId) -> impl Iterator<Item = &'a Arc<Game>> {
+    let mut first = HashMap::new();
+    for (at, title) in titles.iter().enumerate() {
+        for store in &title.stores {
+            first.entry(store.as_str().to_ascii_lowercase()).or_insert((at, title.id.source() == source));
+        }
+    }
+    games.iter().filter(move |game| {
+        let found = stores(game).filter_map(|store| first.get(&store.as_str().to_ascii_lowercase())).min();
+        game.maps().is_empty() && found.is_some_and(|(_, ours)| *ours)
+    })
+}
+
 /// The first title sharing a store id with the game's record or its active install. Another release of the title
 /// (a sibling record) does not count.
 pub fn matched<'a>(game: &Game, titles: &'a [Title]) -> Option<&'a Title> {
-    let own = game.record.iter().flat_map(|record| &record.store_ids);
-    let keys: Vec<&StoreId> = own.chain(game.install.as_ref().and_then(|found| found.install.origin.store_id())).collect();
+    let keys: Vec<&StoreId> = stores(game).collect();
     titles.iter().find(|title| title.stores.iter().any(|store| keys.iter().any(|key| key.as_str().eq_ignore_ascii_case(store.as_str()))))
 }
 
@@ -86,6 +108,19 @@ mod tests {
         assert_eq!(found(&game(&["steam:9"], "epic:2")).as_deref(), Some("b"), "the active install's");
         assert_eq!(found(&game(&["uwp:halo_8w"], "steam:9")).as_deref(), Some("c"), "store ids match ignoring case");
         assert_eq!(found(&game(&["steam:9"], "steam:9")), None, "a name alone never matches");
+    }
+
+    #[test]
+    fn a_source_is_told_only_the_games_whose_map_is_its_own() {
+        let other = |id, stores: &[&str]| Title { id: Ref::parse(&format!("plugin-later:{id}")).unwrap(), ..title(id, "x", stores) };
+        let titles = [title("a", "Night City", &["steam:1"]), other("b", &["STEAM:1", "epic:2"])];
+        let games = [Arc::new(game(&["steam:1"], "steam:9")), Arc::new(game(&["steam:8"], "epic:2")), Arc::new(game(&[], "steam:7"))];
+        let told = |source: &str| {
+            let source = SourceId::new(source).unwrap();
+            mapped_by(&games, &titles, &source).map(|found| games.iter().position(|game| Arc::ptr_eq(game, found)).unwrap()).collect()
+        };
+        let (first, later): (Vec<_>, Vec<_>) = (told("plugin-maps"), told("plugin-later"));
+        assert_eq!((first, later), (vec![0], vec![1]));
     }
 
     #[test]

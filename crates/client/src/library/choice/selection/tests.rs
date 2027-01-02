@@ -11,7 +11,7 @@ fn choice(id: &str, engine: &str, record: Option<&str>) -> Choice {
         revision: None,
         retired: false,
     };
-    Choice { offer, name: "".into(), record: record.and_then(Ref::parse) }
+    Choice { offer, name: "".into(), record: record.and_then(Ref::parse), asset: None }
 }
 
 #[test]
@@ -150,6 +150,11 @@ fn a_new_table_keeps_the_one_it_replaces_and_removing_the_one_in_use_brings_the_
     selections.restore(removed);
     assert_eq!(listed(&selections, &game), kept("tables:a", &["tables:c", "tables:b"]));
     assert!(selections.remove(&game, &ce, &Ref::parse("tables:z").unwrap()).is_none(), "not held: nothing to undo");
+    let removed = selections.remove(&game, &ce, &Ref::parse("tables:a").unwrap()).unwrap();
+    selections.choose(&game, None, &table("tables:b"));
+    selections.restore(removed);
+    assert_eq!(listed(&selections, &game), kept("tables:b", &["tables:a", "tables:c"]), "the user's later choice stays in use");
+    selections.choose(&game, None, &table("tables:a"));
 
     selections.purge(&Ref::parse("tables:a").unwrap());
     selections.purge(&Ref::parse("tables:c").unwrap());
@@ -189,4 +194,39 @@ fn a_moved_rows_choices_join_the_rows_own_after_them_and_none_is_lost() {
     selections.activate(&row, &model::EngineId::new("ce").unwrap());
     selections.own(&row, None, Some(&model::EngineId::new("wand").unwrap()));
     assert_eq!(listed(&selections, &row), [("ce".to_owned(), Some("tables:b".to_owned()), names(&["tables:a"]))]);
+}
+
+#[test]
+fn the_ui_writer_coalesces_snapshots_and_drains_the_last_choice_and_group_together() {
+    use futures::{StreamExt, executor::block_on};
+    let paths = temp_paths();
+    let mut choices = Selections::load(&paths);
+    let mut saves = choices.writes();
+    let game = GameId::parse(r"store:steam:1@c:\g").unwrap();
+    let table = choice("test:file", "tables", None);
+    let id = choices.new_group("Game", Some(&game), &table.offer.engine, &[]).unwrap();
+    choices.choose(&game, None, &table);
+    choices.fold(Some(id), true).unwrap();
+    choices.close_writes();
+    block_on(saves.next()).unwrap().unwrap();
+    assert!(block_on(saves.next()).is_none());
+    let saved = Selections::load(&paths);
+    assert!(saved.groups().get(id).unwrap().folded);
+    assert_eq!(saved.groups().of(&table.offer.id), Some(id));
+    assert_eq!(saved.in_use(&game), Some(table.offer.id));
+}
+
+#[test]
+fn a_failed_background_save_reaches_the_ui_and_the_next_snapshot_can_recover() {
+    use futures::{StreamExt, executor::block_on};
+    let paths = temp_paths();
+    let mut choices = Selections::load(&paths);
+    let mut saves = choices.writes();
+    std::fs::create_dir_all(paths.selection()).unwrap();
+    choices.fold(None, true).unwrap();
+    assert!(block_on(saves.next()).unwrap().is_err());
+    std::fs::remove_dir(paths.selection()).unwrap();
+    choices.fold(None, false).unwrap();
+    block_on(saves.next()).unwrap().unwrap();
+    assert!(paths.selection().is_file());
 }

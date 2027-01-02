@@ -6,8 +6,10 @@ mod arm;
 mod caps;
 mod capture;
 mod clash;
+mod extras;
 mod global_cap;
 mod menu;
+mod native;
 mod scope;
 mod settings;
 mod values;
@@ -47,11 +49,13 @@ use arm::Press;
 pub use caps::{collection_cap, remark, slot, slot_target, value_cap};
 use capture::Capturing;
 use clash::Clash;
-pub use global_cap::{GlobalCap, caption, hint, key_text, pin_action, setting};
+pub use extras::{ExtraKey, ExtraPressed};
+pub use global_cap::{GlobalCap, key_text};
+pub use native::{caption, hint, pin_action, setting};
 pub use scope::hotkeys_scope;
 pub use settings::HotkeySettings;
 
-/// The app's own keys changed: their users read them again.
+/// Native keys changed. Rebinding them ends holds, so a runtime shortcut never emits this.
 pub struct GlobalsChanged;
 
 /// The user changed a key here: the sync carries it.
@@ -59,6 +63,8 @@ pub struct KeysEdited;
 
 pub struct Hotkeys {
     store: Store,
+    extras: HashMap<Arc<str>, extras::Row>,
+    extra_presses: Option<Task<()>>,
     trainers: Entity<Trainers>,
     runs: Entity<Runs>,
     input: Entity<Input>,
@@ -106,6 +112,8 @@ impl Hotkeys {
         let (presses, _presses) = arm::presses(cx);
         let mut hotkeys = Self {
             store: Store::load(paths),
+            extras: HashMap::new(),
+            extra_presses: None,
             trainers,
             runs,
             input,
@@ -162,8 +170,15 @@ impl Hotkeys {
     }
 
     fn library_event(&mut self, _: Entity<Library>, event: &LibraryEvent, cx: &mut Context<Self>) {
-        if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
-            self.cancel(cx);
+        match event {
+            LibraryEvent::Opened | LibraryEvent::Retrained(_) => self.cancel(cx),
+            LibraryEvent::Deleted(id) => {
+                self.cancel(cx);
+                let scope = Layer::Trainer(id.clone());
+                self.store.reset(&scope);
+                self.changed(&scope, cx);
+            }
+            _ => {}
         }
     }
 
@@ -273,8 +288,9 @@ impl Hotkeys {
             false => self.store.reset(scope),
             true => self.store.unset(scope),
         }
-        if let Layer::Trainer(trainer) = scope {
-            self.trainers.update(cx, |trainers, cx| trainers.unkey_collections(Some(trainer), cx));
+        match scope {
+            Layer::Trainer(trainer) => self.trainers.update(cx, |trainers, cx| trainers.unkey_collections(Some(trainer), cx)),
+            Layer::Global => self.bind_extras(cx),
         }
         self.changed(scope, cx);
     }
@@ -290,11 +306,21 @@ impl Hotkeys {
 
     /// Takes in the other PCs' hotkeys (`client::bindings::Store::merge`) and answers this PC's.
     pub fn merge(&mut self, documents: &[Vec<u8>], cx: &mut Context<Self>) -> anyhow::Result<Vec<u8>> {
-        if self.store.merge(documents)? {
-            // The key being bound may be gone.
-            self.cancel(cx);
-            cx.emit(GlobalsChanged);
-            self.rebound_all(cx);
+        if let Some(changed) = self.store.merge_layers(documents)? {
+            if changed.native || changed.trainers {
+                self.cancel(cx);
+            }
+            if changed.native {
+                cx.emit(GlobalsChanged);
+            }
+            if changed.extras {
+                self.bind_extras(cx);
+            }
+            if changed.trainers {
+                self.rebound_all(cx);
+            } else if changed.native || changed.extras {
+                self.relate(cx);
+            }
         }
         Ok(self.store.document())
     }
@@ -316,7 +342,14 @@ impl Hotkeys {
         if self.key_collection(target, |collection| collection.bind(chord), cx) {
             return;
         }
-        if self.store.choose(target, choice) {
+        if !self.store.choose(target, choice) {
+            return;
+        }
+        if matches!(target, Target::Extra(_)) {
+            self.bind_extras(cx);
+            self.relate(cx);
+            cx.emit(KeysEdited);
+        } else {
             let scope = target.trainer().map_or(Layer::Global, |trainer| Layer::Trainer(trainer.clone()));
             self.changed(&scope, cx);
         }
@@ -401,7 +434,7 @@ impl Hotkeys {
     fn relate(&mut self, cx: &mut Context<Self>) {
         let (sheets, live) = self.sheets_with_live(cx);
         let profiles = self.trainers.read(cx).profiles();
-        self.clashes = clash::relate(&self.store, profiles, &sheets, &live, cx);
+        self.clashes = clash::relate(self, profiles, &sheets, &live, cx);
         let store = &self.store;
         let slots = sheets.iter().flat_map(|sheet| {
             let cheats = sheet.cheats().iter().zip(&sheet.hotkeys);

@@ -1,7 +1,7 @@
 //! A game's name over its mods, version, store and play time.
 
 use client::library::{Game, Support};
-use gpui_kit::{AnyElement, App, Div, IntoElement, SharedString, component::h_flex, div, prelude::*, relative};
+use gpui_kit::{AnyElement, App, Div, IntoElement, SharedString, component::h_flex, div, prelude::*};
 use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
@@ -23,7 +23,7 @@ pub fn title(trainers: &Trainers, game: &Game, role: Text, meta: Option<AnyEleme
     let title_size = tk.text(tk.character.of_text(role).size);
     let (name, ink) = (SharedString::from(&game.name), if has_trainer { tk.color.text_1 } else { tk.color.text_3 });
     let name = match role {
-        Text::Display => text(role, name, cx).line_height(relative(0.95)).text_color(ink).into_any_element(),
+        Text::Display => text(role, name, cx).text_color(ink).into_any_element(),
         _ => clipped("game-name", role, name).min_w_0().text_color(ink).into_any_element(),
     };
     div()

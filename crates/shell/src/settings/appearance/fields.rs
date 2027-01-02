@@ -54,6 +54,7 @@ impl LookFields {
             let (state, relabel) = input(placeholder, window, cx);
             relabel.detach();
             cx.subscribe_in(&state, window, move |view, _, event: &InputEvent, window, cx| match (which, event) {
+                (Field::Name, InputEvent::Change) => cx.notify(),
                 (Field::Name, InputEvent::PressEnter { .. }) => view.save_look(window, cx),
                 (Field::Rename, InputEvent::PressEnter { .. } | InputEvent::Blur) => view.keep_rename(cx),
                 // Typing is a search: the list opens under the field.
@@ -126,7 +127,10 @@ impl SettingsView {
     }
 
     pub(super) fn save_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let name = self.look_fields.name.read(cx).value().to_string();
+        let name = self.look_fields.name.read(cx).value();
+        if name.trim().is_empty() {
+            return;
+        }
         self.refused = self.settings.update(cx, |settings, cx| settings.save_look(&name, cx)).err();
         if self.refused.is_none() {
             self.look_fields.name.update(cx, |state, cx| state.set_value("", window, cx));

@@ -1,5 +1,6 @@
 //! The sources' capabilities, added in `app` and while the app runs (plugins): a `Ref` goes to the source it names.
 
+pub mod discovery;
 mod imports;
 mod scope;
 mod setup;

@@ -33,7 +33,7 @@ mod tests {
     use super::*;
 
     fn field(id: &str, kind: FieldKind, default: Value) -> Field {
-        Field { id: id.into(), kind, default, label: String::new(), hint: None }
+        Field { id: id.into(), kind, default, label: String::new(), hint: None, required: false }
     }
 
     #[test]

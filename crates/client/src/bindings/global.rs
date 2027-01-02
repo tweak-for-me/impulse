@@ -197,10 +197,10 @@ impl Global {
         if let Some(default) = self.default_key().filter(|key| key.chord() == chord) {
             return Some(default);
         }
-        if chord.is_plain_click() || (matches!(self, Self::PinWheel | Self::PinFast) && chord.keys().any(mouse::is_notch)) {
+        if matches!(self, Self::PinWheel | Self::PinFast) && chord.keys().any(mouse::is_notch) {
             return None;
         }
-        Key::from_chord(chord)
+        shortcut(chord)
     }
 
     /// Its name in the files, kept across builds.
@@ -209,11 +209,63 @@ impl Global {
     }
 }
 
+pub(super) fn shortcut(chord: Chord) -> Option<Key> {
+    if chord.is_plain_click() { None } else { Key::from_chord(chord) }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
 
     use super::*;
+
+    #[test]
+    fn the_saved_names_and_factory_keys_stay_paired() {
+        let shortcut = |vk| Some(Key::new(Modifiers { control: true, shift: true, ..Modifiers::default() }, vk));
+        let single = |vk| Some(Key::new(Modifiers::default(), vk));
+        let expected = [
+            ("overlay", shortcut(b'O')),
+            ("minimap", shortcut(b'M')),
+            ("zoom-in", shortcut(0xBB)),
+            ("zoom-out", shortcut(0xBD)),
+            ("pins", None),
+            ("pin-here", shortcut(b'P')),
+            ("pin-shot", shortcut(b'S')),
+            ("pin-there", shortcut(b'X')),
+            ("pin-put", single(2)),
+            ("mark-nearby", shortcut(b'F')),
+            ("show-nearby", shortcut(b'N')),
+            ("teleport-nearby", shortcut(b'T')),
+            ("teleport-back", shortcut(b'B')),
+            ("track-next", shortcut(b'R')),
+            ("pin-found", shortcut(b'G')),
+            ("pin-track", shortcut(b'K')),
+            ("pin-travel", shortcut(b'J')),
+            ("pin-edit", shortcut(b'E')),
+            ("pin-show", shortcut(b'L')),
+            ("pin-wheel", single(4)),
+            ("pin-left", single(0x25)),
+            ("pin-right", single(0x27)),
+            ("pin-up", single(0x26)),
+            ("pin-down", single(0x28)),
+            ("pin-far", single(0x21)),
+            ("pin-near", single(0x22)),
+            ("pin-fast", single(0xA0)),
+            ("pin-save", single(0x0D)),
+            ("pin-cancel", single(0x1B)),
+            ("pin-delete", single(0x2E)),
+        ];
+        assert_eq!(Global::ALL.map(|global| (global.name(), global.default_key())), expected);
+        assert_eq!(
+            Global::ALL.into_iter().filter(|g| g.required()).collect::<Vec<_>>(),
+            [Global::Overlay, Global::PinPut, Global::PinCancel]
+        );
+        for global in Global::ALL {
+            let always =
+                !matches!(global, Global::PinPut | Global::PinWheel) && !Global::FOCUS.contains(&global) && !Global::EDIT.contains(&global);
+            assert_eq!(global.active(Pinning::default()), always, "{global:?}");
+        }
+    }
 
     #[test]
     fn each_action_is_kept_under_a_name_of_its_own() {

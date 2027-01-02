@@ -29,6 +29,11 @@ foreach ($step in $steps) {
     & cargo @step
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
+if (Get-Command node -ErrorAction SilentlyContinue) {
+    '> test the JavaScript bridge'
+    node --test --test-reporter=dot crates/plugins/quickjs/test.mjs
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 if (Test-Path 'web\panel\node_modules') {
     '> pnpm verify (web\panel)'
     pnpm --dir web/panel verify

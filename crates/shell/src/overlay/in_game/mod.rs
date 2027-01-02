@@ -78,6 +78,7 @@ pub struct InGame {
     mode: OverlayMode,
     // Bumped whenever the canvas is dropped or asked for again: an answer or an event of an older one is ignored.
     generation: u64,
+    shader: Option<[u8; 32]>,
     // One ask at a time: an older one landing later would take the game's canvas from the newer.
     asking: bool,
     // The overlay went into it, bound to its window already: no wait for one.
@@ -145,6 +146,7 @@ impl InGame {
             trainers,
             mode: OverlayMode::Over,
             generation: 0,
+            shader: None,
             asking: false,
             entered: None,
             layers: None,
@@ -198,9 +200,15 @@ impl InGame {
     }
 
     fn rewant(&mut self, cx: &mut Context<Self>) {
-        if self.remode(cx) {
+        let settings = self.settings.read(cx);
+        let change = !settings.awaiting_body() && !self.draws(settings);
+        if self.remode(cx) || change && (self.asking || self.layers.is_some()) {
             self.enter(cx);
         }
+    }
+
+    pub(super) fn draws(&self, settings: &Settings) -> bool {
+        self.shader == settings.pin_shader().map(|s| s.key)
     }
 
     /// The canvas was refused, or it ended, or it came and did not get ready with its size in time.
@@ -308,6 +316,8 @@ impl InGame {
         }
         let Some(process) = self.runs.read(cx).process().cloned() else { return };
         let files = self.dll.read(cx).files();
+        let shader = self.settings.read(cx).pin_shader().cloned();
+        self.shader = shader.as_ref().map(|s| s.key);
         self.asking = true;
         let bound = self.entered.as_ref() == Some(&process);
         let (generation, pid) = (self.generation, process.pid);
@@ -321,7 +331,7 @@ impl InGame {
                 cx.background_executor().timer(MAIN_WINDOW_POLL).await;
             }
             let game = process.clone();
-            let answer = if stale(&in_game, cx) { None } else { Some(unblock(move || files.enter(&game)).await) };
+            let answer = if stale(&in_game, cx) { None } else { Some(unblock(move || files.enter(&game, shader)).await) };
             in_game.update(cx, |in_game, cx| in_game.answered(generation, process, answer, cx)).ok();
         })
         .detach();

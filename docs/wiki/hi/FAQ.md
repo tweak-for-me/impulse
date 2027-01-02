@@ -167,7 +167,7 @@ Cheat Engine टेबल गेम के लिए कंट्रोल, व�
 
 <details>
 <summary>प्लगइन क्या हैं? वे कहाँ से मिलेंगे?</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 प्लगइन कंटेंट के नए सोर्स जोड़ते हैं। [Impulse Maps Extended](Plugins.md) से MapGenie के मैप जुड़ते हैं। प्लगइन सपोर्ट अभी अल्फ़ा में है।
 

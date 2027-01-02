@@ -7,6 +7,7 @@ mod folders;
 mod index;
 mod language;
 mod look;
+mod pins;
 mod proxy;
 mod rows;
 mod search;
@@ -26,6 +27,7 @@ use std::{
 use blocking::unblock;
 use gpui_kit::{App, Context, Entity, Task};
 use i18n::Language;
+pub(super) use model::automation::Switch;
 use serde::{Deserialize, Serialize};
 use sound::Cue;
 use tweak_theme::Patch;
@@ -40,10 +42,10 @@ use client::{
 };
 use folders::Shown;
 pub(super) use folders::{FolderSet, Folders};
-pub(super) use index::{Setting, TabView, setting, setting_about};
-pub(super) use rows::{entry, entry_with, label, row};
+pub(super) use index::{ExtraTab, Setting, Tab as SettingsTab, Tabs, setting, setting_about};
+pub(super) use rows::{entry, entry_with, label, row, row_in_full, row_with};
 pub(super) use sources::{Owned as SourcesOwned, SourcesView};
-pub(super) use view::{Destination as SettingsLink, Looked, SettingsView, Tab as SettingsTab, Tabs};
+pub(super) use view::{Destination as SettingsLink, Looked, SettingsView};
 
 use super::{
     sources::{Sources, SourcesChanged},
@@ -116,7 +118,7 @@ pub struct Prefs {
     pub badges: Badges,
     pub sort: Sort,
     /// The game list leaves out games no engine on has a trainer for, but the starred ones.
-    pub with_trainer_only: bool,
+    with_trainer_only: bool,
     /// The game list shows the hidden games too, in a section of their own.
     pub show_hidden: bool,
     /// The game list's width as the user dragged it: 0 hides it, the rail's shows thumbnails only; `None` the default.
@@ -124,7 +126,7 @@ pub struct Prefs {
     pub sidebar: Option<f32>,
     pub panels: Panels,
     /// Off, the default: the game's art shows behind its title.
-    pub no_banner: bool,
+    no_banner: bool,
     pub game: Option<GameId>,
     /// Off, the default: the close button hides Impulse in the tray.
     pub quit_on_close: bool,
@@ -158,6 +160,8 @@ pub struct Prefs {
     pub nearby: nearby::Settings,
     /// Which pins stand in the game's own world.
     pub world: world::Settings,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pin_style: Option<String>,
     /// Which notes the overlay shows over the game, and how long.
     pub toasts: ToastChoices,
     /// Keeping the maps the same on the user's PCs.
@@ -187,6 +191,20 @@ const SPEED: (u32, u32) = (50, 400);
 const SPEED_STEP: u32 = 25;
 
 impl Prefs {
+    pub fn is_on(&self, setting: Switch) -> bool {
+        match setting {
+            Switch::WithTrainerOnly => self.with_trainer_only,
+            Switch::Banner => !self.no_banner,
+        }
+    }
+
+    pub fn set_switch(&mut self, setting: Switch, on: bool) {
+        match setting {
+            Switch::WithTrainerOnly => self.with_trainer_only = on,
+            Switch::Banner => self.no_banner = !on,
+        }
+    }
+
     fn smooth_scroll(&self) -> u32 {
         self.smooth_scroll.unwrap_or(35).min(MAX_GLIDE)
     }
@@ -236,8 +254,11 @@ pub struct Settings {
     /// Read once, as loaded.
     first_start: bool,
     look: Look,
+    pins: pins::Packs,
+    preview: Arc<dyn model::OverlayDll>,
     /// The sources' catalogs, for each language's `Texts`.
     registry: Arc<Registry>,
+    plugin_texts: Vec<(model::SourceId, Option<model::Files>)>,
     locales_dir: PathBuf,
     /// The user's file for the language shown.
     overrides: Option<String>,
@@ -247,7 +268,14 @@ pub struct Settings {
 }
 
 impl Settings {
-    pub fn new(file: PrefsFile, paths: &Paths, registry: Arc<Registry>, sources: &Entity<Sources>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        file: PrefsFile,
+        paths: &Paths,
+        registry: Arc<Registry>,
+        sources: &Entity<Sources>,
+        preview: Arc<dyn model::OverlayDll>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         // A source's catalogs come and go with it; the language and its overrides stay.
         cx.subscribe(sources, |settings, _, _: &SourcesChanged, cx| settings.commit(cx)).detach();
         let first_start = file.first_start();
@@ -261,6 +289,9 @@ impl Settings {
             first_start,
             look,
             registry,
+            pins: pins::Packs::default(),
+            preview,
+            plugin_texts: vec![],
             locales_dir: paths.locales(),
             overrides: None,
             request_id: 0,
@@ -298,6 +329,7 @@ impl Settings {
     pub fn edit(&mut self, change: impl FnOnce(&mut Prefs), cx: &mut Context<Self>) {
         let before = self.prefs.language();
         self.prefs.edit(change);
+        self.load_pins(cx);
         if self.prefs.language() != before {
             self.overrides = None;
             self.reload(cx);
@@ -376,10 +408,24 @@ impl Settings {
         cx.set_wheel_speed(self.prefs.scroll_speed() as f32 / 100.);
     }
 
+    pub fn plugin_texts(&mut self, active: &[Arc<model::extensions::Active>], cx: &mut Context<Self>) {
+        let texts = active
+            .iter()
+            .filter(|a| !a.texts.is_empty() && !self.registry.has(&a.id))
+            .map(|a| (a.id.clone(), Some(a.texts.clone())))
+            .collect::<Vec<_>>();
+        if self.plugin_texts != texts {
+            self.plugin_texts = texts;
+            self.commit(cx);
+        }
+    }
+
     /// The one UI-thread commit for language, overrides and source catalogs.
     fn commit(&mut self, cx: &mut Context<Self>) {
         let language = self.prefs.language();
-        cx.set_global(Texts::new(language, self.overrides.as_deref().as_slice(), &self.registry.texts()));
+        let mut catalogs = self.registry.texts();
+        catalogs.extend(self.plugin_texts.iter().cloned());
+        cx.set_global(Texts::new(language, self.overrides.as_deref().as_slice(), &catalogs));
         gpui_kit::component::set_locale(language.tag);
         let words = Words {
             off: t(cx, key::OFF),
@@ -391,6 +437,7 @@ impl Settings {
             next: t(cx, key::NEXT),
         };
         set_words(cx, words);
+        self.name_pins(cx);
         tweak_ui::look::set_defaults(cx, fonts(language));
         cx.set_global(Drawn);
         // Cached views draw again only when refreshed.

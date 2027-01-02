@@ -297,6 +297,7 @@ pub(super) fn game(id: GameId, entry: Option<model::Game>, install: Option<Found
         support: Support::NoTrainer,
         mods: 0,
         stamp: Stamp::default(),
+        cover: facts.cover,
         hero: facts.hero,
         spare: facts.spare,
         thumbnail: facts.thumbnail,

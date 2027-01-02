@@ -8,14 +8,14 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, capped, icon, icon_button, pressable, text, tip},
+    widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, capped, icon, pressable, text, tip},
 };
 
 use super::{Page, decor};
 use crate::{
     remote::RemoteView,
     search::Search,
-    ui::{anchor, assets::Icon, key, text::t},
+    ui::{anchor, assets::Icon, key, text::t, window_buttons},
 };
 
 pub(super) const HEIGHT: f32 = 52.;
@@ -82,7 +82,7 @@ fn beat(corner: Point<Pixels>) -> Option<Path> {
 }
 
 impl Page {
-    pub(super) fn header(&self, window: &Window, cx: &App) -> impl IntoElement {
+    pub(super) fn header(&self, window: &Window, cx: &gpui_kit::Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
         let (settings, help) = (self.settings_view.clone(), self.help.clone());
         let help_label = t(cx, key::HELP);
@@ -93,6 +93,15 @@ impl Page {
                 .h_full()
                 .gap(tk.u(3.5))
                 .when(self.elevated, |row| row.child(elevated_mark(cx)))
+                .when_some(self.home.read(cx).entry(), |row, (title, credit)| {
+                    let home = self.home.clone();
+                    row.child(
+                        header_button("home-layout", title, cx)
+                            .child(credit.picture(20.))
+                            .on_press(move |_, window, cx| home.update(cx, |home, cx| home.toggle(window, cx)))
+                            .tipped(),
+                    )
+                })
                 .children(self.remote_view.as_ref().map(|remote| anchor(anchor::REMOTE, remote_button(remote, cx))))
                 .child(anchor(
                     anchor::HELP,
@@ -142,18 +151,6 @@ fn title_bar(cx: &App) -> Div {
         )
 }
 
-fn window_buttons(window: &Window, cx: &App) -> Div {
-    let (maximize_icon, maximize_name) = match window.is_maximized() {
-        true => (Icon::WinRestore, t(cx, key::PAGE_RESTORE)),
-        false => (Icon::WinMax, t(cx, key::PAGE_MAXIMIZE)),
-    };
-    h_flex()
-        .h_full()
-        .child(caption("minimize", t(cx, key::PAGE_MINIMIZE), Icon::WinMin, WindowControlArea::Min, cx))
-        .child(caption("maximize", maximize_name, maximize_icon, WindowControlArea::Max, cx))
-        .child(caption("close", t(cx, key::CLOSE), Icon::Close, WindowControlArea::Close, cx))
-}
-
 /// `> SEARCH EVERYTHING  CTRL K`: opens the search.
 fn search_box(search: &Entity<Search>, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
@@ -196,19 +193,10 @@ fn remote_button(remote: &Entity<RemoteView>, cx: &App) -> impl IntoElement {
 fn header_control(id: &'static str, name: SharedString, glyph: Icon, cx: &App) -> Stateful<Div> {
     let tk = tokens(cx);
     let lit = tk.color.text_1;
-    pressable(id, name, Variant::Ghost, Role::Neutral, Size::Md, cx)
-        .group(id)
-        .occlude()
-        .px(tk.u(2.25))
-        .child(icon(glyph.path(), 16., tk.color.text_3).group_hover(id, move |style| style.text_color(lit)))
+    let glyph = icon(glyph.path(), 16., tk.color.text_3).group_hover(id, move |style| style.text_color(lit));
+    header_button(id, name, cx).group(id).child(glyph)
 }
 
-fn caption(id: &'static str, name: SharedString, glyph: Icon, area: WindowControlArea, cx: &App) -> impl IntoElement {
-    let tk = tokens(cx);
-    icon_button(id, name, icon(glyph.path(), 12., tk.color.text_3), 12., cx)
-        .w(px(44.))
-        .h_full()
-        .rounded_none()
-        .occlude()
-        .window_control_area(area)
+fn header_button(id: &'static str, name: SharedString, cx: &App) -> Stateful<Div> {
+    pressable(id, name, Variant::Ghost, Role::Neutral, Size::Md, cx).occlude().px(tokens(cx).u(2.25))
 }

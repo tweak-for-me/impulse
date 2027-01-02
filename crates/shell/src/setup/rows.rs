@@ -84,7 +84,7 @@ pub fn row(entity: &Entity<Setup>, at: usize, part: &Part, version: Option<AnyEl
         .elsewhere
         .as_ref()
         .filter(|_| part.found.is_none() && getting.is_none())
-        .map(|page| h_flex().child(link(("setup-elsewhere", at), words::text(cx, &page.text), Role::Accent, &page.url, cx)));
+        .map(|page| h_flex().child(link(("setup-elsewhere", at), words::text(cx, &page.text), Role::Accent, Size::Md, &page.url, cx)));
     v_flex().gap(tk.u(2.)).py(tk.u(2.5)).child(head).children(elsewhere).children(under)
 }
 

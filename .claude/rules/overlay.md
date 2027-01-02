@@ -14,6 +14,7 @@ The overlay inside a game. The DLL and its SDK are impulse-overlay's, checked ou
 - The DLL goes in only after the SDK has the game for itself (`Dll::by`): one another app draws in gets none of ours.
 - Every layer comes with its fence (`Texture::ready`): without it the copy takes the frame before.
 - `models` alone knows how the 3D pins look: the shader the DLL draws them with, their numbers and which marks make up one. The DLL knows where they stand, `model` what they are.
+- The package supplies functions only. Keep the box, ray steps, surface lighting and role bits in the host. Cap the projected rectangle in the vertex shader too: a corner behind the eye defeats a height limit alone.
 
 ## Traps
 - `Layers::world` opens the SDK's `World`, one at a time; its `Sight`s come on a stream of its own.

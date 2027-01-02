@@ -29,7 +29,8 @@ use tweak_ui::{
 
 use super::{
     Setting,
-    view::{Destination, SettingsView, Tab, Within},
+    index::{Body, Tab},
+    view::{Destination, EXTRA_ICON, ExtraTitle, SettingsView, Within},
 };
 use crate::{
     search::{Found, Item, Provider, Tier},
@@ -106,9 +107,8 @@ struct Match {
 
 /// A page or a row as the search finds it.
 struct Hit {
-    tab: Tab,
-    /// `None`: the page itself.
-    row: Option<Row>,
+    page: usize,
+    link: Destination,
     name: SharedString,
     /// Lower case: its name, then its hint and its section, a line each.
     search: String,
@@ -118,7 +118,11 @@ struct Hit {
 impl Hit {
     fn new(tab: Tab, row: Option<Row>, name: SharedString, also: &[SharedString], english: String) -> Self {
         let search = iter::once(&name).chain(also).map(|line| line.to_lowercase()).collect::<Vec<_>>().join("\n");
-        Self { tab, row, name, search, english }
+        let link = match row {
+            Some((anchor, within)) => Destination::Row(tab, anchor, within),
+            None => Destination::Tab(tab),
+        };
+        Self { page: tab as usize, link, name, search, english }
     }
 
     /// One that reads as `title` and `also`, found by their English too.
@@ -129,17 +133,30 @@ impl Hit {
         Self::new(tab, row, t(cx, title), &also, english)
     }
 
-    fn link(&self) -> Destination {
-        match self.row {
-            Some((anchor, within)) => Destination::Row(self.tab, anchor, within),
-            None => Destination::Tab(self.tab),
+    fn extra((at, tab): (usize, &ExtraTitle)) -> Self {
+        Self {
+            page: Tab::ALL.len() + at,
+            link: Destination::Extra(tab.id.clone()),
+            name: tab.title.clone(),
+            search: tab.title.to_lowercase(),
+            english: String::new(),
         }
     }
-}
 
-/// `tab`'s place in the rail, its name and its glyph.
-fn page(tab: Tab) -> (usize, Key, &'static str) {
-    Tab::all().enumerate().find(|(_, (of, ..))| *of == tab).map_or((0, key::SETTINGS, ""), |(at, (_, name, glyph))| (at, name, glyph))
+    fn is_page(&self) -> bool {
+        !matches!(self.link, Destination::Row(..) | Destination::Plugin(..))
+    }
+
+    fn glyph(&self) -> &'static str {
+        Tab::ALL.get(self.page).map_or(EXTRA_ICON, |&(_, _, glyph)| glyph)
+    }
+
+    fn heading(&self, title: impl Fn(Key) -> SharedString) -> SharedString {
+        match Tab::ALL.get(self.page) {
+            Some(&(_, key, _)) => title(key),
+            None => self.name.clone(),
+        }
+    }
 }
 
 impl SettingsView {
@@ -173,12 +190,11 @@ impl SettingsView {
     }
 
     fn listed(&self, tab: Tab, cx: &App) -> Vec<Setting> {
-        match (tab, self.tabs.of(tab)) {
-            (_, Some(page)) => (page.listed)(),
-            (Tab::Appearance, _) => Self::appearance_listed(tweak_ui::look::knobs(cx)),
-            // Its rows are all named at run time.
-            (Tab::Sources, _) => Vec::new(),
-            _ => Self::app_listed(),
+        match &self.tabs.pages[tab as usize] {
+            Body::Slice(page) => (page.listed)(),
+            Body::Appearance => Self::appearance_listed(tweak_ui::look::knobs(cx)),
+            Body::Sources => Vec::new(),
+            Body::App => Self::app_listed(),
         }
     }
 
@@ -201,10 +217,19 @@ impl SettingsView {
                 });
                 iter::once(Hit::keyed(tab, None, name, &[], cx)).chain(settings).chain(named)
             })
+            .chain(iter::once(Hit { link: Destination::Browse, ..Hit::keyed(Tab::Plugins, None, key::PLUGINS_BROWSE, &[], cx) }))
+            .chain(self.plugins.read(cx).settings().map(|(plugin, field)| {
+                let label = words::text(cx, &field.label);
+                Hit {
+                    link: Destination::Plugin(plugin.id.clone(), field.id.clone()),
+                    ..Hit::new(Tab::Plugins, None, label, &[plugin.name.clone().into()], english_of(cx, &field.label))
+                }
+            }))
+            .chain(self.extra_titles().iter().enumerate().map(Hit::extra))
             .collect()
     }
 
-    fn refind(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn refind(&mut self, cx: &mut Context<Self>) {
         let query = self.finder.field.read(cx).value().trim().to_lowercase();
         // Made as the user types, none for an empty field: engines, folders and components change.
         let hits = if query.is_empty() { Vec::new() } else { self.hits(cx) };
@@ -227,7 +252,7 @@ impl SettingsView {
 
     /// Opens find `row`'s page at it; the finds stay for the next.
     fn go(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(link) = self.finder.found.get(row).map(|hit| hit.link) else { return };
+        let Some(link) = self.finder.found.get(row).map(|hit| hit.link.clone()) else { return };
         self.finder.selected = row;
         self.open_at(link, window, cx);
     }
@@ -235,9 +260,12 @@ impl SettingsView {
     /// The field over the rail, which drives the finds below it.
     pub(super) fn search_field(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let finder = &self.finder;
-        let view = cx.weak_entity();
+        let (view, sizes) = (cx.weak_entity(), finder.sizes.clone());
         drives(field(&finder.field, t(cx, key::SETTINGS_FIND), cx), finder.found.len(), finder.selected, None, move |row, _, cx| {
             view.update(cx, |view, cx| {
+                if !Rc::ptr_eq(&sizes, &view.finder.sizes) {
+                    return;
+                }
                 view.finder.selected = row;
                 view.finder.scroll.scroll_to_item(row, ScrollStrategy::Top);
                 cx.notify();
@@ -254,14 +282,19 @@ impl SettingsView {
         }
         let list = v_virtual_list(cx.entity(), "settings-found", finder.sizes.clone(), |view, range, _, cx| {
             range
-                .map(|row| {
-                    let hit = &view.finder.found[row];
+                .filter_map(|row| {
+                    let hit = view.finder.found.get(row)?;
                     let selected = row == view.finder.selected;
+                    let sizes = view.finder.sizes.clone();
                     let option = choice(("setting-found", row), hit.name.clone(), hit.glyph, selected, cx)
                         .aria_selected(selected)
                         .keeps_focus()
-                        .on_activate(cx.listener(move |view, _, window, cx| view.go(row, window, cx)));
-                    v_flex().when_some(hit.head.clone(), |row, title| row.child(menu_head(title, None, cx))).child(option)
+                        .on_activate(cx.listener(move |view, _, window, cx| {
+                            if Rc::ptr_eq(&sizes, &view.finder.sizes) {
+                                view.go(row, window, cx);
+                            }
+                        }));
+                    Some(v_flex().when_some(hit.head.clone(), |row, title| row.child(menu_head(title, None, cx))).child(option))
                 })
                 .collect()
         })
@@ -281,15 +314,14 @@ impl SettingsView {
 
 fn grouped(hits: &[Hit], query: &str, title: impl Fn(Key) -> SharedString) -> Vec<Match> {
     let mut ranked = rank(hits, query, hits.len(), |hit| (&hit.search, &hit.english, 0));
-    ranked.sort_by_key(|&at| page(hits[at].tab).0);
+    ranked.sort_by_key(|&at| hits[at].page);
     let mut previous = None;
     ranked
         .into_iter()
         .map(|at| {
             let hit = &hits[at];
-            let (_, name, icon) = page(hit.tab);
-            let head = (previous.replace(hit.tab) != Some(hit.tab)).then(|| title(name));
-            Match { link: hit.link(), name: hit.name.clone(), glyph: hit.row.is_none().then_some(icon), head }
+            let head = (previous.replace(hit.page) != Some(hit.page)).then(|| hit.heading(&title));
+            Match { link: hit.link.clone(), name: hit.name.clone(), glyph: hit.is_page().then(|| hit.glyph()), head }
         })
         .collect()
 }
@@ -301,15 +333,25 @@ impl Provider for Finds {
     fn find(&self, cx: &App) -> Found {
         let Some(view) = self.0.upgrade() else { return Found::default() };
         let (hits, settings) = (view.read(cx).hits(cx), t(cx, key::SETTINGS));
-        let pages = hits.iter().enumerate().filter(|(_, hit)| hit.row.is_none()).map(|(at, _)| at).collect();
+        let pages = hits.iter().enumerate().filter(|(_, hit)| hit.is_page()).map(|(at, _)| at).collect();
         let item = |hit: Hit| {
-            let (_, name, glyph) = page(hit.tab);
-            let tag = if hit.row.is_some() { t(cx, name) } else { settings.clone() };
-            let (view, link) = (self.0.clone(), hit.link());
+            let glyph = hit.glyph();
+            let tag = if hit.is_page() { settings.clone() } else { hit.heading(|key| t(cx, key)) };
+            let (view, link) = (self.0.clone(), hit.link);
             let run: Run = Rc::new(move |window, cx| {
-                view.update(cx, |view, cx| view.open_at(link, window, cx)).ok();
+                view.update(cx, |view, cx| view.open_at(link.clone(), window, cx)).ok();
             });
-            Item { name: hit.name, search: hit.search, english: hit.english, tag, meta: None, icon: Some(glyph), tier: Tier::Settings, run }
+            Item {
+                name: hit.name,
+                search: hit.search,
+                english: hit.english,
+                tag,
+                meta: None,
+                icon: Some(glyph),
+                credit: None,
+                tier: Tier::Settings,
+                run,
+            }
         };
         Found { items: hits.into_iter().map(item).collect(), groups: vec![(settings, pages)] }
     }

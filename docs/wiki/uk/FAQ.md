@@ -167,7 +167,7 @@ Impulse не створює трейнери. Він запускає готов
 
 <details>
 <summary>Що таке плагіни й де їх узяти?</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 Плагіни додають нові джерела контенту. [Impulse Maps Extended](Plugins.md) додає карти з MapGenie. Підтримка плагінів перебуває в альфі.
 

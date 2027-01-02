@@ -116,6 +116,93 @@ impl Imports for Fake {
     fn import(&self, path: PathBuf) -> BoxStream<'static, ImportStep<Imported>> {
         stream::iter([ImportStep::Done(Ok(self.trainer(&path.to_string_lossy())))]).boxed()
     }
+
+    fn import_bytes(&self, name: String, bytes: Vec<u8>) -> BoxStream<'static, ImportStep<Imported>> {
+        assert_eq!(bytes, b"<CheatTable/>");
+        stream::iter([ImportStep::Done(Ok(self.trainer(&name)))]).boxed()
+    }
+
+    fn delete(&self, offer: &Offer) -> BoxFuture<'static, Result<(), Failure>> {
+        self.log.lock().push(format!("delete {}", offer.id));
+        let result = if offer.id.id() == "stale" { Err(Failure::new(FailureKind::Refused)) } else { Ok(()) };
+        future::ready(result).boxed()
+    }
+}
+
+#[test]
+fn add_keeps_the_clicked_file_and_never_downloads_for_a_replaced_intake() {
+    use model::discovery::{Confirmed, Entry, Finder, Page, Site, Target};
+    struct Files(Mutex<Vec<Ref>>);
+    impl Finder for Files {
+        fn current(&self) -> bool {
+            true
+        }
+        fn sites(&self) -> &[Site] {
+            &[]
+        }
+        fn search(&self, _: &Ref, _: Locale, _: &str, _: Option<&Entry>, _: Option<&str>) -> BoxFuture<'static, Result<Page, Failure>> {
+            panic!("no second search on Add")
+        }
+        fn download(&self, file: Confirmed) -> BoxFuture<'static, Result<Vec<u8>, Failure>> {
+            self.0.lock().push(file.entry().id.clone());
+            future::ready(Ok(b"<CheatTable/>".to_vec())).boxed()
+        }
+    }
+    let (registry, source, _) = registry();
+    let finder = Arc::new(Files(Mutex::default()));
+    let id = Ref::parse("plugin-demo:assets/one.ct").unwrap();
+    let mut file = Entry {
+        id: id.clone(),
+        site: Ref::parse("plugin-demo:local").unwrap(),
+        name: "Display name".into(),
+        host: "Demo".into(),
+        target: Target::Asset("assets/one.ct".into()),
+        table: true,
+        author: None,
+        version: None,
+        date: None,
+        game: None,
+        games: None,
+        size: None,
+    };
+    let mut add = registry.add_table(&source.id, finder.clone(), &file);
+    file.target = Target::Asset("assets/two.ct".into());
+    assert!(matches!(block_on(add.next()), Some(ImportStep::Done(Ok(t))) if t.name == "one.ct"));
+    let mut stale = registry.add_table(&source.id, finder.clone(), &file);
+    registry.remove(&source.id);
+    registry.add(every(&source));
+    assert!(block_on(stale.next()).is_none());
+    assert_eq!(&*finder.0.lock(), &[id]);
+}
+
+#[test]
+fn deleting_many_keeps_the_running_and_replaced_tables_in_their_groups() {
+    use crate::{
+        library::{DeleteEnd, GameId, Holds, Selections, TableAction},
+        storage::temp_paths,
+    };
+    let (registry, source, _) = registry();
+    let paths = temp_paths();
+    let mut selections = Selections::load(&paths);
+    let holds = Holds::default();
+    let game = GameId::parse("game").unwrap();
+    let tables = ["one", "running", "stale", "two"].map(|name| {
+        let mut table = source.trainer(name);
+        table.offer.id = Ref::new(&source.id, name);
+        table
+    });
+    let engine = &tables[0].offer.engine;
+    let group = selections.new_group("Game", Some(&game), engine, &tables).unwrap();
+    selections.change_tables(TableAction::Use(game.clone()), &tables.each_ref(), &holds).unwrap();
+    let offers = tables.each_ref().map(|table| table.offer.clone());
+    let _hold = holds.hold(GameId::parse("other").unwrap(), engine.clone(), offers[1].id.clone());
+    let ends = block_on(selections.delete_tables(&registry, &offers, &holds));
+    assert!(matches!(&ends[..], [(_, DeleteEnd::Deleted), (_, DeleteEnd::Running), (_, DeleteEnd::Failed(_)), (_, DeleteEnd::Deleted)]));
+    assert_eq!(source.logged(), ["delete a:one", "delete a:stale", "delete a:two"]);
+    let mut saved = Selections::load(&paths);
+    assert_eq!(offers.each_ref().map(|o| saved.groups().of(&o.id)), [None, Some(group), Some(group), None]);
+    saved.ungroup(group).unwrap();
+    assert_eq!(saved.ungrouped(&game, engine, &tables), [offers[1].id.clone(), offers[2].id.clone()]);
 }
 
 impl model::Accounts for Fake {
@@ -141,7 +228,16 @@ impl Fake {
             revision: None,
             retired: false,
         };
-        Imported { offer, name: name.to_owned(), file: None, imported: None, code: None }
+        Imported {
+            offer,
+            name: name.to_owned(),
+            file: None,
+            filename: String::new(),
+            asset: None,
+            duplicate: false,
+            imported: None,
+            code: None,
+        }
     }
 }
 
@@ -353,4 +449,21 @@ fn an_accountless_source_removed_before_its_ask_is_first_polled_is_never_asked()
     registry.remove(&a.id);
     assert!(block_on(asked).is_err());
     assert!(a.logged().is_empty(), "the removed registration was not asked");
+}
+
+#[test]
+fn a_batch_accepts_more_files_and_ends_each_even_after_the_source_goes() {
+    let (registry, a, _) = registry();
+    let (send, mut steps) = registry.import_many(&a.id);
+    send.unbounded_send("first".into()).unwrap();
+    let Some((0, ImportStep::Done(Ok(table)))) = block_on(steps.next()) else { panic!() };
+    assert_eq!(table.name, "first");
+    send.unbounded_send("second".into()).unwrap();
+    send.unbounded_send("third".into()).unwrap();
+    drop(send);
+    registry.remove(&a.id);
+    for index in 1..=2 {
+        assert!(matches!(block_on(steps.next()), Some((i, ImportStep::Done(Err(_)))) if i == index));
+    }
+    assert!(block_on(steps.next()).is_none());
 }

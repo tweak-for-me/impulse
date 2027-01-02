@@ -14,9 +14,7 @@ use super::{
 use crate::{
     map::{
         LiveMap, Standing,
-        markers::{
-            Backing, Detail, DrawnPin, Images, LabelAt, LabelPart, PlacedImage, Pose, WorldMarker, WorldPin, lightened, plate_height,
-        },
+        markers::{Backing, Detail, DrawnPin, Images, LabelAt, LabelPart, PlacedImage, Pose, WorldMarker, WorldPin, plate_height},
     },
     ui::text::Texts,
 };
@@ -45,8 +43,6 @@ pub(super) struct Shown<'a> {
 
 /// Of a 3D model with no icon on it.
 const NONE: Sprite = Sprite { corner: [0; 2], size: [0; 2], anchor: [0; 2] };
-/// How white a 3D model turns under the aim.
-const LIT: f32 = 0.45;
 /// About what a pin takes: its marker, its count, the parts of its label and a 3D model.
 const MARKS: usize = 8;
 
@@ -67,13 +63,13 @@ pub(in crate::overlay::world) struct Painter {
     screen_scale: f32,
     map: Rc<Map>,
     language: u64,
-    images: Images,
+    pub(super) images: Images,
     pub(super) atlas: Atlas,
     /// Of PIN THERE's ring: its edge's, its line's and the middle one.
     dots: Option<[Sprite; 3]>,
     /// Of its number: the plate's two ends, then the digits.
     number: Option<([Sprite; 2], [Sprite; 10])>,
-    // Its pins were drawn once.
+    // Its pins were drawn once, each with its own sprite.
     begun: bool,
 }
 
@@ -108,7 +104,6 @@ impl Painter {
 
     /// `pins` are nearest first, the marks back to front. `beside`: what goes with the one aimed at.
     pub(super) fn marks(&mut self, pins: &[Shown], live: &LiveMap, settings: Settings, beside: Option<Beside>, cx: &App) -> Vec<WorldMark> {
-        let begun = std::mem::replace(&mut self.begun, true);
         // The bar names the pin that is moved, and here its keys need the room.
         let labels = !matches!(beside, Some(Beside::Road(_)));
         // Written front to back: in a full atlas the pin aimed at finds room first.
@@ -120,7 +115,9 @@ impl Painter {
         for shown in pins.iter().filter(|shown| !shown.aimed) {
             self.pin(shown, live, (settings, labels), &mut marks, cx);
         }
-        self.atlas.full &= begun;
+        // What has no room from the start would have none in a new atlas either.
+        self.atlas.full &= self.begun;
+        self.begun |= !self.images.waiting();
         marks.reverse();
         marks
     }
@@ -160,16 +157,16 @@ impl Painter {
         marks: &mut Vec<WorldMark>,
         cx: &App,
     ) {
-        let (pose, style, scale) = (pose(pin, spot, aimed), settings.style, self.pin_scale);
+        let pose = pose(pin, spot, aimed);
+        let (style, scale) = (pose.shape(&settings), self.pin_scale);
         let icon = live.icon(pin.face.as_ref(), cx);
-        let has_icon = stands && settings.solid.is_some_and(Solid::has_icon);
+        let has_icon = stands && !self.images.custom_body() && settings.solid.is_some_and(Solid::has_icon);
         let first = marks.len();
         // The 3D model of a place, once.
         if stands && spot.place == spot.pin {
             let part = has_icon.then(|| self.images.model_icon(icon, scale, cx)).flatten().and_then(|image| self.atlas.image(image));
             let sprite = part.map_or(NONE, |part| part.sprite([0; 2]));
-            let colour = colour(pin.marker.fill, aimed || spot.parted);
-            marks.push(WorldMark { at, sprite, slack, stand: Stand::Body { colour, quiet: pin.marker.found, target: pin.tracked() } });
+            marks.push(WorldMark { at, sprite, slack, stand: pose.body(settings.design, pin.marker) });
         }
         // Parted, each has its own marker.
         let on_model = has_icon && !spot.parted;
@@ -179,7 +176,11 @@ impl Painter {
             self.images.over_model(spot.count, label.as_ref(), scale, cx)
         } else {
             let detail = pose.detail(&settings);
-            self.images.world_pin(&WorldPin { style, detail, marker: pin.marker, icon, count: spot.count, label }, scale, cx)
+            self.images.world_pin(
+                &WorldPin { style, detail, marker: pose.marker(&settings, pin.marker), icon, count: spot.count, label },
+                scale,
+                cx,
+            )
         };
         // Nothing of it lies on the model.
         let lift = marker.as_ref().filter(|_| stands).map_or(0., |marker| marker.at[1] + marker.size()[1]);
@@ -197,12 +198,6 @@ impl Painter {
         }
         marks[first..].reverse();
     }
-}
-
-fn colour(fill: u32, aimed: bool) -> [u8; 3] {
-    let [_, colour @ ..] = lightened(fill).to_be_bytes();
-    let lit = |part: u8| part + (f32::from(255 - part) * LIT) as u8;
-    if aimed { colour.map(lit) } else { colour }
 }
 
 fn number(images: &mut Images, atlas: &mut Atlas, scale: f32, cx: &App) -> Option<([Sprite; 2], [Sprite; 10])> {

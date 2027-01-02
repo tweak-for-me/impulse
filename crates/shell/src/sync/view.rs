@@ -300,7 +300,7 @@ impl SyncView {
             .child(kind(files_shade(cx), FILES).border_b_0())
             .child(
                 h_flex().flex_wrap().gap(tk.u(2.)).pt(tk.u(2.)).child(hint(t(cx, key::SYNC_STAYS), cx)).child(
-                    button("sync-privacy", t(cx, key::SYNC_PRIVACY), Variant::Link, Role::Accent, Size::Sm, cx)
+                    button("sync-privacy", t(cx, key::SYNC_PRIVACY), Variant::Link, Role::Accent, Size::Md, cx)
                         .on_press(|_, _, cx| Link::Privacy.open(cx)),
                 ),
             )

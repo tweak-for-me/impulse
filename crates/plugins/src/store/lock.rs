@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use model::{PluginOrigin, market::Access};
 use serde::{Deserialize, Serialize};
 
 use crate::Values;
@@ -11,6 +12,8 @@ use crate::Values;
 #[serde(default)]
 pub struct Lock {
     pub plugins: BTreeMap<String, Entry>,
+    /// The settings of removed plugins whose data the user kept, for a later install of the same id.
+    pub kept: BTreeMap<String, Values>,
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -21,8 +24,12 @@ pub struct Entry {
     pub version: String,
     pub enabled: bool,
     /// What the user approved.
-    pub hosts: Vec<String>,
-    pub links: Vec<String>,
+    #[serde(flatten)]
+    pub access: Access,
+    pub origin: PluginOrigin,
+    /// When this version was put in, and when the user approved its access: ms since 1970, 0 when not known.
+    pub installed: u64,
+    pub approved: u64,
     /// Sha256 by file name: `open` refuses a folder that differs.
     pub files: BTreeMap<String, String>,
     /// The user's settings by field id.

@@ -9,6 +9,15 @@ pub struct SourceId(Arc<str>);
 impl SourceId {
     /// The app's own source name: its ids (`app:pinned`, its media stores) and its texts' domain; never a source's.
     pub const APP: &str = "app";
+    const PLUGIN: &str = "plugin-";
+
+    pub fn plugin(manifest_id: &str) -> Option<Self> {
+        Self::new(&format!("{}{manifest_id}", Self::PLUGIN)).filter(|_| !manifest_id.is_empty())
+    }
+
+    pub fn plugin_id(&self) -> Option<&str> {
+        self.as_str().strip_prefix(Self::PLUGIN).filter(|id| !id.is_empty())
+    }
 
     pub fn app() -> Self {
         Self(Self::APP.into())

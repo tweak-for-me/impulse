@@ -1,0 +1,10 @@
+{
+  "id": "probe", "version": "1", "name": "Sandbox probe", "api": 2,
+  "module": "main.js", "locales": ["en"], "permissions": ["storage", "background"],
+  "hosts": ["index.example.org"],
+  "contributes": [
+    {"id":"probe", "title":"Probe", "slot":"panel"},
+    {"id":"results", "title":"Search", "slot":"search"},
+    {"id":"worker", "title":"Worker", "slot":"background"}
+  ]
+}

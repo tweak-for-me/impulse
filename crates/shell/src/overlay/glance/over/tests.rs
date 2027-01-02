@@ -83,7 +83,7 @@ impl Layers for Shown {
 struct NoDll;
 
 impl OverlayDll for NoDll {
-    fn enter(&self, _: &Process) -> Result<Canvas, Failure> {
+    fn enter(&self, _: &Process, _: Option<model::looks::BodyCode>) -> Result<Canvas, Failure> {
         unreachable!("no game runs")
     }
     fn over(&self, _: &Process, _: &[String], _: bool) -> Result<World, Failure> {
@@ -109,7 +109,7 @@ async fn made(paths: Paths, cx: &mut AsyncApp) -> Result<Made> {
         let registry = Arc::new(Registry::default());
         let used = client::engines::Engines::start(&paths, registry.clone(), Vec::new(), Vec::new(), true);
         let sources = cx.new(|cx| Sources::new(&registry, cx));
-        let settings = cx.new(|cx| Settings::new(crate::PrefsFile::open(&paths), &paths, registry.clone(), &sources, cx));
+        let settings = cx.new(|cx| Settings::new(crate::PrefsFile::open(&paths), &paths, registry.clone(), &sources, Arc::new(NoDll), cx));
         let engines = cx.new(|_| Engines::new(used.clone()));
         let first_run = cx.new(|cx| FirstRun::new(false, engines.clone(), cx));
         let setup = cx.new(|cx| Setup::new(registry.clone(), &sources, cx));

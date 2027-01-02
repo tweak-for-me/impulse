@@ -167,7 +167,7 @@ Sì. Apri il [pannello remoto](Remote-panel.md) dal browser del telefono o dall'
 
 <details>
 <summary>Cosa sono i plugin? Dove li trovo?</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 I plugin aggiungono fonti di contenuti. [Impulse Maps Extended](Plugins.md) aggiunge le mappe di MapGenie. Il supporto ai plugin è in alpha.
 

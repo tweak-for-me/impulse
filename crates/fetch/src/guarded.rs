@@ -19,7 +19,7 @@ use ureq::{
 };
 use url::Url;
 
-use crate::{Response, USER_AGENT};
+use crate::{Response, STALL, USER_AGENT};
 
 /// A URL, hop or host outside what the caller allowed; found by `error.chain().any(|e| e.is::<fetch::Refused>())`.
 #[derive(Debug)]
@@ -32,6 +32,22 @@ impl std::fmt::Display for Refused {
 }
 
 impl std::error::Error for Refused {}
+
+/// The [`Refused`] of a body longer than the bytes asked for.
+#[derive(Debug)]
+pub struct TooLong(pub u64);
+
+impl TooLong {
+    pub fn error(limit: u64) -> anyhow::Error {
+        anyhow::Error::new(Refused).context(Self(limit))
+    }
+}
+
+impl std::fmt::Display for TooLong {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "a body past {} bytes", self.0)
+    }
+}
 
 /// Drops every address that is not public. It runs on each hop, so redirects and IP-literal hosts are covered.
 #[derive(Debug, Default)]
@@ -61,6 +77,10 @@ static AGENT: LazyLock<Agent> = LazyLock::new(|| {
         .proxy(None)
         .max_redirects(0)
         .user_agent(USER_AGENT)
+        // A large package has a long deadline: a server that stalls must not hold its worker till then.
+        .timeout_resolve(Some(STALL))
+        .timeout_connect(Some(STALL))
+        .timeout_per_read(Some(STALL))
         .build();
     Agent::with_parts(config, DefaultConnector::default(), PublicOnly::default())
 });
@@ -69,19 +89,31 @@ static AGENT: LazyLock<Agent> = LazyLock::new(|| {
 /// 5 redirects, `timeout` for the whole call. A 2xx body is read up to `limit`; other statuses return an empty body.
 /// A refused URL, hop or host is an error carrying [`Refused`].
 pub fn guarded(url: &str, allowed: &dyn Fn(&str) -> bool, limit: u64, timeout: Duration) -> Result<Response> {
-    let (at, mut answer) = request(url, allowed, timeout)?;
+    guarded_since(url, allowed, None, limit, timeout).map(|(_, response)| response)
+}
+
+/// [`guarded`] made conditional by `etag` (a 304 has an empty body), with the address that answered. Every hop is asked
+/// with the tag: it came from the last one.
+pub fn guarded_since(
+    url: &str,
+    allowed: &dyn Fn(&str) -> bool,
+    etag: Option<&str>,
+    limit: u64,
+    timeout: Duration,
+) -> Result<(String, Response)> {
+    let (at, mut answer) = request(url, allowed, etag, timeout)?;
     let body = match answer.status().as_u16() {
         200..=299 => answer.body_mut().with_config().limit(limit).read_to_vec().map_err(|e| match e {
-            ureq::Error::BodyExceedsLimit(_) => anyhow::Error::new(Refused).context(format!("a body past {limit} bytes")),
+            ureq::Error::BodyExceedsLimit(_) => TooLong::error(limit),
             other => crate::failed("read", &at, other),
         })?,
         _ => Vec::new(),
     };
-    Ok(Response::of(&answer, body))
+    Ok((at.into(), Response::of(&answer, body)))
 }
 
 /// [`guarded`] for a body too large to hold: a 200's body is handed to `chunk` as it is read, at most `limit` bytes
-/// in all (a body past it is an error carrying [`Refused`]), and an `Err` from `chunk` stops the read and is returned.
+/// in all (a body past it is [`TooLong`]), and an `Err` from `chunk` stops the read and is returned.
 /// Any other status calls `chunk` never. Returns the status.
 pub fn guarded_chunks(
     url: &str,
@@ -90,7 +122,7 @@ pub fn guarded_chunks(
     timeout: Duration,
     chunk: impl FnMut(&[u8]) -> Result<()>,
 ) -> Result<u16> {
-    let (at, mut answer) = request(url, allowed, timeout)?;
+    let (at, mut answer) = request(url, allowed, None, timeout)?;
     let status = answer.status().as_u16();
     if status == 200 {
         pump(&mut answer.body_mut().as_reader(), limit, |e| crate::failed("read", &at, e.into()), chunk)?;
@@ -99,7 +131,7 @@ pub fn guarded_chunks(
 }
 
 /// The checked GET behind [`guarded`] and [`guarded_chunks`]: the last URL and its answer, the body unread.
-fn request(url: &str, allowed: &dyn Fn(&str) -> bool, timeout: Duration) -> Result<(Url, crate::Answer)> {
+fn request(url: &str, allowed: &dyn Fn(&str) -> bool, etag: Option<&str>, timeout: Duration) -> Result<(Url, crate::Answer)> {
     let deadline = Instant::now() + timeout;
     let first = Url::parse(url).map_err(|_| anyhow!("not a valid URL"))?;
     crate::follow(
@@ -107,7 +139,7 @@ fn request(url: &str, allowed: &dyn Fn(&str) -> bool, timeout: Duration) -> Resu
         |hop| check(hop, allowed),
         |hop, _| match deadline.saturating_duration_since(Instant::now()) {
             Duration::ZERO => Err(ureq::Error::Timeout(ureq::Timeout::Global)),
-            left => AGENT.get(hop.as_str()).config().timeout_global(Some(left)).build().call(),
+            left => crate::since(AGENT.get(hop.as_str()), etag).config().timeout_global(Some(left)).build().call(),
         },
     )
 }
@@ -131,7 +163,7 @@ fn pump(
             Err(e) => return Err(read_failed(e)),
         };
         if read as u64 > room {
-            return Err(anyhow::Error::new(Refused).context(format!("a body past {limit} bytes")));
+            return Err(TooLong::error(limit));
         }
         done += read as u64;
         chunk(&block[..read])?;

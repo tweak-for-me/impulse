@@ -204,7 +204,7 @@ fn the_dll_in_a_running_game_shows_layers_and_the_next_canvas_follows_at_once() 
     let (small, _small) = texture(60, 60, [20, 200, 60, 255]);
     for seconds in [4, 1] {
         let started = Instant::now();
-        let Canvas { layers, mut events } = overlay.enter(&process).unwrap();
+        let Canvas { layers, mut events } = overlay.enter(&process, None).unwrap();
         println!("entered in {:?}", started.elapsed());
         assert_eq!(block_on(events.next()), Some(CanvasEvent::Ready));
         let Some(CanvasEvent::Resized { width, height }) = block_on(events.next()) else { panic!("no size") };

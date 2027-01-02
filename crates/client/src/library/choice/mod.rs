@@ -8,7 +8,7 @@ use std::{collections::HashMap, sync::Arc};
 use model::{EngineId, Imported, Offer, Ref};
 
 use super::{Game, release_of};
-pub use selection::{Chosen, Removed, Selections};
+pub use selection::{Chosen, GroupId, Removed, Selections, TableAction, TableChanges, TableGroup, TableGroups, TableUndo};
 
 #[derive(Clone, PartialEq)]
 pub struct Choice {
@@ -17,6 +17,8 @@ pub struct Choice {
     pub name: Arc<str>,
     /// The catalog record it is from; `None` for an import.
     pub record: Option<Ref>,
+    /// A plugin choice is on the game, but not in the user's folders.
+    pub asset: Option<Ref>,
 }
 
 impl Choice {
@@ -26,11 +28,11 @@ impl Choice {
     }
 
     pub fn record(record: &model::Game) -> Option<Self> {
-        Some(Self { offer: record.trainer.clone()?, name: release_of(record).into(), record: Some(record.id.clone()) })
+        Some(Self { offer: record.trainer.clone()?, name: release_of(record).into(), record: Some(record.id.clone()), asset: None })
     }
 
     pub fn imported(imported: &Imported) -> Self {
-        Self { offer: imported.offer.clone(), name: imported.name.as_str().into(), record: None }
+        Self { offer: imported.offer.clone(), name: imported.name.as_str().into(), record: None, asset: imported.asset.clone() }
     }
 
     pub fn instead_of(&self, own: Option<&Ref>) -> bool {

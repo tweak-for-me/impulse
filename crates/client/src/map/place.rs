@@ -117,6 +117,33 @@ impl Pinned {
         }
     }
 
+    /// Keeps request order and the first occurrence of a repeated source ID, as `place` does.
+    pub fn places(pins: &[Self], map: &Map) -> Vec<Place> {
+        if pins.len() <= 4 {
+            return pins.iter().filter_map(|pin| pin.place(map)).collect();
+        }
+        let mut wanted: rustc_hash::FxHashMap<&str, Option<usize>> = pins
+            .iter()
+            .filter_map(|pin| match pin {
+                Self::Map(id) => Some((id.as_ref(), None)),
+                Self::Mine(_) => None,
+            })
+            .collect();
+        if !wanted.is_empty() {
+            for (index, pin) in map.pins.iter().enumerate() {
+                if let Some(first) = wanted.get_mut(pin.id.as_str()) {
+                    first.get_or_insert(index);
+                }
+            }
+        }
+        pins.iter()
+            .filter_map(|pin| match pin {
+                Self::Map(id) => wanted[id.as_ref()].map(Place::Map),
+                Self::Mine(id) => Some(Place::Mine(id.clone())),
+            })
+            .collect()
+    }
+
     pub fn place(&self, map: &Map) -> Option<Place> {
         match self {
             Pinned::Map(_) => self.index(map).map(Place::Map),
@@ -204,6 +231,18 @@ pub fn plane((x, y): (f64, f64)) -> Point {
 mod tests {
     use super::*;
     use crate::map::state::tests::{map, pin};
+
+    #[test]
+    fn a_batch_resolves_first_occurrences_without_reordering_or_filling_missing_ids() {
+        let mut map = map();
+        map.pins = (0..4000).map(|i| pin(&i.to_string())).collect();
+        map.pins.push(pin("2"));
+        let mut pins: Vec<_> = (0..4001).rev().map(|i| Pinned::Map(i.to_string().into())).collect();
+        pins.push(Pinned::Mine("mine".into()));
+        pins.push(Pinned::Map("2".into()));
+        let expected: Vec<_> = (0..4000).rev().map(Place::Map).chain([Place::Mine("mine".into()), Place::Map(2)]).collect();
+        assert_eq!(Pinned::places(&pins, &map), expected);
+    }
 
     #[test]
     fn a_new_copy_tells_pins_of_one_id_apart_by_where_they_are() {

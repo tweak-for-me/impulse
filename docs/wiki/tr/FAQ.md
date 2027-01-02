@@ -167,7 +167,7 @@ Evet. Mobil tarayıcıda veya Android uygulamasında [uzaktan kontrol panelini](
 
 <details>
 <summary>Eklentiler nedir? Nereden bulunur?</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 Eklentiler yeni içerik kaynakları ekler. [Impulse Maps Extended](Plugins.md), MapGenie haritalarını ekler. Eklenti desteği alfa aşamasındadır.
 

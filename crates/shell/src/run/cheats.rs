@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::Arc};
 use client::{
     library::GameId,
     profile::Active,
-    trainer::{Sheet, SheetId, Step},
+    trainer::{Sheet, SheetId, Step, settle},
 };
 use futures::{
     StreamExt,
@@ -100,6 +100,12 @@ pub(super) fn writer(id: RunId, session: Arc<dyn Session>, cx: &mut Context<Runs
     (writes, task)
 }
 
+/// `value` as the mod at `index` can hold it. `None`: a write of it is an action or the game's own, not a state.
+fn held(sheet: &Sheet, index: usize, value: f64) -> Option<f64> {
+    let cheat = sheet.cheats().get(index).filter(|_| sheet.collects(index))?;
+    settle(cheat, value)
+}
+
 impl Runs {
     pub(super) fn live_sheet<'a>(&self, id: RunId, cx: &'a App) -> Option<&'a Sheet> {
         let slot = self.slot(id).filter(|slot| slot.live().is_some())?;
@@ -107,9 +113,22 @@ impl Runs {
     }
 
     pub fn set(&mut self, id: RunId, index: usize, value: f64, cx: &mut Context<Self>) {
-        if self.write(id, index, value, true, cx).is_some() {
+        self.put(id, index, value, cx);
+    }
+
+    /// Puts a mod at `value`, writing nothing when it is asked to be there already. `false`: this run cannot do it now.
+    pub fn set_state(&mut self, id: RunId, index: usize, value: f64, cx: &mut Context<Self>) -> bool {
+        let Some(sheet) = self.live_sheet(id, cx) else { return false };
+        let Some(value) = held(sheet, index, value) else { return false };
+        sheet.values[index] == value || self.put(id, index, value, cx)
+    }
+
+    fn put(&mut self, id: RunId, index: usize, value: f64, cx: &mut Context<Self>) -> bool {
+        let sent = self.write(id, index, value, true, cx).is_some();
+        if sent {
             cx.emit(RunEvent::Set(id, index, value));
         }
+        sent
     }
 
     fn write(&mut self, id: RunId, index: usize, value: f64, alone: bool, cx: &mut Context<Self>) -> Option<()> {
@@ -302,5 +321,59 @@ impl Runs {
     pub fn refusals(&self, game: &GameId, cx: &App) -> Option<&HashMap<usize, Failure>> {
         let refused = &self.selected(game, cx)?.live()?.refused;
         (!refused.is_empty()).then_some(refused)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use futures::future::BoxFuture;
+    use model::{Args, Attach, Cheat, FailureKind, Kind, Launch, Pick, Plan, Ref, Runner, Shown, Target, Trainer};
+
+    use super::*;
+
+    struct Idle;
+
+    impl Runner for Idle {
+        fn prepare(&self) -> BoxFuture<'_, Result<Box<dyn Attach>, Failure>> {
+            Box::pin(async { Err(Failure::new(FailureKind::Internal)) })
+        }
+    }
+
+    fn sheet(cheats: Vec<(Kind, Args)>) -> Sheet {
+        let cheat = |(at, (kind, args)): (usize, (Kind, Args))| Cheat {
+            id: at.to_string(),
+            key: None,
+            name: String::new(),
+            category: String::new(),
+            category_name: None,
+            kind,
+            args,
+            hotkeys: Vec::new(),
+            instructions: None,
+            description: None,
+            parent: None,
+            shown: Shown::default(),
+        };
+        let cheats = cheats.into_iter().enumerate().map(cheat).collect();
+        let target = Target { image: None, minimum_age: Duration::ZERO, pick: Pick::Biggest, arguments: None };
+        let plan = Plan { target, launch: Launch::User, launch_arguments: None, launch_within: None, rival: None, runner: Arc::new(Idle) };
+        let trainer = Trainer { cheats, pinned: Vec::new(), location: false, teleport: false, notes: None, version: None, plan };
+        Sheet::new(trainer, Ref::parse("s:t").unwrap(), Default::default(), &Default::default())
+    }
+
+    #[test]
+    fn only_a_mod_with_a_rest_to_go_back_to_holds_a_value() {
+        let sheet = sheet(vec![
+            (Kind::Toggle, Args::default()),
+            (Kind::Slider, Args { min: Some(1.), max: Some(5.), ..Args::default() }),
+            (Kind::Number, Args { once: true, ..Args::default() }),
+            (Kind::Button, Args::default()),
+            (Kind::Text, Args::default()),
+        ]);
+        assert_eq!((held(&sheet, 0, 1.), held(&sheet, 1, 9.)), (Some(1.), Some(5.)));
+        assert_eq!([2, 3, 4, 5].map(|index| held(&sheet, index, 1.)), [None; 4], "one-time, button, text, none there");
+        assert_eq!(held(&sheet, 0, f64::NAN), None);
     }
 }

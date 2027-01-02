@@ -8,6 +8,7 @@ paths:
 The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The `Tracker` and the `MapRun` they follow are `run`'s; the state and heading are `client::map`.
 
 ## Invariants
+- Custom world sprites belong to one approved style and scale. Raster them off-thread; preview images belong to the open view, not the plugin. A missing role keeps its native template.
 - `map` never names the overlay: `Maps` follows `RunEvent`s itself. A new gathering of offers replaces the task, so nothing of another game lands.
 - Each part is its own entity drawn `cached`, observing the `Board`. A player's move is `BoardEvent::Moved`, not a board notify. An open list updates visible distances and only Nearest reorders it. Neither changes membership or Found totals.
 - Filter, group, progress, pin and pack changes invalidate sidebar membership, including after sync. Search narrows the view. Show More and folds never limit bulk actions or Track Nearest.

@@ -30,9 +30,11 @@ image = { workspace = true, features = ["ico", "jpeg", "png", "webp"] }
 log.workspace = true
 parking_lot.workspace = true
 rustc-hash.workspace = true
+semver.workspace = true
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json.workspace = true
 sha2.workspace = true
+url.workspace = true
 # A pack's file.
 zip.workspace = true
 

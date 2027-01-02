@@ -40,13 +40,13 @@ use crate::{
 };
 use add::Found;
 pub use code::{ask_trust, save_trust};
-pub use importing::{Changes, Doing, Done, Importing, import};
+pub use importing::{Batch, Changes, Doing, Done, Importing, import, pick_many};
 pub use notices::{catalog_failed, vacant};
 pub use picker::GamePicker;
 pub use search::{Commands, Games};
 pub use sidebar::{Actions, Favorite, Marks, Played, Sidebar, edge as sidebar_edge};
 pub use source_menu::{SourcePick, hide_face, pick_entry, pick_source, source_items, source_options, version_rows};
-pub use tables::{remove_from_game, replace_file};
+pub use tables::{BrowseFinders, Indexed, choose_for, find_for, remove_from_game, replace_file, use_tables};
 pub use tables_list::TablesList;
 
 pub enum LibraryEvent {
@@ -82,7 +82,8 @@ pub struct Library {
     links: Links,
     selections: Selections,
     /// What the sources importing list now: a trainer link may name one.
-    imports: Vec<Imported>,
+    imports: Arc<Vec<Imported>>,
+    shelf: tables::Shelf,
     /// What each importing source takes, as of its last list.
     kinds: Vec<(SourceId, ImportKind)>,
     importing: Option<Importing>,
@@ -183,7 +184,8 @@ impl Library {
             picked: Picked::load(paths),
             links: Links::maps(paths),
             selections: Selections::load(paths),
-            imports: Vec::new(),
+            imports: Arc::default(),
+            shelf: tables::Shelf::default(),
             kinds: Vec::new(),
             importing: None,
             list: None,
@@ -225,8 +227,8 @@ impl Library {
         self.relist(cx);
     }
 
-    /// Lists again over the list shown: a source came or went.
-    fn relist(&mut self, cx: &mut Context<Self>) {
+    /// Lists again over the list shown: a source came or went, or the user asked.
+    pub fn relist(&mut self, cx: &mut Context<Self>) {
         self.catalog = Arc::default();
         self.scanned = false;
         self.catalog_ready = false;

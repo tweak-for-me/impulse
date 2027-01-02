@@ -1,9 +1,9 @@
-<!-- en: top 742495f1 -->
+<!-- en: top 742495f1 outdated -->
 
 Eklentiler başka kaynaklardan içerik ekler. Alfa aşamasındadır; bir güncellemeden sonra çalışmayı durdurabilir.
 
 ## MapGenie'den harita ekle
-<!-- en: add-maps-from-mapgenie eac2eb4f -->
+<!-- en: add-maps-from-mapgenie eac2eb4f outdated -->
 
 [Impulse Maps Extended sürümlerinden](https://github.com/tweak-for-me/impulse-maps-extended/releases/latest) `maps-extended-<version>.zip` dosyasını indir. **Source code (zip)** yerine sürüm dosyasını indir.
 

@@ -32,7 +32,7 @@ const ANTIVIRUS: &str = r"SOFTWARE\Microsoft\Security Center\Provider\Av";
 /// A family gpui-component resolves once per start to learn the fallback's face: a probe, not a missing font.
 const FONT_PROBE: &str = "gpui-kit-font-that-is-not-installed";
 /// The workspace's crates: their records are kept from Debug up, the others' from Warn.
-const OURS: [&str; 30] = [
+const OURS: [&str; 32] = [
     APP,
     "agent",
     "capture",
@@ -43,6 +43,7 @@ const OURS: [&str; 30] = [
     "fetch",
     "firewall",
     "foreground",
+    "gamepad",
     "hidden",
     "i18n",
     "journal",
@@ -55,6 +56,7 @@ const OURS: [&str; 30] = [
     "plugins",
     "remote",
     "sdk",
+    "shaders",
     "shell",
     "sound",
     "tables",

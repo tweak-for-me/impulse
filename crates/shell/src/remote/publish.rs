@@ -101,10 +101,11 @@ impl Shown {
     }
 
     pub(super) fn stopping(&self, handle: u32, remote: &Remote, cx: &App) -> Option<RunId> {
-        if handle != self.attempt || !self.matches(self.sheet, remote, cx) {
-            return None;
-        }
-        self.owner.as_ref()?.run
+        self.run_at(handle).filter(|_| self.matches(self.sheet, remote, cx))
+    }
+
+    fn run_at(&self, handle: u32) -> Option<RunId> {
+        self.owner.as_ref()?.run.filter(|_| handle == self.attempt)
     }
 
     /// The handle `stopping` takes, while there is a run to stop.
@@ -224,16 +225,29 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn a_rejoin_invalidates_the_phone_even_before_the_next_publication() {
-        let since = Instant::now();
-        let owner = |run| Owner {
+    fn owner_at(since: Instant, run: Option<u64>) -> Owner {
+        Owner {
             game: GameId::parse(r"store:steam:1@c:\g").unwrap(),
             engine: EngineId::new("a"),
             copy: None,
-            run: Some(RunId::test(run)),
+            run: run.map(RunId::test),
             since: Some(since),
-        };
+        }
+    }
+
+    /// The generation the trainer's view goes out under, if it goes out.
+    fn sent(shown: &mut Shown, owner: Owner, trainer: Sheet) -> Option<u32> {
+        shown.follow(Some(owner));
+        match shown.next_trainer(View::Trainer { sheet: shown.sheet, game: Some(1), profile: None, trainer })? {
+            View::Trainer { sheet, .. } => Some(*sheet),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_rejoin_invalidates_the_phone_even_before_the_next_publication() {
+        let since = Instant::now();
+        let owner = |run| owner_at(since, Some(run));
         let mut shown = Shown {
             trainer: Some(View::Trainer { sheet: 4, game: Some(1), profile: None, trainer: Sheet::None }),
             sheet: 4,
@@ -245,5 +259,40 @@ mod tests {
         assert!(!shown.accepts(3, Some(owner(1))));
         shown.renew();
         assert!(!shown.accepts(4, Some(owner(1))));
+    }
+
+    #[test]
+    fn a_changed_sheet_retires_its_handle_but_not_its_attempts() {
+        let since = Instant::now();
+        let owner = || owner_at(since, Some(1));
+        let mut shown = Shown::default();
+        assert!(!shown.accepts(0, Some(owner())), "nothing went out yet");
+        assert_eq!(sent(&mut shown, owner(), Sheet::Pending), Some(1));
+        let run = shown.run_handle().unwrap();
+        assert_eq!(sent(&mut shown, owner(), Sheet::Pending), None, "nothing changed");
+        assert!(shown.accepts(1, Some(owner())));
+        assert_eq!(sent(&mut shown, owner(), Sheet::None), Some(2));
+        assert!(!shown.accepts(1, Some(owner())) && shown.accepts(2, Some(owner())));
+        shown.renew();
+        assert_eq!(sent(&mut shown, owner(), Sheet::None), Some(3), "another sheet that looks the same");
+        assert!(!shown.accepts(2, Some(owner())) && shown.accepts(3, Some(owner())));
+        assert!(!shown.accepts(3, None), "no game is open");
+        assert_eq!((shown.run_handle(), shown.run_at(run)), (Some(run), Some(RunId::test(1))));
+    }
+
+    #[test]
+    fn a_stale_attempts_handles_stay_refused_even_when_its_run_is_selected_again() {
+        let since = Instant::now();
+        let mut shown = Shown::default();
+        sent(&mut shown, owner_at(since, Some(1)), Sheet::None);
+        let (sheet, run) = (shown.sheet, shown.run_handle().unwrap());
+        for selected in [Some(2), None, Some(1)] {
+            let current = || owner_at(since, selected);
+            assert!(sent(&mut shown, current(), Sheet::None).is_some(), "the same sheet takes a new generation");
+            assert!(!shown.accepts(sheet, Some(current())) && shown.accepts(shown.sheet, Some(current())));
+            assert_eq!(shown.run_at(run), None);
+            assert_eq!(shown.run_handle(), selected.map(|_| shown.attempt));
+            assert_eq!(shown.run_at(shown.attempt), selected.map(RunId::test));
+        }
     }
 }

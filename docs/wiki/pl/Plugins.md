@@ -1,9 +1,9 @@
-<!-- en: top 742495f1 -->
+<!-- en: top 742495f1 outdated -->
 
 Wtyczki dodają zawartość z innych źródeł. Są w wersji alfa i mogą przestać działać po aktualizacji.
 
 ## Dodaj mapy z MapGenie
-<!-- en: add-maps-from-mapgenie eac2eb4f -->
+<!-- en: add-maps-from-mapgenie eac2eb4f outdated -->
 
 Pobierz `maps-extended-<version>.zip` ze strony [wydań Impulse Maps Extended](https://github.com/tweak-for-me/impulse-maps-extended/releases/latest). Wybierz plik wydania, nie **Source code (zip)**.
 

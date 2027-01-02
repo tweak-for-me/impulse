@@ -96,7 +96,7 @@ pub enum Emblem<'a> {
 pub fn marker_svg(marker: Marker, icon: Emblem<'_>, palette: MarkerPalette) -> String {
     let (selected, fill, ink) = (marker.look == Look::Selected, marker.fill, marker.ink(palette));
     let (body, stroke) = if selected { (palette.light, palette.accent) } else { (fill, palette.light) };
-    let mark = emblem(icon, ink);
+    let mark = emblem(icon, ink, PICTURE.2);
     let level = match marker.level {
         Some(level) => {
             let path = if level == Level::Above { ABOVE } else { BELOW };
@@ -114,14 +114,15 @@ pub fn marker_svg(marker: Marker, icon: Emblem<'_>, palette: MarkerPalette) -> S
     )
 }
 
-pub(super) fn emblem(icon: Emblem<'_>, ink: u32) -> String {
+pub(super) fn emblem(icon: Emblem<'_>, ink: u32, side: f64) -> String {
     match icon {
         Emblem::Picture => String::new(),
         Emblem::Glyph(path) => {
-            let at = 12. - GLYPH_SIDE / 2.;
-            format!(r#"<g transform="translate({at} {at}) scale({GLYPH_SIDE})"><path d="{path}" fill="{}"/></g>"#, hex(ink))
+            let size = GLYPH_SIDE.min(side);
+            let at = 12. - size / 2.;
+            format!(r#"<g transform="translate({at} {at}) scale({size})"><path d="{path}" fill="{}"/></g>"#, hex(ink))
         }
-        Emblem::Default => format!(r#"<circle cx="12" cy="12" r="3.5" fill="{}"/>"#, hex(ink)),
+        Emblem::Default => format!(r#"<circle cx="12" cy="12" r="{}" fill="{}"/>"#, 3.5_f64.min(side / 2.), hex(ink)),
     }
 }
 

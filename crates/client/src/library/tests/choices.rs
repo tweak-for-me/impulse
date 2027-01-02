@@ -86,6 +86,9 @@ fn a_link_to_an_import_uses_it_unchecked_and_follows_its_revision() {
         },
         name: "Echoes".into(),
         file: None,
+        filename: String::new(),
+        asset: None,
+        duplicate: false,
         imported: None,
         code: None,
     };
@@ -107,6 +110,9 @@ fn the_engine_in_use_shows_its_own_trainer_or_none_and_one_turned_off_gives_way_
         offer: Offer { id: Ref::parse("tables:a").unwrap(), engine: ce.clone(), cheats: 9, builds: None, revision: None, retired: false },
         name: "Echoes".into(),
         file: None,
+        filename: String::new(),
+        asset: None,
+        duplicate: false,
         imported: None,
         code: None,
     };

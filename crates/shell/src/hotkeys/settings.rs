@@ -1,61 +1,66 @@
-//! The Settings `HOTKEYS` tab: whether and where hotkeys fire, and the app's own keys by what they serve, with their reset
-//! and unset.
+//! Settings, Hotkeys: where trainer keys fire, and the app shortcuts by group.
 
-use client::bindings::{Global, Scope};
+use client::bindings::{Scope, Target};
 use gpui_kit::{
-    Context, Entity, IntoElement, Render, Window,
+    App, Context, Div, Entity, IntoElement, Render, SharedString, Window,
     component::{h_flex, v_flex},
     prelude::*,
 };
 use i18n::Key as Message;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, button, segmented, switch, text},
+    widgets::{Press, Size, Variant, button, clipped, rows, segmented, switch, text},
 };
 
-use super::{GlobalCap, Hotkeys, setting as global_setting};
+use super::{
+    GlobalCap, Hotkeys,
+    global_cap::app_cap,
+    native::{ROWS, Row},
+    setting as global_setting,
+};
 use crate::{
     settings::{Setting, setting},
-    ui::{dialog::ask, key, redraw_on, text::t},
+    ui::{dialog::ask, key, line_height, redraw_on, text::t},
 };
-
-const GROUPS: [(Message, &[Global]); 7] = [
-    (key::SETTINGS_OVERLAY, &[Global::Overlay]),
-    (key::OVERLAY_DOCK_MINIMAP, &[Global::Minimap, Global::ZoomIn, Global::ZoomOut]),
-    (key::OVERLAY_DOCK_NEARBY, &[Global::MarkNearby, Global::ShowNearby, Global::TeleportNearby, Global::TeleportBack]),
-    (key::OVERLAY_DOCK_TRACKING, &[Global::TrackNext]),
-    (key::HOTKEYS_GROUP_PINS, &[Global::Pins, Global::PinHere, Global::PinShot, Global::PinThere, Global::PinPut]),
-    (key::WORLD_FOCUS, &[Global::PinFound, Global::PinTrack, Global::PinTravel, Global::PinEdit, Global::PinShow, Global::PinWheel]),
-    (key::WORLD_EDITING, &Global::EDIT),
-];
 
 const ENABLED: Setting = Setting::new(key::HOTKEYS_ENABLED, key::HOTKEYS_ENABLED_HINT);
 const WORKS_IN: Setting = Setting::new(key::HOTKEYS_WORKS_IN, key::HOTKEYS_WORKS_IN_HINT);
 const APP: Setting = Setting::new(key::HOTKEYS_APP, key::HOTKEYS_APP_HINT);
 
-/// A global's row under its group's head.
-fn grouped(head: Message, global: Global) -> Setting {
-    global_setting(global).under(head)
+fn grouped(row: &Row) -> Setting {
+    global_setting(row.global).under(row.group)
 }
 
 pub struct HotkeySettings {
     hotkeys: Entity<Hotkeys>,
-    /// In `GROUPS`' order.
     caps: Vec<Entity<GlobalCap>>,
 }
 
 impl HotkeySettings {
     pub fn new(hotkeys: Entity<Hotkeys>, cx: &mut Context<Self>) -> Self {
         redraw_on(&[&hotkeys], cx);
-        let globals = GROUPS.iter().flat_map(|(_, globals)| globals.iter());
-        let caps = globals.map(|&global| GlobalCap::make(global, false, &hotkeys, cx)).collect();
+        let caps = ROWS.iter().map(|row| GlobalCap::make(row.global, false, &hotkeys, cx)).collect();
         Self { hotkeys, caps }
     }
 
     /// Its settings for the search, in the order drawn.
     pub fn listed() -> Vec<Setting> {
-        let globals = GROUPS.iter().flat_map(|&(head, globals)| globals.iter().map(move |&global| grouped(head, global)));
-        [ENABLED, WORKS_IN, APP].into_iter().chain(globals).collect()
+        [ENABLED, WORKS_IN, APP].into_iter().chain(ROWS.iter().map(grouped)).collect()
+    }
+
+    fn extra(&self, at: usize, cx: &App) -> Div {
+        let hotkeys = self.hotkeys.read(cx);
+        let id = &hotkeys.store.extras()[at];
+        let row = &hotkeys.extras[id];
+        let tk = tokens(cx);
+        let label = v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap(tk.u(1.))
+            .child(clipped("extra-name", Text::Name, row.label.clone()).text_color(tk.color.text_1))
+            .child(clipped("extra-id", Text::Hint, SharedString::from(id.clone())).text_color(tk.color.text_3));
+        let cap = app_cap(&self.hotkeys, Target::Extra(id.clone()), row.label.clone(), row.text.clone(), false, cx);
+        h_flex().gap(tk.u(4.)).child(label).child(cap)
     }
 
     /// Asks, then turns every app key back to its default, or off (`unset`).
@@ -72,16 +77,14 @@ impl HotkeySettings {
 impl Render for HotkeySettings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
-        let (enabled, game_only) = {
-            let hotkeys = self.hotkeys.read(cx);
-            (hotkeys.enabled(), hotkeys.game_only())
-        };
+        let hotkeys = self.hotkeys.read(cx);
+        let (enabled, game_only, count) = (hotkeys.enabled(), hotkeys.game_only(), hotkeys.extras.len());
         let hotkeys = self.hotkeys.clone();
+        let head = |name| text(Text::Eyebrow, t(cx, name), cx).text_color(tk.color.text_3).pt(tk.u(5.)).pb(tk.u(1.));
         let mut caps = self.caps.iter();
-        let groups = GROUPS.iter().map(|(name, globals)| {
-            let head = text(Text::Eyebrow, t(cx, *name), cx).text_color(tk.color.text_3).pt(tk.u(5.)).pb(tk.u(1.));
-            let rows = globals.iter().zip(caps.by_ref()).map(|(&global, cap)| setting(&grouped(*name, global), cx).child(cap.clone()));
-            v_flex().child(head).children(rows)
+        let groups = ROWS.chunk_by(|a, b| a.group == b.group).map(|group| {
+            let rows = group.iter().zip(caps.by_ref()).map(|(row, cap)| setting(&grouped(row), cx).child(cap.clone()));
+            v_flex().child(head(group[0].group)).children(rows)
         });
         let renew = |id: &'static str, label: Message, unset: bool| {
             button(id, t(cx, label), Variant::Ghost, Role::Danger, Size::Sm, cx)
@@ -115,5 +118,12 @@ impl Render for HotkeySettings {
             )
             .child(setting(&APP, cx).child(renews))
             .children(groups)
+            .when(count != 0, |tab| {
+                let hotkeys = self.hotkeys.clone();
+                let id = move |i: usize, cx: &App| SharedString::from(hotkeys.read(cx).store.extras()[i].clone()).into();
+                let row = cx.processor(|view, at, _, cx| view.extra(at, cx));
+                let height = line_height(Text::Name, cx) + line_height(Text::Hint, cx) + tk.u(7.);
+                tab.child(head(key::SETTINGS_PLUGINS)).child(rows().flush().uniform("extra-keys", count, height, id, row))
+            })
     }
 }

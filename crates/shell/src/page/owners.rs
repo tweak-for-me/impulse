@@ -72,7 +72,7 @@ impl Owners {
     ) -> Self {
         let Provided { serve, elevation, cloud, engines: used, prefs, overlay } = provided;
         let sources = cx.new(|cx| Sources::new(&registry, cx));
-        let settings = cx.new(|cx| Settings::new(prefs, &paths, registry.clone(), &sources, cx));
+        let settings = cx.new(|cx| Settings::new(prefs, &paths, registry.clone(), &sources, overlay.clone(), cx));
         let engines = cx.new(|_| Engines::new(used.clone()));
         let first_start = settings.read(cx).first_start();
         let first_run = cx.new(|cx| FirstRun::new(first_start, engines.clone(), cx));
@@ -89,7 +89,7 @@ impl Owners {
         crash::watch(&runs, cx);
         let maps = cx.new(|cx| Maps::new(registry.clone(), &paths, library.clone(), runs.clone(), trainers.clone(), &sources, cx));
         let resources = cx.new(|cx| Resources::new(registry.clone(), &paths, &sources, maps.clone(), cx));
-        let plugins = cx.new(|_| Plugins::new(plugins));
+        let plugins = cx.new(|_| Plugins::new(plugins, settings.clone()));
         let input = cx.new(|cx| Input::new(&runs, cx));
         let hotkeys = cx.new(|cx| Hotkeys::new(&paths, &library, trainers.clone(), runs.clone(), input.clone(), window, cx));
         let sync = cx.new(|cx| Syncer::new(cloud.store, cloud.account, maps.clone(), hotkeys.clone(), settings.clone(), &paths, cx));

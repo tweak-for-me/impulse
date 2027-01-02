@@ -2,11 +2,14 @@
 //! together.
 
 mod about;
+mod catalog;
 mod cheats;
+mod discovery;
 mod help;
 mod log_view;
 mod look;
 mod map;
+mod market;
 mod overlay;
 mod page;
 mod remote;
@@ -19,12 +22,15 @@ mod world;
 pub use world::*;
 
 pub use about::*;
+pub use catalog::*;
 pub use cheats::*;
+pub use discovery::*;
 pub use help::*;
 use i18n::Key;
 pub use log_view::*;
 pub use look::*;
 pub use map::*;
+pub use market::*;
 pub use overlay::*;
 pub use page::*;
 pub use remote::*;
@@ -47,6 +53,12 @@ pub const CANCEL: Key = Key("cancel");
 pub const DONE: Key = Key("done");
 pub const STOP_FIRST: Key = Key("stop-first");
 pub const DAY: Key = Key("day");
+pub const TODAY: Key = Key("today");
+pub const LATELY_TODAY: Key = Key("lately-today");
+pub const LATELY_YESTERDAY: Key = Key("lately-yesterday");
+pub const YESTERDAY: Key = Key("yesterday");
+pub const SPENT_HOURS: Key = Key("spent-hours");
+pub const SPENT_MINUTES: Key = Key("spent-minutes");
 pub const NUMBER_GROUP: Key = Key("number-group");
 pub const NUMBER_DECIMAL: Key = Key("number-decimal");
 pub const TRAY_OPEN: Key = Key("tray-open");

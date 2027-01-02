@@ -9,7 +9,7 @@ use gpui_kit::{Hsla, SharedString, rgb};
 
 use super::{rgb_u32, symbol::MarkerPalette};
 pub(super) use design::Template;
-pub use design::{LabelAt, WorldMarker, head};
+pub use design::{LabelAt, WorldMarker};
 pub use label::{Backing, Label, LabelPart, plate_height};
 pub use pin::{DrawnPin, PlacedImage, WorldPin, label_room};
 
@@ -75,6 +75,28 @@ impl Pose {
 
     fn far(&self, now: &Settings) -> bool {
         now.dynamic && self.distance > NEAR.max(FAR * f64::from(now.radius))
+    }
+
+    pub fn body(&self, design: Option<model::styles::Design>, marker: super::Marker) -> model::Stand {
+        let fill = design.and_then(|d| d.body_tint).unwrap_or(marker.fill);
+        let [_, mut colour @ ..] = lightened(fill).to_be_bytes();
+        if self.aimed || self.parted {
+            colour = colour.map(|part| part + (f32::from(255 - part) * 0.45) as u8);
+        }
+        model::Stand::Body { colour, quiet: marker.found, target: self.tracked, aimed: self.aimed }
+    }
+
+    pub fn marker(&self, now: &Settings, marker: super::Marker) -> super::Marker {
+        let fill = now.design.and_then(|design| design.tint).unwrap_or(marker.fill);
+        super::Marker { fill, ..marker }
+    }
+
+    pub fn shape(&self, now: &Settings) -> client::map::world::Style {
+        match now.design {
+            Some(pack) if self.aimed => pack.aimed,
+            Some(pack) if self.tracked => pack.tracked,
+            _ => now.style,
+        }
     }
 
     pub fn detail(&self, now: &Settings) -> Detail {

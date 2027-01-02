@@ -1,9 +1,9 @@
-<!-- en: top 742495f1 -->
+<!-- en: top 742495f1 outdated -->
 
 I plugin aggiungono contenuti da altre fonti. Sono in fase alpha e possono smettere di funzionare dopo un aggiornamento.
 
 ## Aggiungi mappe da MapGenie
-<!-- en: add-maps-from-mapgenie eac2eb4f -->
+<!-- en: add-maps-from-mapgenie eac2eb4f outdated -->
 
 Scarica `maps-extended-<version>.zip` dalle [release di Impulse Maps Extended](https://github.com/tweak-for-me/impulse-maps-extended/releases/latest). Scegli il file della release, non **Source code (zip)**.
 

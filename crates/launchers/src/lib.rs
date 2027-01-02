@@ -24,7 +24,11 @@ pub use matching::{apart, same_install, same_version_file, store_key};
 pub use pages::{page, store_links};
 pub use shortcut::shortcut;
 pub use start::start;
-pub use stores::{Store, steam::hero as steam_hero, store_icon, store_name};
+pub use stores::{
+    Store,
+    steam::{cover as steam_cover, hero as steam_hero},
+    store_icon, store_name,
+};
 
 /// An install, with the catalog's records it is: the first is the one shown; none when no record names it.
 #[derive(Clone, Debug)]

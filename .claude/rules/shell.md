@@ -12,8 +12,11 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - One of each: `Settings`' `look` writes `theme.json` and `looks.json`; `Cues` calls `sound`; `Runs::restart_elevated` restarts as administrator; `Present(Mode)` opens the update dialog; `Syncer::connected` says whether to speak of the store; `About::Link` holds the project's addresses. `shell` never names `drive`.
 - Kit only: colors, type and spacing are `tokens(cx)`, `Text` roles and widgets. A text's role says what it is and its size is never set again; text in a fixed row is `clipped`. What the kit lacks is ours in `ui/` (`dialog`, `input`, `select`, `flash`, `menu`).
 - A dialog is one of the window's `Dialogs`: its owner opens it and keeps the handle (`Kept`); the view draws the body only.
+- A layer stack follows the drawn plugin look and its active generation together. A late result may not dress another selection. A setting edit with the same digest reuses the programs.
 - A caption is `t(cx, key::X)`. A kept text follows a language change; a new `Texts` in the same language reloads nothing.
 - Sources come only through `Arc<Registry>`, in `content_locale(cx)`: `Cached(Some)` shows at once, `Fresh(Err)` never empties a copy, a failure shows as `why`.
+- Only mounted finder slots contribute sites and private tables. Scanning installed plugins instead skips startup consent and disabled slots.
+- Table groups and game choices share one ordered writer, drained at quit. Pins, hotkeys and collections follow `LibraryEvent::Deleted` per successful file, never the delete request.
 - Cheat values go one way: `Runs` → `Trainers`, one ordered writer per trainer. A row belongs to a sheet copy, a live command and its answer to an attempt. A tab selects a view, never a command target for a hidden trainer.
 - Input and the overlay follow the game, not trainer progress. The game session ends on process exit, on STOP, or when its last trainer leaves; one played with no trainer (`Playing::alone`) goes on when a trainer that joined it ends by itself. STOP saves before reset and holds the install and engines through cleanup.
 - A play keeps its `Intent` when another Impulse goes on with it: beside the game, in its place or as administrator. The wrapper hands it on unread.
@@ -57,6 +60,7 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - Every header control calls `occlude()`: GPUI picks the window control area by the first hitbox.
 - Quit drops the tray icon first (quitting skips drops), stops all trainers in parallel and waits for every cleanup or one 5 s deadline.
 - Game reports drive the display and relative inputs, never Reset, collections or Save Mods. A queued request wins until answered. The page with its HUD and a connected phone share one read a second, none while neither shows. A relative press then reads first, in the writes' order; a step whose value cannot be read is dropped, because a guess would put a wrong one in the game.
+- A plugin look on trial is only on screen: neither the choice nor edits go to the theme file until Keep. Escape, an interrupted start and losing the plugin must leave the old choice intact.
 - Seasonal looks are separate patches by preset, never edits to the user's own. The calendar runs once at startup; only the default appearance changes automatically. A choice holds for one occurrence, keyed by its start year. Effects and title art follow the resolved look, not the calendar.
 - A chip of a collection filters and turns nothing on; one collection is on at a time and owns only the mods it turned on, so switching leaves what the user set by hand. Its edit never touches the game: every control of an edited row goes through `CheatList::set_value`, `step` or `choose`.
 - Value keys set one value or switch between two explicit values, never hold: a held value would owe a release across rebinds and could be saved as the next run's start.

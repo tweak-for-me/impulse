@@ -15,6 +15,16 @@ macro_rules! icons {
                     $(Self::$stock => concat!("icons/", $kit, ".svg")),*
                 }
             }
+
+            /// As a plugin names it (`model::panels::GLYPHS`).
+            pub fn named(name: &str) -> Option<Self> {
+                match name {
+                    "undo" => Some(Self::Undo),
+                    $($file => Some(Self::$name),)*
+                    $($kit => Some(Self::$stock),)*
+                    _ => None,
+                }
+            }
         }
 
         fn bundled(path: &str) -> Option<&'static [u8]> {
@@ -54,6 +64,7 @@ icons! {
         Code = "code",
         Help = "help",
         Expand = "expand",
+        Screen = "screen",
         Shrink = "shrink",
         Play = "play",
         PlayOutline = "play-outline",
@@ -120,6 +131,7 @@ icons! {
     kit {
         Badges = "gallery-vertical-end",
         Cpu = "cpu",
+        Down = "arrow-down",
         Drive = "hard-drive",
         FileText = "file-text",
         Loader = "loader-circle",
@@ -129,6 +141,7 @@ icons! {
         Sort = "sort-ascending",
         StarOff = "star-off",
         Undo = "undo-2",
+        Up = "arrow-up",
     }
 }
 

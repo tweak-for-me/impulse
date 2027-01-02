@@ -167,7 +167,7 @@ Cheat Engine 修改表是一个包含游戏开关、数值和脚本的文件。I
 
 <details>
 <summary>插件是什么？去哪里下载？</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 插件用于接入更多内容来源。[Impulse Maps Extended](Plugins.md) 可以添加来自 MapGenie 的地图。插件支持目前处于 alpha 阶段。
 

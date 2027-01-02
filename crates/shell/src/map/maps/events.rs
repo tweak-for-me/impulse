@@ -33,6 +33,8 @@ pub enum MapsEvent {
     Tied,
     /// `Maps::tie_step` is another one while the user walks.
     TieStep,
+    /// The titles of every source were read.
+    Titled,
     /// PIN HERE placed none: the user's own map has no places until the game's camera is found.
     Unplaced,
 }
@@ -59,12 +61,17 @@ impl Maps {
                 }
             }
             // A pin another PC found or deleted may be the tracked one.
-            BoardEvent::Installed { .. } => self.reconcile(cx),
+            BoardEvent::Installed { .. } => {
+                if !self.current_visit(cx) {
+                    self.autofind.reset();
+                }
+                self.reconcile(cx);
+            }
             BoardEvent::Filtered => {
                 self.autofind_skips(cx);
                 self.reconcile(cx);
             }
-            BoardEvent::Moved { fix: true } => self.autofind(cx),
+            BoardEvent::Moved { .. } => self.autofind(cx),
             BoardEvent::Begun { map, camera } => self.begin_own(map, camera, cx),
             _ => {}
         }

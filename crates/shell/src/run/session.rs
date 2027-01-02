@@ -12,7 +12,7 @@ use futures::{FutureExt, channel::mpsc::UnboundedSender};
 use gpui_kit::{App, AppContext as _, Context, Entity, Task};
 use model::{Failure, FailureKind, Live, Session};
 
-use super::{Attached, Clock, Failed, GameEvent, Play, Readout, RunEvent, RunId, Runs, Tracker, cheats, events, start::Alone};
+use super::{Attached, Clock, Failed, GameEvent, Play, Readout, RunEvent, RunFact, RunId, Runs, Tracker, cheats, events, start::Alone};
 
 pub(super) struct Playing {
     pub id: GameId,
@@ -91,6 +91,7 @@ impl Runs {
             cx.emit(GameEvent::Live);
         }
         cx.emit(RunEvent::Live);
+        cx.emit(RunFact::Live { run: id, game });
         cx.notify();
     }
 
@@ -146,10 +147,12 @@ impl Runs {
     fn ended(&mut self, id: RunId, failure: Option<Failure>, cx: &mut Context<Self>) {
         let Some(slot) = self.slot(id).filter(|slot| slot.live().is_some()) else { return };
         let may_remain = failure.is_some() && self.playing.as_ref().is_some_and(|game| !game.session.has_exited());
+        let fact = RunFact::Ended { run: id, game: slot.game.clone(), failed: failure.is_some() };
         self.save(slot.sheet, cx);
         self.remove(id, failure, may_remain);
         self.departed(cx);
         self.changed(RunEvent::Ended, cx);
+        cx.emit(fact);
     }
 
     pub fn stop(&mut self, id: RunId, cx: &mut Context<Self>) {
@@ -163,7 +166,7 @@ impl Runs {
                 }
             }
             Play::Live(trainer) => {
-                let (session, sheet) = (trainer.attached.session.clone(), slot.sheet);
+                let (session, sheet, game) = (trainer.attached.session.clone(), slot.sheet, slot.game.clone());
                 self.save(sheet, cx);
                 self.cleanup(id, session, None, cx);
                 // One that ends by itself leaves the play going.
@@ -173,6 +176,7 @@ impl Runs {
                     game.alone = None;
                 }
                 self.departed(cx);
+                cx.emit(RunFact::Ended { run: id, game, failed: false });
             }
         }
         self.changed(RunEvent::Stopping, cx);

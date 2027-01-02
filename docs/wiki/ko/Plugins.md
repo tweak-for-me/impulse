@@ -1,9 +1,9 @@
-<!-- en: top 742495f1 -->
+<!-- en: top 742495f1 outdated -->
 
 플러그인은 다른 소스의 콘텐츠를 추가합니다. 아직 알파 단계이므로 업데이트 후 작동하지 않을 수 있습니다.
 
 ## MapGenie 맵 추가
-<!-- en: add-maps-from-mapgenie eac2eb4f -->
+<!-- en: add-maps-from-mapgenie eac2eb4f outdated -->
 
 [Impulse Maps Extended 릴리스](https://github.com/tweak-for-me/impulse-maps-extended/releases/latest)에서 `maps-extended-<version>.zip`을 다운로드하세요. **Source code (zip)**이 아니라 릴리스 에셋을 고르세요.
 

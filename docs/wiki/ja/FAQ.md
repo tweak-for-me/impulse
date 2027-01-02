@@ -167,7 +167,7 @@ Impulseを使わずに、同じトレーナーをWandで、または同じテー
 
 <details>
 <summary>プラグインとは？どこで入手できますか？</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 コンテンツの取得元を追加する仕組みです。[Impulse Maps Extended](Plugins.md)を使うとMapGenieのマップを追加できます。プラグイン対応はアルファ版です。
 

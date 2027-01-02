@@ -167,7 +167,7 @@ Impulse 없이 Wand에서 같은 트레이너를, 또는 Cheat Engine에서 같�
 
 <details>
 <summary>플러그인이 무엇이며 어디서 구하나요?</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 플러그인은 콘텐츠 소스를 추가해 줍니다. [Impulse Maps Extended](Plugins.md)는 MapGenie 맵을 추가합니다. 플러그인 지원은 현재 알파 단계입니다.
 

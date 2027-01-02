@@ -94,7 +94,7 @@ impl Render for Root {
             .size_full()
             .font(t.ui_font())
             .text_color(t.color.text_1)
-            .when(!over, |root| root.child(self.stage.clone().cached(full())))
+            .when(!over, |root| root.child(self.stage.clone().cached(full())).children(effects::behind(cx)))
             .child(div().absolute().size_full().child(self.page.clone().cached(StyleRefinement::default().size_full())))
             .child(self.drops.clone())
             .child(self.dialogs.clone())

@@ -111,6 +111,19 @@ fn the_overlays_own_key_is_never_without_one() {
 }
 
 #[test]
+fn listing_plugin_shortcuts_keeps_native_bindings_in_their_original_format() {
+    let paths = temp_paths();
+    let global = serde_json::json!({"since":0,"slots":{"overlay":{"keys":{"bound":[17,88,5]},"at":1}}});
+    let saved = serde_json::json!({"version":2,"enabled":true,"game_only":true,"global":global,"trainers":{},"trainers_since":0});
+    std::fs::write(paths.bindings(), saved.to_string()).unwrap();
+    let mut store = Store::load(&paths);
+    assert_eq!(store.global(Global::Overlay).map(Key::chord), Some(chord(&[17, 88, 5])));
+    store.set_extras(vec!["plugin-a/open".into()]);
+    store.set_game_only(true);
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&std::fs::read(paths.bindings()).unwrap()).unwrap(), saved);
+}
+
+#[test]
 fn mixed_shortcuts_survive_reload_and_sync_across_app_actions() {
     let paths = temp_paths();
     let mut store = Store::load(&paths);
@@ -118,9 +131,8 @@ fn mixed_shortcuts_survive_reload_and_sync_across_app_actions() {
     for global in Global::ALL {
         assert!(store.choose(&Target::Global(global), Choice::Bound(mixed)), "{global:?}");
     }
-    let reloaded = Store::load(&paths);
     let mut other = Store::load(&temp_paths());
-    other.merge(&[reloaded.document()]).unwrap();
+    other.merge(&[Store::load(&paths).document()]).unwrap();
     for global in Global::ALL {
         assert_eq!(other.global(global).map(Key::chord), Some(mixed), "{global:?}");
     }
@@ -132,6 +144,71 @@ fn mixed_shortcuts_survive_reload_and_sync_across_app_actions() {
     for click in [1, 2] {
         assert!(!store.choose(&overlay, Choice::Bound(chord(&[click]))));
     }
+}
+
+#[test]
+fn unknown_globals_travel_but_only_installed_keys_clash() {
+    let paths = temp_paths();
+    let mut a = Store::load(&paths);
+    let mut b = Store::load(&temp_paths());
+    let id: Arc<str> = "plugin-a/open".into();
+    let extra = Target::Extra(id.clone());
+    let minimap = Target::Global(Global::Minimap);
+    a.set_extras(vec![id.clone()]);
+    assert_eq!(a.extra(&id), None);
+    for invalid in [1, 2, 0xA1] {
+        assert!(!a.choose(&extra, Choice::Bound(chord(&[invalid]))));
+    }
+    assert!(a.choose(&extra, Choice::Bound(chord(&[0xA3, 0xA1, 0x4D]))));
+    assert!(a.chose(&Scope::Global));
+    assert_eq!(a.clashes([])[&extra], std::slice::from_ref(&minimap));
+    let saved = Store::load(&paths);
+    assert!(!saved.clashes([]).contains_key(&minimap));
+    let changed = b.merge_layers(&[saved.document()]).unwrap().unwrap();
+    assert!(!changed.native && !changed.trainers && !changed.extras);
+    assert_eq!(b.document(), a.document());
+    assert!(!b.choose(&extra, Choice::Unbound));
+    b.set_extras(vec![id.clone()]);
+    assert_eq!(b.extra(&id), Global::Minimap.default_key());
+    assert_eq!(b.clashes([])[&minimap], std::slice::from_ref(&extra));
+    assert!(a.choose(&extra, Choice::Default));
+    let changed = b.merge_layers(&[a.document()]).unwrap().unwrap();
+    assert!(changed.extras && !changed.native && !changed.trainers);
+    assert!(!b.chose(&Scope::Global));
+    for unset in [false, true] {
+        assert!(a.choose(&extra, Choice::Bound(chord(&[0x11, 0x0A]))));
+        exchange(&mut a, &mut b);
+        b.set_extras(vec![]);
+        if unset {
+            b.unset(&Scope::Global)
+        } else {
+            b.reset(&Scope::Global)
+        }
+        exchange(&mut a, &mut b);
+        assert_eq!(a.extra(&id), None);
+        assert_eq!(a.document(), b.document());
+        assert_eq!(a.global(Global::Overlay), Global::Overlay.default_key());
+    }
+}
+
+#[test]
+fn mixed_extras_clash_both_ways_with_each_other_and_a_sheet() {
+    let mut store = Store::load(&temp_paths());
+    let ids: [Arc<str>; 2] = ["plugin-a/go".into(), "plugin-b/go".into()];
+    store.set_extras(ids.to_vec());
+    let [a, b] = ids.map(Target::Extra);
+    for target in [&a, &b] {
+        assert!(store.choose(target, Choice::Bound(chord(&[0x11, 0x58, 5]))));
+    }
+    let trainer = Ref::parse("s:t").unwrap();
+    let cheats = [cheat("c", vec![Some(chord(&[0xA3, 5, 0x58]))])];
+    let slots = [store.slots(&trainer, &cheats[0])];
+    let held = Bound { trainer: &trainer, cheats: &cheats, slots: &slots, values: &[vec![]], collections: vec![], live: false };
+    let clashes = store.clashes([held]);
+    let c = slot(&trainer, "c", 0);
+    assert_eq!(clashes[&a], [b.clone(), c.clone()]);
+    assert_eq!(clashes[&b], [a.clone(), c.clone()]);
+    assert_eq!(clashes[&c], [a, b]);
 }
 
 #[test]

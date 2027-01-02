@@ -88,7 +88,11 @@ entries! {
     videos: "videos",
     plugins: "plugins",
     plugin_lock: "plugins.lock",
+    plugin_layout: "layout.json",
+    plugin_start: "plugin-start.json",
     plugin_cache: "plugin-cache",
+    // The repositories of plugins the user follows, and what each last answered.
+    repositories: "repositories.json",
     // Our overlay DLL's copies, one per build (`overlay`).
     overlay_dll: "overlay",
     // The cheat tables' source's own folder.

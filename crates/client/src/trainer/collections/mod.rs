@@ -90,6 +90,11 @@ impl Sheet {
         self.defaults[index].is_some()
     }
 
+    /// Whether a mod that has a rest is away from it.
+    pub fn is_on(&self, index: usize) -> bool {
+        self.defaults[index].is_some_and(|rest| self.values[index] != rest)
+    }
+
     /// The `rows` still missing join, each with what it needs on; once all are in, all leave, with what needs them.
     pub fn toggle_members(&self, rows: &[usize], collection: &mut Collection) {
         let missing: Vec<usize> = rows.iter().copied().filter(|&row| self.pinnable(row) && !self.has_row(row, collection)).collect();

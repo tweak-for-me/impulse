@@ -45,7 +45,14 @@ pub fn source_options(library: &Library, game: &Game, held: bool) -> SourceMenu 
     }
     let import =
         game.engine.as_ref().and_then(|engine| library.import_kind(engine)).map(|(source, kind)| (source.clone(), kind.name.clone()));
+    let files = import.is_some();
     let (mut rows, engine) = entries(game, import);
+    if files {
+        rows.insert(engine, if library.sites().next().is_some() { Entry::FindTables } else { Entry::GetFinder });
+        if library.can_choose() {
+            rows.insert(engine, Entry::ChooseTable);
+        }
+    }
     if held {
         rows.drain(..engine - GAME_SETTINGS.len());
         return SourceMenu { rows, engine: None };
@@ -65,6 +72,9 @@ fn option(entry: &Entry, hidden: bool, cx: &App) -> (SharedString, &'static str)
         Entry::Trainer => (t(cx, key::LIBRARY_SOURCE_TRAINER), Icon::Replace.path()),
         Entry::OwnTrainer => (t(cx, key::LIBRARY_SOURCE_OWN_TRAINER), Icon::Undo.path()),
         Entry::Import(_, name) => (tf(cx, key::LIBRARY_SOURCE_IMPORT, &[("name", Arg::Str(&text(cx, name)))]), Icon::FileImport.path()),
+        Entry::ChooseTable => (t(cx, key::PAGE_TABLES_CHOOSE), Icon::Table.path()),
+        Entry::FindTables => (t(cx, key::TABLES_FIND), Icon::Search.path()),
+        Entry::GetFinder => (t(cx, key::TABLES_GET_FINDER), Icon::Search.path()),
         Entry::Unimport => (t(cx, key::PAGE_TABLE_REMOVE), Icon::Minus.path()),
         Entry::Version => (t(cx, key::LIBRARY_SOURCE_VERSION), Icon::Clock.path()),
         Entry::Overlay => (t(cx, key::PAGE_OVERLAY_MODE), Icon::Layers.path()),
@@ -192,6 +202,8 @@ pub fn pick_entry(library: &Entity<Library>, picker: &Entity<GamePicker>, id: Ga
         Entry::OwnTrainer => {
             library.update(cx, |library, cx| library.set_trainer(&id, None, cx));
         }
+        Entry::ChooseTable => super::choose_for(library, &id, window, cx),
+        Entry::FindTables | Entry::GetFinder => super::find_for(library, &id, window, cx),
         Entry::Import(source, _) => import(library, Some(id), source, None, cx),
         Entry::Unimport => {
             let trainer = library.read(cx).game(&id).and_then(|game| Some(game.trainer_from()?.offer.id.clone()));

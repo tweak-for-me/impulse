@@ -1,9 +1,10 @@
-//! A guest that uses every feature of the v1 wire, for the `plugins` crate's tests to build and run.
+//! A guest that uses every feature of the v2 wire, for the `plugins` crate's tests to build and run.
 
 use sdk::{
-    guest::{Context, Provider, http_get, mercator},
+    guest::{Context, Provider, host, http_get, mercator},
     wire::{Category, Error, ErrorKind, Group, Icon, Label, Map, MapOffer, Picture, Pin, Point, Region, TileSet, Title},
 };
+use serde_json::Value;
 
 struct Guest;
 
@@ -32,6 +33,14 @@ impl Provider for Guest {
                 Ok(map)
             }
             _ => Err(not_found("map")),
+        }
+    }
+
+    /// The host's answer to `input.ask`; without one, the input itself.
+    fn extension(_: &Context, input: Value) -> Result<Value, Error> {
+        match input.get("ask") {
+            Some(request) => Ok(String::from_utf8_lossy(&host(request)?).into()),
+            None => Ok(input),
         }
     }
 }

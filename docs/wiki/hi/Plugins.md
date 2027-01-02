@@ -1,9 +1,9 @@
-<!-- en: top 742495f1 -->
+<!-- en: top 742495f1 outdated -->
 
 प्लगइन दूसरे सोर्स से कंटेंट जोड़ते हैं। ये अभी अल्फ़ा में हैं और किसी अपडेट के बाद काम करना बंद कर सकते हैं।
 
 ## MapGenie से मैप जोड़ें
-<!-- en: add-maps-from-mapgenie eac2eb4f -->
+<!-- en: add-maps-from-mapgenie eac2eb4f outdated -->
 
 [Impulse Maps Extended रिलीज़](https://github.com/tweak-for-me/impulse-maps-extended/releases/latest) से `maps-extended-<version>.zip` डाउनलोड करें। **Source code (zip)** के बजाय रिलीज़ एसेट चुनें।
 

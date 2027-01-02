@@ -149,7 +149,12 @@ impl Layer {
 
     pub fn key(&self, global: Global) -> Option<Key> {
         let default = global.default_key().map(Key::chord);
-        global.key(self.chord(global.name(), 0, default)?)
+        let key = self.chord(global.name(), 0, default).and_then(|chord| global.key(chord));
+        key.or_else(|| global.default_key().filter(|_| global.required()))
+    }
+
+    pub fn extra(&self, id: &str) -> Option<Key> {
+        self.chord(id, 0, None).and_then(super::global::shortcut)
     }
 }
 
@@ -165,7 +170,7 @@ pub(super) struct Saved {
     pub enabled: bool,
     /// Hotkeys fire only while the game owns the foreground window.
     pub game_only: bool,
-    /// The app's own, by `Global::name`.
+    /// The app's own, by `Global::name` or a runtime shortcut's qualified id.
     pub global: Layer,
     #[serde(with = "crate::storage::by_ref")]
     pub trainers: HashMap<Ref, Layer>,

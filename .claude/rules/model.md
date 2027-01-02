@@ -8,6 +8,7 @@ paths:
 What the UI, a run and the sources share, in no source's terms: data and capability traits (`Source` and what a source may have), with only the logic every source must share. No I/O, no source name or UI text (but the chord names); `model` names no crate of ours.
 
 ## Invariants
+- A listed look describes files, not programs. Only an active generation supplies a `LookSource`, and its settings have been resolved to numbers.
 - A snapshot stream yields `Cached(Option)` first, then `Fresh(Result)` only when the copy was missing or stale. An `Err` keeps the cached value: a consumer never clears on it.
 - Only `Ref` splits a `source:id`, only `StoreId` a `<store>:<id>`.
 - `Process` is pid and creation time together; `Attach::attach` refuses a process that is no longer the one given.

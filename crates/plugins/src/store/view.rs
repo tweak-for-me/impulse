@@ -1,40 +1,61 @@
 //! An installed plugin as `model` shows it: settings, values and the rest of `Installed`.
 
-use model::{Failure, Installed, Setting, SettingKind, SourceId, Text, Value};
-use sdk::manifest::{Field, FieldKind, Manifest};
+use model::{Failure, Installed, Setting, SettingKind, SourceId, Text, Value, looks::Look};
+use sdk::manifest::{Field, FieldKind};
 
 use super::lock::Entry;
-use crate::settings;
+use crate::{
+    manifest::{self, Parsed},
+    settings,
+};
 
-pub fn installed(source: &SourceId, entry: &Entry, manifest: &Manifest, bytes: u64, failure: Option<Failure>) -> Installed {
-    let resolved = settings::resolve(&manifest.settings, &entry.values);
-    Installed {
-        id: source.clone(),
-        name: manifest.name.clone(),
-        version: manifest.version.clone(),
-        hosts: entry.hosts.clone(),
-        links: entry.links.clone(),
-        enabled: entry.enabled,
-        settings: manifest.settings.iter().map(|field| setting(source, field)).collect(),
-        values: manifest.settings.iter().filter_map(|field| resolved.get(&field.id)).map(value).collect(),
-        bytes,
-        failure,
-    }
-}
-
-/// A plugin whose manifest no longer reads: its id for a name, and why.
-pub fn unreadable(source: &SourceId, entry: &Entry, bytes: u64, failure: Failure) -> Installed {
-    Installed {
+/// The row of `entry`, all but its sizes; one whose manifest no longer reads says why.
+pub fn installed(source: &SourceId, entry: &Entry, read: Result<Vec<u8>, Failure>, failure: Option<Failure>) -> Installed {
+    let mut row = Installed {
         id: source.clone(),
         name: source.as_str().to_owned(),
         version: entry.version.clone(),
-        hosts: entry.hosts.clone(),
-        links: entry.links.clone(),
+        about: Default::default(),
+        needs: Default::default(),
+        access: entry.access.clone(),
+        parts: Vec::new(),
+        looks: Vec::new(),
         enabled: entry.enabled,
         settings: Vec::new(),
         values: Vec::new(),
-        bytes,
-        failure: Some(failure),
+        origin: entry.origin.clone(),
+        digest: crate::bundle::digest(&entry.files),
+        installed: entry.installed,
+        approved: entry.approved,
+        folder: Default::default(),
+        files: entry.files.keys().cloned().collect(),
+        file_bytes: 0,
+        bytes: 0,
+        storage_bytes: 0,
+        failure,
+    };
+    let parsed = read.and_then(|bytes| {
+        row.name = manifest::name(&bytes).unwrap_or(std::mem::take(&mut row.name));
+        manifest::parse(&bytes).map_err(Failure::from)
+    });
+    let Parsed { manifest, contributions, .. } = match parsed {
+        Ok(parsed) => parsed,
+        Err(failure) => return Installed { failure: Some(failure), ..row },
+    };
+    let resolved = settings::resolve(&manifest.settings, &entry.values);
+    // A file the lock does not name is not the plugin's: it is never asked for.
+    let held = |name: &String| entry.files.contains_key(name);
+    let mut about = manifest::about_of(&manifest);
+    about.icon = about.icon.filter(held);
+    Installed {
+        name: manifest.name.clone(),
+        about,
+        needs: manifest::needs_of(&manifest),
+        parts: contributions.parts(&manifest),
+        looks: contributions.looks.into_iter().map(|look| Look { picture: look.picture.clone().filter(held), ..look }).collect(),
+        settings: manifest.settings.iter().map(|field| setting(source, field)).collect(),
+        values: manifest.settings.iter().filter_map(|field| resolved.get(&field.id)).map(value).collect(),
+        ..row
     }
 }
 
@@ -52,6 +73,7 @@ fn setting(source: &SourceId, field: &Field) -> Setting {
         kind,
         label: Text::key(source, &field.label),
         hint: field.hint.as_deref().map(|hint| Text::key(source, hint)),
+        required: field.required,
     }
 }
 

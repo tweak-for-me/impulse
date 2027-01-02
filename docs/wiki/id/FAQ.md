@@ -167,7 +167,7 @@ Bisa. Buka [panel remote](Remote-panel.md) lewat browser ponsel atau aplikasi An
 
 <details>
 <summary>Apa itu plugin? Di mana saya bisa mendapatkannya?</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 Plugin menambahkan sumber konten baru. [Impulse Maps Extended](Plugins.md) menambahkan peta dari MapGenie. Dukungan plugin masih dalam tahap alfa.
 

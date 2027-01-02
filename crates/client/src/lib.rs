@@ -22,7 +22,7 @@ pub mod sync;
 pub mod trainer;
 
 pub use agent::wine;
-pub use registry::{Change, Registry};
+pub use registry::{Change, Registry, discovery};
 
 pub enum Load<T> {
     Pending,

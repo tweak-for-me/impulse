@@ -167,7 +167,7 @@ Oui. Ouvrez la [télécommande](Remote-panel.md) dans un navigateur mobile ou l'
 
 <details>
 <summary>Que sont les plugins ? Où les trouver ?</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 Les plugins ajoutent des sources de contenu. [Impulse Maps Extended](Plugins.md) ajoute les cartes de MapGenie. Le support des plugins est en alpha.
 

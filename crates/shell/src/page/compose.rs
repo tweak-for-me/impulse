@@ -5,7 +5,7 @@ use std::{rc::Rc, sync::Arc};
 
 use client::{Registry, storage::Paths};
 use gpui_kit::{App, Context, Entity, ScrollHandle, Window, prelude::*};
-use model::SourceId;
+use model::{SourceId, market::Kind};
 use tweak_ui::{Role, widgets::toast};
 
 use super::{
@@ -23,6 +23,7 @@ use crate::{
     drop::{Covered, Drops},
     first_run::{FirstRunView, Parts},
     help::{Bridge, Help, OpenSettings},
+    home::Home,
     hotkeys::HotkeySettings,
     library::{Games, TablesList},
     log_view::{LogEvent, LogView},
@@ -32,7 +33,7 @@ use crate::{
     remote::RemoteView,
     resources::{ResourcesEvent, ResourcesView},
     search::Search,
-    settings::{FolderSet, Looked, SettingsLink, SettingsTab, SettingsView, SourcesOwned, SourcesView, TabView, Tabs},
+    settings::{FolderSet, Looked, SettingsLink, SettingsTab, SettingsView, SourcesOwned, SourcesView, Tabs},
     sounds::SoundsView,
     sync::{FilesCame, OpenSync, SyncChip, SyncView},
     systray::TrayIcon,
@@ -56,15 +57,22 @@ impl Page {
         let notices = Notices::new(&owners, hosted, window, cx);
         let Owners { settings, library, trainers, runs, hotkeys, ask, picker, layer, .. } = &owners;
 
+        library.update(cx, |library, cx| library.bind_tables(runs, window, cx));
+        cx.subscribe(library, |page, _, _: &crate::library::BrowseFinders, cx| {
+            page.owners.plugins.update(cx, |plugins, cx| plugins.browse(Kind::Tables, cx));
+        })
+        .detach();
         let artwork = artwork::Backdrop::new(&owners.paths, library, window, cx);
         let first_run = first_run(&owners, sign_in(notices.signed_out.clone()), window, cx);
         let log = cx.new(|cx| LogView::new(window, cx));
         let drops = {
             let page = cx.weak_entity();
             let covered: Covered = Box::new(move |window, cx| page.upgrade().is_none_or(|page| page.read(cx).covered(window, cx)));
-            cx.new(|cx| Drops::new(library.clone(), runs.clone(), picker.clone(), covered, cx))
+            cx.new(|cx| Drops::new(library.clone(), runs.clone(), picker.clone(), owners.plugins.clone(), covered, cx))
         };
-        let hero = cx.new(|cx| Hero::new(&owners, cx));
+        let (mut actions, searched) = commands::actions(library.clone(), trainers.clone(), runs.clone(), ask.clone());
+        let extra = super::extensions::menu(&mut actions, cx.weak_entity());
+        let hero = cx.new(|cx| Hero::new(&owners, extra, cx));
         let map = map(&owners, window, cx);
         let listed = cheats::Owners {
             library: library.clone(),
@@ -76,24 +84,39 @@ impl Page {
         };
         let cheat_list = cx.new(|cx| CheatList::new(listed, window, cx));
         let settings_view = settings_view(&owners, sign_in(notices.signed_out.clone()), window, cx);
-        let (actions, searched) = commands::actions(library.clone(), trainers.clone(), runs.clone(), ask.clone());
         let games = Games::new(library.clone(), searched, Box::new(list::history(trainers.clone())));
         let help = help(&owners, map.clone(), window, cx);
-        let finds = vec![Box::new(games), SettingsView::finds(settings_view.downgrade()), Help::finds(help.downgrade())];
+        let finds: Vec<Box<dyn crate::search::Provider>> = vec![
+            Box::new(games),
+            SettingsView::finds(settings_view.downgrade()),
+            Help::finds(help.downgrade()),
+            Box::new(super::extensions::Commands(cx.weak_entity())),
+        ];
         let search = cx.new(|_| Search::new(finds));
         let table_select = {
             let page = cx.weak_entity();
             let open_sources: OpenSources = Rc::new(move |source, window, cx| {
-                page.update(cx, |page, cx| page.open_source(source, window, cx)).ok();
+                _ = page.update(cx, |page, cx| {
+                    page.open_source(source, window, cx);
+                    page.open_at(SettingsLink::Row(SettingsTab::Sources, TablesList::ANCHOR, None), window, cx);
+                });
             });
             cx.new(|cx| TableSelect::new(library.clone(), trainers.clone(), runs.clone(), open_sources, cx))
+        };
+        let home = {
+            let (page, settings) = (cx.weak_entity(), settings_view.clone());
+            let covered: Covered = Box::new(move |window, cx| page.upgrade().is_none_or(|page| page.read(cx).covered(window, cx)));
+            let settings: Run = Rc::new(move |window, cx| settings.update(cx, |view, cx| view.open(window, cx)));
+            cx.new(|cx| Home::new(library.clone(), runs.clone(), layer.clone(), settings, covered, window, cx))
         };
         let remote_view = owners.remote.clone().map(|remote| cx.new(|cx| RemoteView::new(remote, settings.clone(), window, cx)));
         let sidebar = list::sidebar(&owners, &help, actions, window, cx);
         let pane = cx.new(|cx| Pane::new(&owners, map.clone(), cheat_list.clone(), hero.clone(), table_select, &sidebar, cx));
         let hud = hud(&owners, map.clone(), cheat_list.clone(), window, cx);
         let tray = cx.new(|cx| TrayIcon::new(library.clone(), runs.clone(), layer.clone(), settings.clone(), window, cx));
-        let page = Self {
+        let mut page = Self {
+            extensions: Default::default(),
+            home,
             owners,
             notices,
             artwork,
@@ -114,12 +137,13 @@ impl Page {
             _tray: tray,
         };
         page.watch(window, cx);
+        page.bind_extensions(window, cx);
         page
     }
 
     fn watch(&self, window: &mut Window, cx: &mut Context<Self>) {
         let Owners { settings, first_run, folders, trainers, runs, maps, resources, hotkeys, sync, layer, updates, .. } = &self.owners;
-        redraw_on(&[settings, trainers, runs, maps, hotkeys, updates, layer], cx);
+        redraw_on(&[settings, trainers, runs, maps, hotkeys, updates, layer, &self.home], cx);
         cx.observe_in(first_run, window, |page, _, window, cx| page.refresh_artwork(window, cx)).detach();
         cx.subscribe(folders, |page, _, _: &FolderSet, cx| page.owners.setup.update(cx, |setup, cx| setup.read(cx))).detach();
         cx.subscribe_in(trainers, window, |_, _, _: &ReleaseReset, window, cx| {
@@ -161,6 +185,7 @@ impl Page {
         cx.subscribe_in(&self.notices.sign_in, window, |page, _, ToSource(source), window, cx| page.open_source(source, window, cx))
             .detach();
         cx.subscribe(&self.settings_view, |page, _, &Looked(tab), cx| {
+            page.leave_finders(cx);
             page.notices.setup.update(cx, |notice, _| notice.inline(tab == Some(SettingsTab::Sources)));
             match tab {
                 Some(SettingsTab::Resources) => page.owners.resources.update(cx, |resources, cx| resources.measure(cx)),
@@ -178,7 +203,7 @@ impl Page {
     }
 
     /// Over a game a dialog of the window would hide behind it.
-    fn open_at(&mut self, link: SettingsLink, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_at(&mut self, link: SettingsLink, window: &mut Window, cx: &mut Context<Self>) {
         if !self.owners.layer.read(cx).is_over() {
             self.settings_view.update(cx, |view, cx| view.open_at(link, window, cx));
         }
@@ -231,19 +256,24 @@ fn settings_view(owners: &Owners, sign_in: Run, window: &mut Window, cx: &mut Co
         uninstall::open(runs.clone(), sync.clone(), updates.clone(), paths.root().to_owned(), window, cx);
     })
     .detach();
-    let tabs = Tabs {
-        scroll: scroll.clone(),
-        overlay: TabView::new(
-            cx.new(|cx| OverlaySettings::new(hotkeys.clone(), settings.clone(), overlay_dll.clone(), cx)),
-            OverlaySettings::listed,
-        ),
-        hotkeys: TabView::new(cx.new(|cx| HotkeySettings::new(hotkeys.clone(), cx)), HotkeySettings::listed),
-        sounds: TabView::new(cx.new(|cx| SoundsView::new(settings.clone(), cues.clone(), cx)), SoundsView::listed),
-        resources: TabView::new(resources, ResourcesView::listed),
-        sync: TabView::new(cx.new(|cx| SyncView::new(sync.clone(), cx)), SyncView::listed),
-        plugins: TabView::new(cx.new(|cx| PluginsView::new(plugins.clone(), scroll, cx)), PluginsView::listed),
-        about: TabView::new(cx.new(|_| AboutView::new(updates.into())), || [UpdatePanel::listed(), AboutView::listed()].concat()),
-    };
+    let extensions = cx.new(|cx| PluginsView::new(plugins.clone(), scroll.clone(), window, cx));
+    let tabs = Tabs::new(
+        scroll.clone(),
+        [
+            SettingsTab::Overlay.page(
+                cx.new(|cx| OverlaySettings::new(hotkeys.clone(), settings.clone(), overlay_dll.clone(), cx)),
+                OverlaySettings::listed,
+            ),
+            SettingsTab::Hotkeys.page(cx.new(|cx| HotkeySettings::new(hotkeys.clone(), cx)), HotkeySettings::listed),
+            SettingsTab::Sounds.page(cx.new(|cx| SoundsView::new(settings.clone(), cues.clone(), cx)), SoundsView::listed),
+            SettingsTab::Resources.page(resources, ResourcesView::listed),
+            SettingsTab::Sync.page(cx.new(|cx| SyncView::new(sync.clone(), cx)), SyncView::listed),
+            SettingsTab::Plugins
+                .page(extensions.clone(), PluginsView::listed)
+                .strip(move |cx| PluginsView::strip(&extensions, cx).into_any_element()),
+            SettingsTab::About.page(cx.new(|_| AboutView::new(updates.into())), || [UpdatePanel::listed(), AboutView::listed()].concat()),
+        ],
+    );
     let sources = SourcesOwned {
         registry: owners.registry.clone(),
         engines: owners.engines.clone(),
@@ -251,10 +281,10 @@ fn settings_view(owners: &Owners, sign_in: Run, window: &mut Window, cx: &mut Co
         folders: owners.folders.clone(),
         account: owners.account.clone(),
         sign_in,
-        tables: cx.new(|cx| TablesList::new(library.clone(), cx)).into(),
+        tables: cx.new(|cx| TablesList::new(library.clone(), &scroll, cx)).into(),
     };
     let sources = cx.new(|cx| SourcesView::new(sources, window, cx));
-    cx.new(|cx| SettingsView::new(settings.clone(), sources, tabs, window, cx))
+    cx.new(|cx| SettingsView::new(settings.clone(), plugins.clone(), sources, tabs, window, cx))
 }
 
 fn hud(owners: &Owners, map: Entity<MapView>, cheat_list: Entity<CheatList>, window: &mut Window, cx: &mut App) -> Entity<Hud> {

@@ -1,0 +1,4 @@
+{
+  "id": "night-glass", "name": "Night glass", "api": 2, "version": "1.0.0", "locales": ["en"],
+  "looks": [{"id": "lagoon", "title": "Lagoon", "patch": {"extends": "hud", "accent": "#45C8DA", "text": 16}}]
+}

@@ -22,11 +22,15 @@ const GRAPH: &[(&str, &[&str])] = &[
     ("fetch", &["model"]),
     ("firewall", &[]),
     ("foreground", &[]),
+    ("gamepad", &[]),
     ("hidden", &[]),
     ("i18n", &[]),
     (
         "impulse",
-        &["agent", "client", "drive", "journal", "model", "overlay", "plugins", "remote", "shell", "tables", "tray", "updater", "wand"],
+        &[
+            "agent", "client", "drive", "journal", "model", "overlay", "plugins", "remote", "shaders", "shell", "tables", "tray",
+            "updater", "wand",
+        ],
     ),
     ("journal", &[]),
     ("keyhook", &["model"]),
@@ -38,6 +42,7 @@ const GRAPH: &[(&str, &[&str])] = &[
     ("plugins", &["disk", "fetch", "model", "sdk"]),
     ("remote", &["client"]),
     ("sdk", &[]),
+    ("shaders", &["disk", "model"]),
     (
         "shell",
         &[
@@ -47,6 +52,7 @@ const GRAPH: &[(&str, &[&str])] = &[
             "fetch",
             "firewall",
             "foreground",
+            "gamepad",
             "i18n",
             "journal",
             "keyhook",

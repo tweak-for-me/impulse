@@ -1,6 +1,7 @@
 //! The kit draws the active patch of `theme.json`. Edits settle here; named copies go to `looks.json`.
 
 pub(super) mod seasons;
+mod trial;
 
 use std::{cell::RefCell, env, rc::Rc, time::Duration};
 
@@ -29,38 +30,85 @@ struct Offer {
 }
 
 struct Theme {
+    trial: Option<trial::Trial>,
     file: Stored<looks::Theme>,
     offer: Option<Offer>,
+    plugins: Vec<model::looks::Look>,
     write: Task<()>,
 }
 
 impl Theme {
     fn open(file: Stored<looks::Theme>, date: NaiveDate) -> Self {
         let offer = seasons::current(date).map(|(season, year)| Offer { season, year, automatic: is_default(file.patch(None)) });
-        Self { file, offer, write: Task::ready(()) }
+        Self { file, offer, trial: None, plugins: vec![], write: Task::ready(()) }
     }
 
     /// The destination of edits is not `extends`: a saved copy of a seasonal look is the user's own.
+    fn external(&self) -> Option<&model::looks::Look> {
+        let id = self.trial.as_ref().map(|t| &t.id).or(self.file.extension.as_ref())?;
+        self.plugins.iter().find(|look| look.id == *id)
+    }
+
     fn active(&self) -> Option<&'static str> {
+        if self.external().is_some() {
+            return None;
+        }
         let offer = self.offer.as_ref()?;
         let id = offer.season.preset;
         self.file.choice(id, offer.year).unwrap_or(offer.automatic).then_some(id)
     }
 
     fn preset(&self) -> Patch {
+        if let Some(look) = self.external() {
+            let mut patch = base();
+            patch.extend(look.patch.clone());
+            return patch;
+        }
         extending(self.active().unwrap_or(BASE))
     }
 
     fn on_screen(&self) -> Patch {
+        if let Some(look) = self.external() {
+            let mut patch = self.preset();
+            if let Some(edits) = self.file.patch(Some(&look.id)) {
+                patch.extend(edits.clone());
+            }
+            return patch;
+        }
         self.file.patch(self.active()).cloned().unwrap_or_else(|| self.preset())
     }
 
-    fn keep(&mut self, patch: Patch) {
+    fn keep(&mut self, mut patch: Patch) {
+        if let Some(look) = self.external() {
+            let id = look.id.clone();
+            let base = self.preset();
+            patch.retain(|key, value| base.get(key) != Some(value));
+            self.file.get_mut().keep(Some(&id), patch);
+            return;
+        }
         let active = self.active();
         self.file.get_mut().keep(active, patch);
     }
 
+    /// The plugins' looks as they are now.
+    fn take(&mut self, looks: Vec<model::looks::Look>, cx: &mut App) {
+        let before = self.external().cloned();
+        self.plugins = looks;
+        // Its author may be saving it: only a look that is gone ends its trial.
+        if self.trial.is_some() && self.external().is_none() {
+            self.cancel(cx);
+        }
+        let now = self.external();
+        if before.as_ref() != now {
+            if before.as_ref().map(|look| &look.patch) != now.map(|look| &look.patch) {
+                look::switch(cx, self.on_screen());
+            }
+            cx.set_global(Drawn);
+        }
+    }
+
     fn turn(&mut self, on: bool) {
+        self.file.get_mut().extension = None;
         if let Some(offer) = &self.offer {
             self.file.get_mut().choose(offer.season.preset, offer.year, on);
         }
@@ -94,6 +142,28 @@ impl Look {
 }
 
 impl Settings {
+    pub(crate) fn drawn_plugin(&self) -> Option<String> {
+        self.look.theme.borrow().external().map(|look| look.id.clone())
+    }
+
+    pub fn set_plugin_looks(&mut self, looks: Vec<model::looks::Look>, cx: &mut Context<Self>) {
+        if self.look.theme.borrow().plugins != looks {
+            self.look.theme.borrow_mut().take(looks, cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn pick_plugin(&mut self, id: &str, cx: &mut Context<Self>) {
+        let mut theme = self.look.theme.borrow_mut();
+        if !theme.plugins.iter().any(|p| p.id == id) {
+            return;
+        }
+        theme.cancel(cx);
+        theme.file.edit(|file| file.extension = Some(id.to_owned()));
+        look::switch(cx, theme.on_screen());
+        looked(cx);
+    }
+
     /// A knob changed: drawn at once, written once it settles.
     pub fn tweak(&mut self, edit: impl FnOnce(&mut Knobs), cx: &mut Context<Self>) {
         look::tweak(cx, edit);
@@ -120,17 +190,21 @@ impl Settings {
 
     /// Picking a look replaces the user's own and declines this occurrence, even when picking the default.
     fn replace(&mut self, file: &Patch, cx: &mut Context<Self>) {
+        self.look.theme.borrow_mut().cancel(cx);
         self.look.theme.borrow_mut().turn(false);
         show(file, cx);
     }
 
-    pub(super) fn seasonal(&self) -> Option<(i18n::Key, bool)> {
+    /// The season's preset and name, and whether it is on.
+    pub(super) fn seasonal(&self) -> Option<(&'static str, i18n::Key, bool)> {
         let theme = self.look.theme.borrow();
-        Some((theme.offer.as_ref()?.season.name, theme.active().is_some()))
+        let season = theme.offer.as_ref()?.season;
+        Some((season.preset, season.name, theme.active().is_some()))
     }
 
     pub(super) fn set_seasonal(&mut self, on: bool, cx: &mut Context<Self>) {
         let mut theme = self.look.theme.borrow_mut();
+        theme.cancel(cx);
         theme.turn(on);
         theme.file.flush();
         let file = theme.on_screen();
@@ -141,6 +215,10 @@ impl Settings {
 
     /// The look on screen back to its preset.
     pub fn reset_look(&mut self, cx: &mut Context<Self>) {
+        if self.look.theme.borrow().external().is_some() {
+            let patch = self.look.theme.borrow().preset();
+            return show(&patch, cx);
+        }
         let file = file(cx);
         show(&extending(file.get("extends").and_then(Value::as_str).unwrap_or(BASE)), cx);
     }
@@ -255,6 +333,9 @@ fn accented(hex: u32) -> Patch {
 fn changed(shared: &Rc<RefCell<Theme>>, json: &str, cx: &mut App) {
     let Ok(patch) = serde_json::from_str(json) else { return };
     let (later, mut theme) = (Rc::downgrade(shared), shared.borrow_mut());
+    if theme.trial.is_some() {
+        return;
+    }
     theme.keep(patch);
     theme.write = cx.spawn(async move |cx| {
         cx.background_executor().timer(SETTLE).await;
@@ -299,6 +380,37 @@ mod tests {
 
     fn day(year: i32, month: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    }
+
+    #[test]
+    fn a_plugin_update_respects_user_edits_and_disabling_restores_the_native_look() {
+        let mut theme = Theme::open(Stored::default(), day(2027, 4, 14));
+        let original = extending("hud");
+        theme.keep(original.clone());
+        let id = "plugin-glass/lagoon".to_string();
+        let mut look = model::looks::Look {
+            id: id.clone(),
+            title: "Lagoon".into(),
+            description: None,
+            picture: None,
+            patch: patch(r#"{"text":16,"radius":4}"#),
+            ..Default::default()
+        };
+        theme.plugins.push(look.clone());
+        assert_eq!(theme.on_screen(), original);
+        theme.file.get_mut().extension = Some(id.clone());
+        let mut edited = theme.on_screen();
+        edited.insert("radius".into(), 7.into());
+        theme.keep(edited);
+        assert_eq!(theme.file.patch(Some(&id)).unwrap(), &patch(r#"{"radius":7}"#));
+        theme.plugins.clear();
+        assert_eq!(theme.on_screen(), original);
+        look.patch.insert("text".into(), 17.into());
+        theme.plugins.push(look);
+        assert_eq!(theme.on_screen()["text"], 17);
+        assert_eq!(theme.on_screen()["radius"], 7);
+        theme.turn(false);
+        assert_eq!(theme.on_screen(), original);
     }
 
     #[test]

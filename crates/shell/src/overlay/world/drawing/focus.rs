@@ -8,7 +8,7 @@ const LEFT: f32 = 2.6;
 #[derive(Clone, Copy)]
 pub(super) struct Target {
     pub at: [f32; 2],
-    /// Up from there, and to each side.
+    /// Up from there, or down when less than 0, and to each side.
     pub head: f32,
     pub half: f32,
     /// It was picked before.
@@ -28,7 +28,7 @@ pub(super) fn closest(targets: impl Iterator<Item = (usize, Target)>, aim: [u32;
     let [taken, left] = [TAKEN, LEFT].map(|angle| angle.to_radians().tan());
     let mut least = taken;
     for (index, Target { at: [px, py], head, half, held }) in targets {
-        let vertical = center - py + (py - y).clamp(0., head);
+        let vertical = center - py + (py - y).clamp(head.min(0.), head.max(0.));
         let depth = focal * cos + vertical * sin;
         if depth <= 0. {
             continue;
@@ -56,6 +56,13 @@ fn raised_aim_and_sticky_neighbours_follow_the_lens() {
     assert_eq!(pick(f32::NAN, true, 300), Some(1));
     let zoom = |f| closest([(0, flat(550., 500., false))].into_iter(), [500, 500], 1000, f);
     assert_eq!((zoom(1000.), zoom(2000.)), (None, Some(0)));
+}
+
+#[test]
+fn a_mark_that_hangs_under_its_place_is_taken_there() {
+    let under = Target { at: [500., 400.], head: -60., half: 0., held: false };
+    let picks = [[500, 450], [500, 400], [500, 340]].map(|aim| closest([(0, under)].into_iter(), aim, 1000, 1000.));
+    assert_eq!(picks, [Some(0), Some(0), None]);
 }
 
 #[test]

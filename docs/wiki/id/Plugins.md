@@ -1,9 +1,9 @@
-<!-- en: top 742495f1 -->
+<!-- en: top 742495f1 outdated -->
 
 Plugin menambahkan konten dari sumber lain. Fitur ini masih dalam tahap alfa dan bisa saja berhenti bekerja setelah pembaruan.
 
 ## Tambah peta dari MapGenie
-<!-- en: add-maps-from-mapgenie eac2eb4f -->
+<!-- en: add-maps-from-mapgenie eac2eb4f outdated -->
 
 Unduh `maps-extended-<version>.zip` dari [rilis Impulse Maps Extended](https://github.com/tweak-for-me/impulse-maps-extended/releases/latest). Pilih file rilis, bukan **Source code (zip)**.
 

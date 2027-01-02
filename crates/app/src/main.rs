@@ -30,6 +30,9 @@ fn own_args() -> impl Iterator<Item = OsString> {
 }
 
 fn main() {
+    if shaders::serve(overlay::BODY_HOST) {
+        return;
+    }
     if own_args().any(|arg| arg == host::QUIT) {
         return tray::quit();
     }
@@ -70,18 +73,38 @@ fn main() {
     let beside = env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_owned)).unwrap_or_default();
     let provided =
         Provided { serve: serve(), elevation, cloud, engines, prefs, overlay: Arc::new(Overlay::new(&beside, paths.overlay_dll())) };
-    let store = plugins::Store::new(paths.plugins(), paths.plugin_lock(), paths.plugin_cache());
-    let plugins = Arc::new(client::plugins::Plugins::new(Arc::new(store), registry.clone()));
-    plugins.start();
+    let compiler = Arc::new(shaders::Compiler::new(paths.plugin_cache(), overlay::BODY_HOST));
+    let store = plugins::Store::new(paths.plugins(), paths.plugin_lock(), paths.plugin_cache()).with_shaders(compiler);
+    let plugins = Arc::new(client::plugins::Plugins::new(Arc::new(store), registry.clone(), &paths));
+    let starting = plugins.boot(own_args().any(|arg| arg == "--no-plugins"));
     // Read here so `shell::init` does no disk I/O.
     let fonts = client::locales::fonts(&paths.locales());
     gpui_kit::application().with_assets(shell::Assets).run(move |cx| {
         gpui_kit::init(cx);
         shell::init(&data_dir, registry.clone(), fonts, cx);
+        cx.background_executor().spawn(plugins.clone().keep_checked()).detach();
         let options = window_options(&data_dir, cx);
         let opened =
             gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| Root::new(registry, plugins, data_dir, provided, window, cx)));
-        cx.spawn(async move |_| opened.await.expect("failed to open window")).detach();
+        let starting = starting.map(|marker| {
+            let guard = std::rc::Rc::new(std::cell::Cell::new(Some(marker)));
+            let quit = guard.clone();
+            cx.on_app_quit(move |_| {
+                drop(quit.take());
+                async {}
+            })
+            .detach();
+            guard
+        });
+        cx.spawn(async move |cx| {
+            let window = opened.await.expect("failed to open window");
+            if let Some(starting) = starting {
+                cx.background_executor().timer(std::time::Duration::from_secs(10)).await;
+                drop(starting.take());
+            }
+            window
+        })
+        .detach();
         // GPUI's Windows platform keeps running after the last window closes.
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {

@@ -4,6 +4,7 @@ use std::{
     cell::RefCell,
     env,
     hash::{Hash, Hasher},
+    ops::Range,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -166,6 +167,58 @@ pub fn played(secs: u64, cx: &App) -> SharedString {
             tf(cx, key::TRAINER_PLAYED_HOURS, &[("hours", Arg::Str(&digits(cx, &format!("{hours:.1}")))), ("count", Arg::Num(hours))])
         }
     }
+}
+
+/// `2 h 10 min`.
+pub fn spent(cx: &App, secs: u64) -> SharedString {
+    let (hours, minutes) = (secs / 3600, secs / 60 % 60);
+    let args = [("hours", Arg::Num(hours as f64)), ("minutes", Arg::Num(minutes as f64))];
+    tf(cx, if hours > 0 { key::SPENT_HOURS } else { key::SPENT_MINUTES }, &args)
+}
+
+/// A Unix time as one remembers it: today, yesterday, its day.
+pub fn lately(cx: &App, secs: u64) -> Option<SharedString> {
+    match days_since(secs)? {
+        ..=0 => Some(t(cx, key::TODAY)),
+        1 => Some(t(cx, key::YESTERDAY)),
+        _ => day(cx, secs),
+    }
+}
+
+/// Where `folded`, a range of `text` in lower case, is in `text` itself: lowercasing can change the length of what is before
+/// or inside it.
+pub fn unfolded(text: &str, folded: Range<usize>) -> Option<Range<usize>> {
+    let (mut before, mut from) = (0, None);
+    for (at, ch) in text.char_indices() {
+        before += ch.to_lowercase().map(char::len_utf8).sum::<usize>();
+        if before > folded.start {
+            from.get_or_insert(at);
+        }
+        if before >= folded.end {
+            return Some(from?..at + ch.len_utf8());
+        }
+    }
+    None
+}
+
+/// The same inside a sentence, with today's hour.
+pub fn lately_said(cx: &App, secs: u64) -> Option<SharedString> {
+    let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+    match days_since(secs)? {
+        ..=0 => Some(tf(cx, key::LATELY_TODAY, &[("time", Arg::Str(&clock(then)))])),
+        1 => Some(t(cx, key::LATELY_YESTERDAY)),
+        _ => day(cx, secs),
+    }
+}
+
+fn days_since(secs: u64) -> Option<i64> {
+    let then = journal::local(chrono::DateTime::from_timestamp(secs.try_into().ok()?, 0)?).date_naive();
+    Some(journal::local(chrono::Utc::now()).date_naive().signed_duration_since(then).num_days())
+}
+
+/// A moment of today, on the log's clock.
+pub fn clock(at: std::time::SystemTime) -> String {
+    journal::local(at.into()).format("%H:%M").to_string()
 }
 
 /// A Unix time's day in the local calendar.

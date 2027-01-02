@@ -27,7 +27,7 @@ use blocking::unblock;
 use client::{
     Registry,
     library::GameId,
-    map::{autofind::Visits, own::OwnMaps},
+    map::own::OwnMaps,
     media::{self, Media},
     storage::Paths,
 };
@@ -50,6 +50,7 @@ use crate::{
     ui::text::{Texts, content_locale},
 };
 
+use autofind::Autofind;
 use back::Back;
 pub use events::{MapsEvent, Went};
 use route::Tracked;
@@ -102,9 +103,7 @@ pub struct Maps {
     back: Option<Back>,
     // The pin the player goes to; the boards hold it to draw.
     tracked: Option<Tracked>,
-    // The pins the player is at, for autofind.
-    visits: Visits,
-    _stay: Task<()>,
+    autofind: Autofind,
     // As it was told last.
     step: Option<TieStep>,
     camera: Option<Camera>,
@@ -134,6 +133,7 @@ impl Maps {
         // Whoever offers LINK A MAP reads the titles through `Maps`.
         cx.subscribe(&titles, |maps, _, _: &TitlesEvent, cx| {
             maps.gather(false, cx);
+            cx.emit(MapsEvent::Titled);
             cx.notify();
         })
         .detach();
@@ -181,8 +181,7 @@ impl Maps {
             epoch: Arc::new(()),
             back: None,
             tracked: None,
-            visits: Visits::default(),
-            _stay: Task::ready(()),
+            autofind: Autofind::default(),
             step: None,
             camera: None,
             importing: None,
@@ -419,7 +418,7 @@ impl Maps {
         let live = self.runs.read(cx).live_game().cloned();
         if self.live != live {
             self.live = live;
-            self.visits = Visits::default();
+            self.autofind.reset();
             self.forget_later(cx);
         }
         self.follow_minimap(false, cx);
@@ -450,6 +449,8 @@ impl Maps {
                 // A load on its way would install into the map let go of.
                 maps._load = Task::ready(());
                 maps.board.update(cx, |board, _| board.forget());
+                // No map is up: a plugin's panel keeps no count of it.
+                cx.emit(MapChange::Progress);
             })
             .ok();
         });

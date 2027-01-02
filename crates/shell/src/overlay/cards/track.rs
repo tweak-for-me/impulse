@@ -46,7 +46,7 @@ impl TrackStrip {
 
     fn stop(&self, cx: &Context<Self>) -> AnyElement {
         let (label, maps) = (t(cx, key::MAP_ROUTE_STOP), self.maps.clone());
-        pressable("track-stop", label.clone(), Variant::Link, Role::Neutral, Size::Sm, cx)
+        pressable("track-stop", label.clone(), Variant::Link, Role::Neutral, Size::Md, cx)
             .occlude()
             .w_full()
             .child(clipped("track-stop-label", Text::Label, label).min_w_0())

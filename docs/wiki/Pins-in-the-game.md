@@ -44,6 +44,12 @@ Aim at a pin to act on it. The keys appear at the pin and are listed in **Settin
 
 ![The action wheel over a pin in the game](images/world-wheel.webp)
 
+## Change how pins look
+
+In **Pins in the world**, pick a **Look** and a **3D** model. The preview under them shows a pin near, far, tracked and behind a wall.
+
+Plugins can add looks of their own. Open **Pin styles** in **Browse plugins** and install one, like **Waypoints** with its stacked stones, signs and lanterns. Then choose it under **Look**, or **Impulse's own** to go back. The places, groups and tracking stay as they were.
+
 ## When something is off
 
 <details>

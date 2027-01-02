@@ -81,6 +81,15 @@ const NAMES: &[&str] = &[
     "IMPULSE",
     // The brand before the version in the status bar.
     "IMPULSE ",
+    // What is printed on a controller and on two keys.
+    "A",
+    "B",
+    "X",
+    "Y",
+    "LB",
+    "RB",
+    "Q",
+    "E",
 ];
 
 /// Which of a call's arguments, of how many.

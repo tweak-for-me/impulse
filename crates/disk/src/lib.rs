@@ -6,14 +6,16 @@ mod stored;
 use std::{
     fs::{self, File, Metadata},
     io::{self, ErrorKind, Read, Seek, SeekFrom, Write},
+    os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
-    process,
+    process, ptr,
     sync::atomic::{AtomicU32, Ordering},
     thread,
     time::Duration,
 };
 
 use anyhow::{Context, Result};
+use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 
 pub use seal::{protect, read_sealed, unprotect, write_sealed};
 pub use stored::{Stored, VERSION, read, write_json, write_versioned};
@@ -161,6 +163,15 @@ pub fn size(path: &Path) -> u64 {
     fs::symlink_metadata(path).map_or(0, |meta| sized(path, &meta))
 }
 
+/// The bytes this user may still write on the drive of the folder `dir`; `None` when Windows does not tell.
+pub fn free(dir: &Path) -> Option<u64> {
+    let name: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+    let mut free = 0;
+    // SAFETY: the name is NUL-terminated and the one output is ours.
+    let told = unsafe { GetDiskFreeSpaceExW(name.as_ptr(), &mut free, ptr::null_mut(), ptr::null_mut()) };
+    (told != 0).then_some(free)
+}
+
 /// The files go by their folder's listing, which has the sizes: asking each by its path takes many times longer.
 fn sized(path: &Path, meta: &Metadata) -> u64 {
     if !meta.is_dir() {
@@ -214,6 +225,7 @@ mod tests {
         fs::write(dir.join("one"), [0; 5]).unwrap();
         fs::write(dir.join("a/b/two"), [0; 7]).unwrap();
         assert_eq!((size(dir), size(&dir.join("one")), size(&dir.join("none"))), (12, 5, 0));
+        assert!(free(dir).is_some_and(|bytes| bytes > 0) && free(&dir.join("none")).is_none());
     }
 
     #[test]

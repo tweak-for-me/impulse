@@ -2,6 +2,7 @@
 
 mod ask;
 mod clock;
+mod line;
 
 use std::time::Duration;
 
@@ -38,6 +39,7 @@ use crate::{
 pub use ask::{Ask, Closed as AskClosed};
 pub(super) use clock::Clock;
 use clock::print;
+pub use line::run_line;
 
 fn label(stage: Stage, game: &GameId, runs: &Runs, cx: &App) -> SharedString {
     let key = match stage {

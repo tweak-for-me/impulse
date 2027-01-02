@@ -56,6 +56,12 @@ pub struct Bound {
     pub release: Option<Action>,
 }
 
+impl Bound {
+    pub fn hud(trigger: Trigger, action: Action, release: Option<Action>) -> Self {
+        Self { trigger, scope: Scope::Hud, hide: false, action, release }
+    }
+}
+
 /// A key typed into the HUD inside the game, with the modifiers held as it went down.
 #[derive(Clone, Copy)]
 pub struct HudKey {
@@ -67,7 +73,8 @@ pub struct HudKey {
 pub struct Input {
     shared: Arc<Shared>,
     trainers: Vec<Arc<[Bound]>>,
-    overlay: Vec<Bound>,
+    overlay: Option<Vec<Bound>>,
+    extras: Vec<Bound>,
     capture: Option<mpsc::UnboundedSender<Step>>,
     // The hook thread sends to `typing`; the HUD takes `typed` once.
     typing: mpsc::UnboundedSender<HudKey>,
@@ -122,12 +129,17 @@ impl Input {
             input.sync(cx);
         })
         .detach();
+        Self::idle()
+    }
+
+    fn idle() -> Self {
         let (typing, typed) = mpsc::unbounded();
         let (holding, held) = mpsc::unbounded();
         Self {
             shared: Arc::default(),
             trainers: Vec::new(),
-            overlay: Vec::new(),
+            overlay: None,
+            extras: Vec::new(),
             capture: None,
             typing,
             typed: Some(typed),
@@ -138,9 +150,24 @@ impl Input {
         }
     }
 
-    pub fn bind_overlay(&mut self, bound: Vec<Bound>, cx: &mut Context<Self>) {
+    /// `None` turns off both slices of app keys.
+    pub fn bind_overlay(&mut self, bound: Option<Vec<Bound>>, cx: &mut Context<Self>) {
         self.overlay = bound;
         self.sync(cx);
+    }
+
+    pub fn app_keys_enabled(&self) -> bool {
+        self.overlay.is_some()
+    }
+
+    pub fn bind_extras(&mut self, bound: Vec<Bound>, cx: &mut Context<Self>) {
+        if bound.is_empty() && self.extras.is_empty() {
+            return;
+        }
+        self.extras = bound;
+        if self.app_keys_enabled() {
+            self.sync(cx);
+        }
     }
 
     pub fn bind_trainers(&mut self, bound: impl Iterator<Item = Arc<[Bound]>>, cx: &mut Context<Self>) {
@@ -153,7 +180,8 @@ impl Input {
     }
 
     fn bindings(&self) -> impl Iterator<Item = &Bound> {
-        self.trainers.iter().flat_map(|keys| keys.iter()).chain(&self.overlay)
+        let app = self.overlay.iter().flat_map(move |native| native.iter().chain(&self.extras));
+        self.trainers.iter().flat_map(|keys| keys.iter()).chain(app)
     }
 
     pub fn set_hud(&mut self, hud: Hud, cx: &mut Context<Self>) {

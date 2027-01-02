@@ -26,7 +26,7 @@ impl Gear {
         let name = t(cx, key::OVERLAY_SETTINGS);
         let cap = self.0.clone();
         let menu = popover(name.clone(), bar_button("hud-gear", name, Icon::Settings, cx), move |_, _, cx| {
-            list(key::OVERLAY_SETTINGS, vec![key_row(&cap, cx)], cx)
+            list(t(cx, key::OVERLAY_SETTINGS), vec![key_row(&cap, cx)], cx)
         })
         .side(Side::Top)
         .align(Align::End)

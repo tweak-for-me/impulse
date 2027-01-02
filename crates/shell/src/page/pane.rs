@@ -1,6 +1,6 @@
 //! The open game's pane under the hero's bar: its banner, the cheat list, the map panel and the session, as `Panels`
-//! lays them out. Its own view, drawn cached: a hover in the sidebar, the title bar or the status bar redraws the page
-//! around it, not the cheat list.
+//! lays them out, with what plugins add. Its own view, drawn cached: a hover in the sidebar, the title bar or the status
+//! bar redraws the page around it, not the cheat list.
 
 use std::sync::Arc;
 
@@ -12,7 +12,10 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use tweak_ui::{tokens, widgets::pages};
+use tweak_ui::{
+    tokens,
+    widgets::{Anchor, anchor, pages},
+};
 
 use super::{
     hero::{Hero, alone, banner, pinned},
@@ -24,10 +27,11 @@ use crate::{
     hotkeys::{Hotkeys, hotkeys_scope},
     library::{Library, Sidebar, vacant},
     map::{MapView, Maps, map_panel},
+    plugins::part::Part,
     run::{Runs, session_panel},
-    settings::{Panels, Settings},
+    settings::{Panels, Settings, Switch},
     trainer::Trainers,
-    ui::redraw_on,
+    ui::{anchor, redraw_on},
 };
 
 // Below this pane width the side panels drop under the cheat list.
@@ -52,6 +56,9 @@ pub(super) struct Pane {
     place: usize,
     /// The hero's bar stays over it.
     scroll: ScrollHandle,
+    /// In place of our session panel while the user picked a plugin's and it has something to say.
+    session: Option<Part>,
+    panels: Vec<Part>,
 }
 
 impl Pane {
@@ -91,6 +98,8 @@ impl Pane {
             sidebar,
             place,
             scroll,
+            session: None,
+            panels: Vec::new(),
         }
     }
 
@@ -98,11 +107,38 @@ impl Pane {
         map_panel(&self.map, &self.maps, &self.library, game, cx)
     }
 
-    fn session(&self, game: &Game, cx: &App) -> Div {
-        session_panel(self.runs.read(cx), self.trainers.read(cx), game, hotkeys_scope(&self.hotkeys, &game.id, cx), cx)
+    /// What the plugins show here, given as it changes and all at once: `session` in place of ours, `None` for ours, then
+    /// the panels in their order.
+    pub(super) fn set_contributions(&mut self, session: Option<Part>, panels: Vec<Part>, cx: &mut Context<Self>) {
+        (self.session, self.panels) = (session, panels);
+        cx.notify();
     }
 
-    /// The map panel and the session around `cheats`, as the user's `Panels` say.
+    fn session(&self, game: &Game, cx: &App) -> Div {
+        match &self.session {
+            Some(part) => part.card(cx),
+            None => session_panel(self.runs.read(cx), self.trainers.read(cx), game, hotkeys_scope(&self.hotkeys, &game.id, cx), cx),
+        }
+    }
+
+    /// Where the panel of a plugin's part stands, if it is on the page.
+    pub(super) fn panel_at(&self, id: &str, cx: &App) -> Option<usize> {
+        self.library.read(cx).opened()?;
+        self.panels.iter().position(|part| part.id == id)
+    }
+
+    fn cards(&self, cx: &App) -> impl Iterator<Item = (Anchor, Div)> {
+        self.panels.iter().enumerate().map(|(at, part)| (anchor::PLUGIN_PANEL.item(at), part.card(cx)))
+    }
+
+    /// The plugins' panels two to a line, those of a line as tall as each other.
+    fn panels_row(&self, cx: &App) -> Option<Div> {
+        let panels = self.cards(cx).map(|(at, card)| anchor(at, card));
+        let columns = self.panels.len().min(2) as u16;
+        (columns > 0).then(|| div().grid().grid_cols(columns).gap(tokens(cx).u(4.)).children(panels))
+    }
+
+    /// The map panel, the session and the plugins' panels around `cheats`, as the user's `Panels` say.
     fn body(&self, game: &Arc<Game>, cheats: AnyElement, window: &Window, cx: &App) -> Div {
         let tk = tokens(cx);
         let body = div().flex().flex_none().gap(tk.u(5.)).px(tk.u(6.)).pt(tk.u(5.)).pb(tk.u(7.));
@@ -112,27 +148,27 @@ impl Pane {
             Panels::Top => {
                 let map = self.map_panel(game, cx).flex_1().min_w_0();
                 let session = session().map(|panel| panel.w(px(SESSION_WIDTH)).flex_none());
-                body.flex_col().child(h_flex().items_stretch().gap(tk.u(4.)).child(map).children(session)).child(cheats)
+                let top = h_flex().items_stretch().gap(tk.u(4.)).child(map).children(session);
+                body.flex_col().child(top).children(self.panels_row(cx)).child(cheats)
             }
             Panels::Side => {
                 let wide = window.viewport_size().width >= px(self.sidebar + WIDE_PANE);
                 let map = self.map_panel(game, cx).w(px(SIDE_WIDTH)).flex_none();
                 let session = session();
                 if wide {
-                    let side = v_flex().flex_none().gap(tk.u(4.)).child(map).children(session);
+                    let panels = self.cards(cx).map(|(at, card)| anchor(at, card.w(px(SIDE_WIDTH))));
+                    let side = v_flex().flex_none().gap(tk.u(4.)).child(map).children(session).children(panels);
                     body.items_start().child(cheats).child(side)
                 } else {
                     let session = session.map(|panel| panel.flex_1());
                     let side = h_flex().items_start().gap(tk.u(4.)).child(map).children(session);
-                    body.flex_col().child(cheats).child(side)
+                    body.flex_col().child(cheats).child(side).children(self.panels_row(cx))
                 }
             }
         }
     }
-}
 
-impl Render for Pane {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn page(&self, window: &Window, cx: &App) -> AnyElement {
         let Some(game) = self.library.read(cx).opened().cloned() else {
             return div().size_full().p(tokens(cx).u(6.)).child(vacant(self.library.read(cx), cx)).into_any_element();
         };
@@ -143,7 +179,7 @@ impl Render for Pane {
         // An importing engine in use names its tables under the game's name.
         let tables = game.engine.as_ref().and_then(|engine| self.library.read(cx).import_kind(engine)).is_some();
         let meta = tables.then(|| self.table_select.clone().into_any_element());
-        let banner = banner(&game, self.trainers.read(cx), !self.settings.read(cx).prefs().no_banner, meta, cx);
+        let banner = banner(&game, self.trainers.read(cx), self.settings.read(cx).prefs().is_on(Switch::Banner), meta, cx);
         let body = self.body(&game, cheats, window, cx);
         let pane = v_flex().id("pane").size_full().overflow_y_scroll().track_scroll(&self.scroll).child(banner).child(body);
         let (scroll, was) = (self.scroll.clone(), alone(&self.scroll, cx));
@@ -163,5 +199,11 @@ impl Render for Pane {
             .child(pages("games", self.place, Axis::Vertical, pane).of(&game.id).by(px(24.)))
             .vertical_scrollbar(&self.scroll)
             .into_any_element()
+    }
+}
+
+impl Render for Pane {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.page(window, cx)
     }
 }

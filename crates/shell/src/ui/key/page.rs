@@ -239,3 +239,11 @@ pub const DROP_BUSY: Key = Key("drop-busy");
 pub const DROP_OPEN_FOR: Key = Key("drop-open-for");
 pub const DROP_ADD: Key = Key("drop-add");
 pub const DROP_REFUSED: Key = Key("drop-refused");
+
+pub const HOME_DESKTOP: Key = Key("home-desktop");
+pub const HOME_OPEN: Key = Key("home-open");
+pub const HOME_HOLD: Key = Key("home-hold");
+pub const HOME_KEY_OPEN: Key = Key("home-key-open");
+pub const HOME_KEY_BACK: Key = Key("home-key-back");
+pub const HOME_KEY_X: Key = Key("home-key-x");
+pub const HOME_KEY_Y: Key = Key("home-key-y");

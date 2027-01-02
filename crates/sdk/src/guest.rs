@@ -2,14 +2,15 @@
 //!
 //! The ABI it emits, imports from module `impulse`: `impulse_api() -> i32` (asked first), `impulse_alloc(len) -> ptr`
 //! (the host writes the request there), `impulse_call(ptr, len) -> i64` (the request in; the reply's
-//! `ptr << 32 | len` out). Host imports: `http_get(ptr, len) -> i64` (a pending result of `n` bytes: the body when
-//! `n >= 0`, else a `Reply` error of `-n` bytes), `take(ptr)` (copies the pending result out and drops it; a trap
-//! when none is pending), `log(ptr, len)`. An instance lives for one call: nothing here is freed.
+//! `ptr << 32 | len` out). Host imports: `host(ptr, len) -> i64` (a request in JSON, told by its `kind`; a pending
+//! result of `n` bytes: the raw answer when `n >= 0`, else a `Reply` error of `-n` bytes), `take(ptr)` (copies the
+//! pending result out and drops it; a trap when none is pending), `log(ptr, len)`. A module with another import or a
+//! start function is refused. An instance lives for one call: nothing here is freed.
 
 use serde::Serialize;
-use serde_json::{Map as Object, Value};
+use serde_json::{Map as Object, Value, json};
 
-use crate::wire::{Call, Error, ErrorKind, HttpRequest, Map, MapOffer, Point, Reply, Request, Title};
+use crate::wire::{Call, Error, ErrorKind, Map, MapOffer, Point, Reply, Request, Title};
 
 pub struct Context {
     /// One of the manifest's `locales`, the closest to the user's.
@@ -18,7 +19,7 @@ pub struct Context {
     pub settings: Object<String, Value>,
 }
 
-/// A maps provider. A call it does not answer is `unsupported`.
+/// What a plugin answers. A call it does not is `unsupported`.
 pub trait Provider {
     fn titles(_: &Context) -> Result<Vec<Title>, Error> {
         Err(unsupported())
@@ -29,6 +30,11 @@ pub trait Provider {
     }
 
     fn map(_: &Context, _map: &str) -> Result<Map, Error> {
+        Err(unsupported())
+    }
+
+    /// Whatever a plugin adds beyond maps.
+    fn extension(_: &Context, _input: Value) -> Result<Value, Error> {
         Err(unsupported())
     }
 }
@@ -86,6 +92,7 @@ fn answer<P: Provider>(request: Request) -> Vec<u8> {
         Call::Titles => encode(&Reply::from(P::titles(&context))),
         Call::Maps { title } => encode(&Reply::from(P::maps(&context, &title))),
         Call::Map { map } => encode(&Reply::from(P::map(&context, &map))),
+        Call::Extension { input } => encode(&Reply::from(P::extension(&context, input))),
         Call::Unknown => encode(&Reply::<()>::Error(unsupported())),
     }
 }
@@ -94,13 +101,12 @@ fn encode<T: Serialize>(reply: &Reply<T>) -> Vec<u8> {
     serde_json::to_vec(reply).unwrap_or_else(|e| format!(r#"{{"error":{{"kind":"internal","message":"reply: {e}"}}}}"#).into_bytes())
 }
 
-/// A GET on a host of the manifest's `hosts`, over https; the body of a 2xx answer. The host follows redirects,
-/// and refuses a host outside the manifest or a private address.
-pub fn http_get(url: &str) -> Result<Vec<u8>, Error> {
-    let request = serde_json::to_vec(&HttpRequest { url: url.to_owned() }).map_err(|e| Error::new(ErrorKind::Internal, e.to_string()))?;
-    let length = host::http_get(&request)?;
+/// Asks the host, by the request's `kind`; its raw answer. A call that may only compute gets `unsupported`.
+pub fn host(request: &impl Serialize) -> Result<Vec<u8>, Error> {
+    let request = serde_json::to_vec(request).map_err(|e| Error::new(ErrorKind::Internal, e.to_string()))?;
+    let length = imports::host(&request)?;
     let mut out = vec![0; length.unsigned_abs() as usize];
-    host::take(&mut out);
+    imports::take(&mut out);
     if length >= 0 {
         return Ok(out);
     }
@@ -110,9 +116,15 @@ pub fn http_get(url: &str) -> Result<Vec<u8>, Error> {
     }
 }
 
+/// A GET on a host of the manifest's `hosts`, over https; the body of a 2xx answer. The host follows redirects,
+/// and refuses a host outside the manifest or a private address.
+pub fn http_get(url: &str) -> Result<Vec<u8>, Error> {
+    host(&json!({ "kind": "http", "url": url }))
+}
+
 /// One line in the host's log, prefixed with the plugin; the host keeps a few per call.
 pub fn log(message: &str) {
-    host::log(message.as_bytes());
+    imports::log(message.as_bytes());
 }
 
 /// Web Mercator from degrees, clipping polar latitudes to the edges of the tile pyramid.
@@ -123,22 +135,22 @@ pub fn mercator(lat: f64, lng: f64) -> Point {
 }
 
 #[cfg(target_arch = "wasm32")]
-mod host {
+mod imports {
     use crate::wire::Error;
 
     #[link(wasm_import_module = "impulse")]
     unsafe extern "C" {
-        #[link_name = "http_get"]
-        fn get(ptr: *const u8, len: usize) -> i64;
+        #[link_name = "host"]
+        fn ask(ptr: *const u8, len: usize) -> i64;
         #[link_name = "take"]
         fn take_into(ptr: *mut u8);
         #[link_name = "log"]
         fn write(ptr: *const u8, len: usize);
     }
 
-    pub fn http_get(request: &[u8]) -> Result<i64, Error> {
+    pub fn host(request: &[u8]) -> Result<i64, Error> {
         // SAFETY: the host reads `request` within this call only.
-        Ok(unsafe { get(request.as_ptr(), request.len()) })
+        Ok(unsafe { ask(request.as_ptr(), request.len()) })
     }
 
     pub fn take(out: &mut [u8]) {
@@ -154,10 +166,10 @@ mod host {
 
 /// Outside a module there is no host: a provider's logic still runs in native tests.
 #[cfg(not(target_arch = "wasm32"))]
-mod host {
+mod imports {
     use crate::wire::{Error, ErrorKind};
 
-    pub fn http_get(_: &[u8]) -> Result<i64, Error> {
+    pub fn host(_: &[u8]) -> Result<i64, Error> {
         Err(Error::new(ErrorKind::Unsupported, "no host outside a plugin"))
     }
 
@@ -196,6 +208,10 @@ mod tests {
         fn titles(context: &Context) -> Result<Vec<Title>, Error> {
             Ok(vec![Title { id: "t".into(), name: context.locale.clone(), stores: Vec::new() }])
         }
+
+        fn extension(context: &Context, input: Value) -> Result<Value, Error> {
+            Ok(json!([context.locale, input]))
+        }
     }
 
     #[test]
@@ -205,7 +221,15 @@ mod tests {
             serde_json::from_slice::<Value>(&answer::<Maps>(serde_json::from_str(&request).unwrap())).unwrap()
         };
         assert_eq!(ask(r#"{"kind": "titles"}"#)["ok"][0]["name"], "fr");
+        assert_eq!(ask(r#"{"kind": "extension", "input": {"a": 1}}"#)["ok"], json!(["fr", {"a": 1}]));
         assert_eq!(ask(r#"{"kind": "map", "map": "m"}"#)["error"]["kind"], "unsupported");
         assert_eq!(ask(r#"{"kind": "heatmap"}"#)["error"]["kind"], "unsupported");
+    }
+
+    #[test]
+    fn outside_a_module_every_request_is_unsupported() {
+        for asked in [host(&json!({ "kind": "topic" })), http_get("https://a.example")] {
+            assert_eq!(asked.unwrap_err().kind, ErrorKind::Unsupported);
+        }
     }
 }

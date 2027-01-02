@@ -1,6 +1,8 @@
 //! How docks look: the frame around a dock's content, its settings' cog, the toolbar of toggles, and the window's mouse
 //! while one is moved or sized.
 
+use std::rc::Rc;
+
 use gpui_kit::{
     AnyElement, App, Bounds, CursorStyle, DispatchPhase, Div, Entity, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Role as Aria, SharedString, Size, Stateful, Window, base::ElementExt as _, canvas, component::h_flex, div,
@@ -8,11 +10,11 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Radius, Text, tokens,
-    widgets::{Press, WithTip, control, genie, icon, icon_button, text},
+    widgets::{Press, WithTip, clipped, control, genie, icon, icon_button, text},
 };
 
 use super::{
-    Docks, Spec,
+    Behaviour, Docks, Spec, Title,
     tweaks::{Tweaks, cog},
 };
 use crate::ui::{assets::Icon, floating, key, text::t};
@@ -34,60 +36,63 @@ pub struct Docked {
 
 /// The docks back to front, each around what `hold` gives it. One that shows no more, or holds nothing, goes into its
 /// toggle.
-pub fn frame(docks: &Entity<Docks>, hold: impl Fn(&'static Spec, &App) -> Option<Docked>, window: &mut Window, cx: &mut App) -> Vec<Div> {
+pub fn frame(docks: &Entity<Docks>, hold: impl Fn(&Spec, &App) -> Option<Docked>, window: &mut Window, cx: &mut App) -> Vec<Div> {
     let (screen, stacked) = (window.viewport_size(), docks.read(cx).stacked());
-    let framed = |spec: &'static Spec| {
+    let framed = |spec: Rc<Spec>| {
         let state = docks.read(cx);
-        let (bounds, toggle) = (state.bounds(spec, screen), state.toggles.get(spec.id).copied());
-        let docked = state.is_shown(spec).then(|| hold(spec, cx)).flatten();
-        let Some(genie) = genie(spec.id, docked.is_some(), toggle, window, cx) else {
-            docks.update(cx, |docks, _| docks.gone(spec));
+        let (bounds, toggle) = (state.bounds(&spec, screen), state.toggles.get(&spec.id).copied());
+        let docked = state.is_shown(&spec).then(|| hold(&spec, cx)).flatten();
+        let Some(genie) = genie(spec.id.clone(), docked.is_some(), toggle, window, cx) else {
+            docks.update(cx, |docks, _| docks.gone(&spec));
             return None;
         };
-        let dock = docked.map(|docked| framed(docks, spec, docked, bounds.size, cx));
+        let dock = docked.map(|docked| framed(docks, &spec, docked, bounds.size, cx));
         let place = div().absolute().left(bounds.origin.x).top(bounds.origin.y).w(bounds.size.width);
         Some(place.child(genie.draws(dock.map_or_else(|| div().into_any_element(), IntoElement::into_any_element))))
     };
     stacked.into_iter().filter_map(framed).collect()
 }
 
-fn framed(docks: &Entity<Docks>, spec: &'static Spec, Docked { content, tweaks }: Docked, size: Size<Pixels>, cx: &App) -> Stateful<Div> {
+fn framed(docks: &Entity<Docks>, spec: &Rc<Spec>, Docked { content, tweaks }: Docked, size: Size<Pixels>, cx: &App) -> Stateful<Div> {
+    let Behaviour { smallest, body_moves, fits, .. } = spec.behaviour;
     let full = docks.read(cx).is_full(spec);
-    let raise = docks.clone();
+    let (raise, pressed) = (docks.clone(), spec.clone());
     floating(cx)
-        .id(spec.id)
+        .id(spec.id.clone())
         .occlude()
         .relative()
         .w_full()
-        .map(|frame| if spec.fits { frame.max_h(size.height) } else { frame.h(size.height) })
+        .map(|frame| if fits { frame.max_h(size.height) } else { frame.h(size.height) })
         .overflow_hidden()
         .flex()
         .flex_col()
         .child(header(docks, spec, full, tweaks, cx))
         .child(
             div()
-                .when(!spec.fits, |body| body.flex_1().min_h_0())
+                .when(!fits, |body| body.flex_1().min_h_0())
                 .overflow_hidden()
-                .when(spec.body_moves, |body| body.on_mouse_down(MouseButton::Left, grab(docks, spec, false)))
+                .when(body_moves, |body| body.on_mouse_down(MouseButton::Left, grab(docks, spec, false)))
                 .child(content),
         )
-        .when(spec.smallest.is_some() && !full, |frame| frame.child(grip(docks, spec)))
+        .when(smallest.is_some() && !full, |frame| frame.child(grip(docks, spec)))
         // Last and not blocking: over the dock's own parts, under a popup or a dock above, which keep their press from it.
-        .child(div().absolute().inset_0().capture_any_mouse_down(move |_, _, cx| raise.update(cx, |docks, cx| docks.raise(spec, cx))))
+        .child(div().absolute().inset_0().capture_any_mouse_down(move |_, _, cx| raise.update(cx, |docks, cx| docks.raise(&pressed, cx))))
 }
 
 /// The dock's name, by which it moves, with its buttons.
-fn header(docks: &Entity<Docks>, spec: &'static Spec, full: bool, tweaks: Option<Tweaks>, cx: &App) -> Stateful<Div> {
+fn header(docks: &Entity<Docks>, spec: &Rc<Spec>, full: bool, tweaks: Option<Tweaks>, cx: &App) -> Stateful<Div> {
     let tk = tokens(cx);
-    let hide = docks.clone();
-    let fill = spec.full.map(|_| {
+    let fill = spec.behaviour.full.map(|_| {
         let (name, glyph) = match full {
             true => (key::OVERLAY_DOCK_RESTORE, Icon::Shrink),
             false => (key::OVERLAY_DOCK_FULL, Icon::Expand),
         };
-        let docks = docks.clone();
-        header_button("full", t(cx, name), glyph, cx).on_press(move |_, _, cx| docks.update(cx, |docks, cx| docks.toggle_full(spec, cx)))
+        let (docks, spec) = (docks.clone(), spec.clone());
+        header_button("full", t(cx, name), glyph, cx).on_press(move |_, _, cx| docks.update(cx, |docks, cx| docks.toggle_full(&spec, cx)))
     });
+    let title = spec.title.text(cx);
+    let hide = crate::ui::text::tf(cx, key::OVERLAY_DOCK_HIDE, &[("dock", i18n::Arg::Str(&title))]);
+    let menu = docks.read(cx).bodies.get(&spec.id).map(|part| part.menu(cx));
     h_flex()
         .id("header")
         .h(px(HEADER))
@@ -98,19 +103,24 @@ fn header(docks: &Entity<Docks>, spec: &'static Spec, full: bool, tweaks: Option
         .border_b_1()
         .border_color(tk.color.stroke_1)
         .on_mouse_down(MouseButton::Left, grab(docks, spec, false))
-        .child(div().size(px(7.)).flex_none().bg(tk.color.accent.base))
-        .child(text(Text::Label, t(cx, spec.title), cx).text_color(tk.color.text_1))
+        .child(spec.mark(16., 13., tk.color.text_2))
+        .map(|header| match spec.title {
+            Title::Ours(_) => header.child(text(Text::Label, title, cx).text_color(tk.color.text_1)),
+            Title::Said(_) => header.child(clipped("title", Text::Label, title).min_w_0().text_color(tk.color.text_1)),
+        })
         .child(div().flex_1())
         .children(tweaks.map(|tweaks| cog(docks, spec, tweaks, cx)))
         .children(fill)
-        .when(!spec.bare, |header| {
-            let close = header_button("close", t(cx, key::CLOSE), Icon::Close, cx);
-            header.child(close.on_press(move |_, _, cx| hide.update(cx, |docks, cx| docks.hide(spec, cx))))
+        .children(menu)
+        .when(!spec.behaviour.bare, |header| {
+            let (docks, spec) = (docks.clone(), spec.clone());
+            let close = header_button("close", hide, Icon::Close, cx);
+            header.child(close.on_press(move |_, _, cx| docks.update(cx, |docks, cx| docks.hide(&spec, cx))))
         })
 }
 
 /// The corner that sizes the dock. Occluding, it keeps its press from a body that moves the dock.
-fn grip(docks: &Entity<Docks>, spec: &'static Spec) -> Stateful<Div> {
+fn grip(docks: &Entity<Docks>, spec: &Rc<Spec>) -> Stateful<Div> {
     div()
         .id("grip")
         .occlude()
@@ -123,11 +133,11 @@ fn grip(docks: &Entity<Docks>, spec: &'static Spec) -> Stateful<Div> {
 }
 
 /// A press that moves the dock from here on, or sizes it.
-fn grab(docks: &Entity<Docks>, spec: &'static Spec, resize: bool) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
-    let docks = docks.clone();
+fn grab(docks: &Entity<Docks>, spec: &Rc<Spec>, resize: bool) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+    let (docks, spec) = (docks.clone(), spec.clone());
     move |event, window, cx| {
         let screen = window.viewport_size();
-        docks.update(cx, |docks, cx| docks.grab(spec, resize, event.position, screen, cx));
+        docks.update(cx, |docks, cx| docks.grab(&spec, resize, event.position, screen, cx));
     }
 }
 
@@ -160,43 +170,45 @@ pub fn bar_button(id: &'static str, name: SharedString, glyph: Icon, cx: &App) -
     icon_button(id, name, icon(glyph.path(), 14., tk.color.text_3), TOGGLE - 2., cx).rounded((tk.radius(Radius::Base) - px(1.)).max(px(0.)))
 }
 
-/// One dock toggle per dock; `usable` says which may show for what is open.
-pub fn toggles(docks: &Entity<Docks>, cx: &App, usable: impl Fn(&Spec) -> bool) -> Vec<Div> {
-    let tk = tokens(cx);
+/// One dock toggle per dock, ours and the plugins'; `usable` says which may show for what is open.
+pub fn toggles(docks: &Entity<Docks>, cx: &App, usable: impl Fn(&Spec) -> bool) -> [Vec<Div>; 2] {
     let state = docks.read(cx);
+    let (ours, plugins) = state.specs.split_at(state.ours);
+    let shown = |specs: &[Rc<Spec>]| {
+        let toggled = specs.iter().filter(|spec| !spec.behaviour.bare);
+        toggled.map(|spec| toggle(docks, spec, usable(spec), state.is_shown(spec), cx)).collect()
+    };
+    [shown(ours), state.picker(docks, cx).map_or_else(|| shown(plugins), |menu| vec![menu])]
+}
+
+fn toggle(docks: &Entity<Docks>, spec: &Rc<Spec>, usable: bool, shown: bool, cx: &App) -> Div {
+    let tk = tokens(cx);
     let inside = (tk.radius(Radius::Base) - px(1.)).max(px(0.));
     let hover = tk.color.hover;
-    state
-        .specs
-        .iter()
-        .copied()
-        .filter(|spec| !spec.bare)
-        .map(|spec| {
-            let (usable, shown) = (usable(spec), state.is_shown(spec));
-            let (docks, place) = (docks.clone(), docks.clone());
-            let color = match (usable, shown) {
-                (false, _) => tk.color.text_4,
-                (true, true) => tk.color.accent.ink,
-                (true, false) => tk.color.text_3,
-            };
-            let inner = div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(inside)
-                .when(usable, |inner| inner.hover(move |style| style.bg(hover)))
-                .child(icon(spec.icon.path(), 17., color));
-            let face = div().id(spec.id).size_full().rounded(inside).cursor_pointer().child(inner);
-            let toggle = control(face, Aria::Button, t(cx, spec.title), cx)
-                .aria_toggled((usable && shown).into())
-                .on_press_unless(!usable, move |_, _, cx| docks.update(cx, |docks, cx| docks.toggle(spec, cx)))
-                .tipped();
-            bar_slot(usable && shown, cx)
-                .child(toggle)
-                .on_prepaint(move |bounds, _, cx| place.update(cx, |docks, _| _ = docks.toggles.insert(spec.id, bounds)))
-        })
-        .collect()
+    let (docks, place) = (docks.clone(), docks.clone());
+    let (spec, id) = (spec.clone(), spec.id.clone());
+    let color = match (usable, shown) {
+        (false, _) => tk.color.text_4,
+        (true, true) => tk.color.accent.ink,
+        (true, false) => tk.color.text_3,
+    };
+    let inner = div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(inside)
+        .when(usable, |inner| inner.hover(move |style| style.bg(hover)))
+        .child(spec.mark(20., 17., color).into_any_element());
+    let face = div().id(id.clone()).size_full().rounded(inside).cursor_pointer().child(inner);
+    let toggle = control(face, Aria::Button, spec.name(cx), cx)
+        .aria_toggled((usable && shown).into())
+        .on_press_unless(!usable, move |_, _, cx| docks.update(cx, |docks, cx| docks.toggle(&spec, cx)))
+        .tipped();
+    bar_slot(usable && shown, cx)
+        .flex_none()
+        .child(toggle)
+        .on_prepaint(move |bounds, _, cx| place.update(cx, |docks, _| _ = docks.toggles.insert(id.clone(), bounds)))
 }
 
 /// On the window, not an element: a moved or sized dock follows the pointer past its own edges.

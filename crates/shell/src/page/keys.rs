@@ -35,17 +35,24 @@ impl Page {
     /// whatever has the focus (a key nobody binds reaches no element then); else not over the game, a dialog or a tour.
     pub(super) fn keys(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
+        // One that closed a dialog comes here after the dialog is gone, with the action it was.
+        let escape = keystroke.key == "escape" && !keystroke.modifiers.modified() && event.action.is_none();
+        if escape && !self.covered(window, cx) && self.home.update(cx, |home, cx| home.escape(window, cx)) {
+            return;
+        }
         let control = keystroke.modifiers == Modifiers::control();
         let help = keystroke.key == "f1" && !keystroke.modifiers.modified();
         let (search, filter) = (control && keystroke.key == "k", control && keystroke.key == "f");
         if filter && self.settings_view.read(cx).on_top(cx) {
             return self.settings_view.update(cx, |view, cx| view.find(window, cx));
         }
-        if !(search || filter || help) || self.covered(window, cx) {
+        if !(search || filter || help) || self.covered(window, cx) || filter && self.home.read(cx).up(cx).is_some() {
             return;
         }
         if search {
-            self.search.update(cx, |search, cx| search.open(window, cx));
+            // Providers can read this page once its keystroke callback releases it.
+            let palette = self.search.clone();
+            window.defer(cx, move |window, cx| palette.update(cx, |search, cx| search.open(window, cx)));
         } else if filter {
             self.cheat_list.update(cx, |list, cx| list.find(window, cx));
         } else {

@@ -100,6 +100,7 @@ pub struct Hud {
     nearby: Entity<NearbyToast>,
     track: Entity<TrackStrip>,
     keys: Entity<KeysBar>,
+    world: Entity<WorldPins>,
     // The HUD window over the game while Impulse is behind it.
     _glance: Entity<Glance>,
     // PIN HERE's shots hide its layers.
@@ -129,7 +130,7 @@ impl Hud {
         let minimap = cx.new(|cx| Minimap::new(live_map.clone(), cx));
         let nearby = cx.new(|cx| NearbyToast::new(maps.clone(), layer.clone(), true, cx));
         let track = cx.new(|cx| TrackStrip::new(maps.clone(), layer.clone(), true, cx));
-        let keys = cx.new(|cx| KeysBar::new(world, true, cx));
+        let keys = cx.new(|cx| KeysBar::new(world.clone(), true, cx));
         let warning = cx.new(|_| Warning::new(settings.clone()));
         let gear = Gear::new(&hotkeys, cx);
         let look = cx.new(|cx| map::Look::new(layer.clone(), &game_camera, &settings, cx)).into();
@@ -163,6 +164,7 @@ impl Hud {
             nearby,
             track,
             keys,
+            world,
             _glance: glance,
             in_game,
             warning,
@@ -181,7 +183,8 @@ impl Hud {
 
     fn watch(&self, picker: &Entity<GamePicker>, window: &mut Window, cx: &mut Context<Self>) {
         redraw_on(&[&self.trainers, &self.runs, &self.hotkeys, &self.cheat_list, &self.map], cx);
-        // The focus must not stay in a gone dialog or editor.
+        // A dock can disappear with focus. Let the root handle the loss first.
+        cx.on_focus_lost(window, |_, window, cx| cx.defer_in(window, |hud, window, cx| hud.refocus(window, cx))).detach();
         cx.subscribe_in(&self.warning, window, |hud, _, _: &Closed, window, cx| hud.refocus(window, cx)).detach();
         cx.subscribe_in(&self.ask, window, |hud, _, _: &AskClosed, window, cx| hud.refocus(window, cx)).detach();
         cx.subscribe_in(&self.cheat_list, window, |hud, _, _: &EditorClosed, window, cx| hud.refocus(window, cx)).detach();
@@ -254,8 +257,7 @@ impl Hud {
             Global::ZoomIn => self.maps.update(cx, |maps, cx| maps.zoom_minimap(ZOOM_STEP, cx)),
             Global::ZoomOut => self.maps.update(cx, |maps, cx| maps.zoom_minimap(-ZOOM_STEP, cx)),
             Global::Pins => self.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.world.on = !prefs.world.on, cx)),
-            Global::PinHere => self.pin_here(false, cx),
-            Global::PinShot => self.pin_here(true, cx),
+            Global::PinHere | Global::PinShot => self.pin_here(global == Global::PinShot, cx),
             Global::MarkNearby => self.maps.update(cx, |maps, cx| maps.mark_nearby(cx)),
             // Taken now, as the toast may go before the map opens.
             Global::ShowNearby => {
@@ -266,7 +268,7 @@ impl Hud {
             Global::TeleportNearby => self.maps.update(cx, |maps, cx| maps.teleport_nearby(cx)),
             Global::TeleportBack => self.maps.update(cx, |maps, cx| maps.teleport_back(cx)),
             Global::TrackNext => self.maps.update(cx, |maps, cx| maps.track_next(cx)),
-            _ => {}
+            _ => self.world.update(cx, |pins, cx| pins.press(global, cx)),
         }
     }
 

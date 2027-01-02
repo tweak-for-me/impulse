@@ -24,7 +24,7 @@ pub use start::{Blocked, Elevation, HandOver, Hosted, Intent, Pending, Solo, pro
 use start::{Opening, Programs, Resume, Seen};
 pub use tracker::{Fix, Lease, Tracked, Tracker, Turned};
 use view::Clock;
-pub use view::{Ask, AskClosed, busy, ended_callout, play_note, run_button, run_note, session_panel};
+pub use view::{Ask, AskClosed, busy, ended_callout, play_note, run_button, run_line, run_note, session_panel};
 
 use crate::{
     library::{Library, LibraryEvent},
@@ -214,8 +214,24 @@ pub struct Runs {
     programs: Programs,
 }
 
+/// A trainer's run as it was committed, once each way, with what `RunEvent` leaves out. A start that never went live tells
+/// nothing.
+pub enum RunFact {
+    Live {
+        run: RunId,
+        game: GameId,
+    },
+    /// `failed`: with an error, not by STOP or with its game.
+    Ended {
+        run: RunId,
+        game: GameId,
+        failed: bool,
+    },
+}
+
 impl EventEmitter<GameEvent> for Runs {}
 impl EventEmitter<RunEvent> for Runs {}
+impl EventEmitter<RunFact> for Runs {}
 
 impl Runs {
     pub fn new(

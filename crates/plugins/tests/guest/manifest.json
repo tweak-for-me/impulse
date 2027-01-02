@@ -2,7 +2,7 @@
   "id": "test-guest",
   "name": "Test guest",
   "version": "1.0.0",
-  "api": 1,
+  "api": 2,
   "kind": "maps",
   "module": "impulse_test_guest.wasm",
   "hosts": ["*.tiles.example.com", "tiles.example.com"],

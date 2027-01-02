@@ -22,7 +22,7 @@ use ureq::{
 };
 use url::{Host, Url};
 
-pub use guarded::{Refused, guarded, guarded_chunks};
+pub use guarded::{Refused, TooLong, guarded, guarded_chunks, guarded_since};
 pub use proxy::{Proxied, set_proxy};
 
 // Public CDNs send no CORS headers, so the null-origin bridge cannot read them.
@@ -73,8 +73,13 @@ impl Response {
         let named = |name| header(name).map(|v| format!("{name} {v}"));
         let edge = if status < 400 { Vec::new() } else { ["server", "cf-ray", "cf-cache-status"].into_iter().filter_map(named).collect() };
         let seconds = |name| header(name).and_then(|v| v.trim().parse::<u64>().ok());
+        let after = || {
+            let when = chrono::DateTime::parse_from_rfc2822(header("retry-after")?).ok()?.timestamp();
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+            Some(Duration::from_secs(when.try_into().unwrap_or(0)).saturating_sub(now))
+        };
         let wait = match status {
-            403 | 429 => seconds("retry-after").map(Duration::from_secs).or_else(|| {
+            403 | 429 => seconds("retry-after").map(Duration::from_secs).or_else(after).or_else(|| {
                 let reset = seconds("x-ratelimit-reset").filter(|_| seconds("x-ratelimit-remaining") == Some(0))?;
                 let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
                 Some(Duration::from_secs(reset).saturating_sub(now))
@@ -99,6 +104,14 @@ fn ask(url: &Url) -> RequestBuilder<WithoutBody> {
     match (NAMED.get(), url.host_str()) {
         (Some((domain, agent)), Some(host)) if under(host, domain) => request.header("User-Agent", agent),
         _ => request,
+    }
+}
+
+/// `request` made conditional by `etag`, as `Response` gives it.
+fn since(request: RequestBuilder<WithoutBody>, etag: Option<&str>) -> RequestBuilder<WithoutBody> {
+    match etag.and_then(|tag| HeaderValue::from_str(&format!("\"{tag}\"")).ok()) {
+        Some(tag) => request.header("If-None-Match", tag),
+        None => request,
     }
 }
 
@@ -239,7 +252,6 @@ fn send(url: &str, etag: Option<&str>, bare: bool) -> Result<(Url, Answer)> {
         "http" if plain && loopback(hop) => Ok(()),
         scheme => bail!("{} over {scheme} refused", hop.host_str().unwrap_or_default()),
     };
-    let if_none_match = etag.and_then(|tag| HeaderValue::from_str(&format!("\"{tag}\"")).ok());
     follow(first, check, |hop, first| {
         let none = || AutoHeaderValue::None;
         let request = if bare {
@@ -247,10 +259,7 @@ fn send(url: &str, etag: Option<&str>, bare: bool) -> Result<(Url, Answer)> {
         } else {
             ask(hop)
         };
-        match if_none_match.as_ref().filter(|_| first) {
-            Some(tag) => request.header("If-None-Match", tag).call(),
-            None => request.call(),
-        }
+        since(request, etag.filter(|_| first)).call()
     })
 }
 
@@ -372,6 +381,9 @@ mod tests {
         };
         assert_eq!(refused(b"HTTP/1.1 429 Too Many\r\nRetry-After: 120\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), (429, Some(2)));
         let reset = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() + 600;
+        let date = chrono::DateTime::from_timestamp(reset as i64, 0).unwrap().format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+        let later = format!("HTTP/1.1 429 Too Many\r\nRetry-After: {date}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        assert_eq!(refused(later.as_bytes()), (429, Some(10)));
         let spent = format!(
             "HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: {reset}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         );

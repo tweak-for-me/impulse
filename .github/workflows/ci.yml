@@ -64,5 +64,8 @@ jobs:
           workspaces: impulse
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
+      - name: Test the JavaScript bridge
+        run: node --test crates/plugins/quickjs/test.mjs
+
       - name: Test
-        run: cargo test --quiet -p checks -p updater -p wiki
+        run: cargo test --quiet -p checks -p updater -p wiki -p model -p sdk -p plugins -p client

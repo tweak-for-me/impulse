@@ -1,12 +1,12 @@
 //! The gallery of how a pin may look in the game.
 
 use client::map::world::{Settings, Style};
-use gpui_kit::{App, Div, Window, component::v_flex, div, prelude::*, px};
+use gpui_kit::{App, Context, Div, Window, component::v_flex, div, prelude::*, px};
 use i18n::Key;
 use model::Solid;
 use tweak_ui::{
     Radius, tokens,
-    widgets::{RadioGroup, RadioLook, radio_group},
+    widgets::{Dropdown, MenuEvent, RadioGroup, RadioLook, radio_group},
 };
 
 use super::{
@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     map::markers::{Detail, DrawnPin, GroupIcon, Label, LabelAt, Marker, WorldMarker, WorldPin, lightened},
-    ui::{key, text::t, tweaks::titled},
+    ui::{key, select::select_face, text::t, tweaks::titled},
 };
 
 /// Room for the highest.
@@ -49,6 +49,34 @@ fn tile(drawn: DrawnPin, window: &Window, cx: &App) -> Div {
 }
 
 impl Pins {
+    pub(super) fn packs(&self, cx: &Context<Self>) -> Option<Div> {
+        let (names, at) = self.settings.read(cx).pin_choices();
+        if names.len() < 2 {
+            return None;
+        }
+        let (settings, snapshot) = (self.settings.clone(), names.clone());
+        let pick = move |index, cx: &mut App| settings.update(cx, |s, cx| s.pick_pins(&snapshot, index, cx));
+        let title = t(cx, key::WORLD_STYLE);
+        let tk = tokens(cx);
+        let block = v_flex().gap(tk.u(1.)).pb(tk.u(1.)).child(titled(key::WORLD_STYLE, None, cx));
+        if names.len() <= 5 {
+            return Some(block.child(radio_group("world-pack", title, names.iter().cloned(), at, move |i, _, cx| pick(i, cx))));
+        }
+        let pins = cx.weak_entity();
+        let event = move |event, _: &mut Window, cx: &mut App| {
+            pins.update(cx, |pins, cx| {
+                pins.choosing = matches!(event, MenuEvent::Open(true));
+                if let MenuEvent::Pick(at) = event {
+                    pick(at, cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        };
+        let face = |label| select_face("world-pack", label, cx).w_full();
+        Some(block.child(Dropdown::windowed(face, title, names.clone(), at, tk.px(320.), event).open(self.choosing)))
+    }
+
     pub(super) fn styles(&mut self, now: Settings, window: &Window, cx: &App) -> RadioGroup {
         let board = self.board.read(cx);
         let (fill, face, _) = examples(board).first().copied().unwrap_or((FILL, None, ""));

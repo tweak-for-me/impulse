@@ -8,7 +8,7 @@ use smallvec::SmallVec;
 
 use super::{
     super::{GroupIcon, Images, Marker},
-    Backing, Detail, Label, LabelAt, LabelPart, Template, WorldMarker, head,
+    Backing, Detail, Label, LabelAt, LabelPart, WorldMarker,
     label::{DETAIL, INSET, flag_height},
     plate_height,
 };
@@ -69,7 +69,7 @@ impl Images {
         let &WorldPin { style, detail, marker, icon, count, ref label } = pin;
         let world = WorldMarker::Pin(style, detail);
         let Some(image) = self.world_marker(marker, icon, world, scale, cx) else { return DrawnPin::default() };
-        let [half, up] = head(style, detail).map(|side| side * scale);
+        let [half, up] = self.head(style, detail).map(|side| side * scale);
         let at = LabelAt::of(style);
         let count = self.count(count, scale, cx).map(|count| {
             let ([width, height], beyond) = (count.size(), half + COUNT[0] * scale);
@@ -81,8 +81,8 @@ impl Images {
             LabelAt::Above => self.label_above(label, -image.at[1], scale, cx),
             LabelAt::Beside => {
                 // A smaller marker has a smaller flag.
-                let share = (half / (head(style, Detail::Full)[0] * scale)).min(1.);
-                let right = Template::of(world).right() * scale;
+                let share = (half / (self.head(style, Detail::Full)[0] * scale)).min(1.);
+                let right = self.template(world).right() * scale;
                 self.label_beside(label, marker.fill, [right, -up], scale * share, cx)
             }
         });

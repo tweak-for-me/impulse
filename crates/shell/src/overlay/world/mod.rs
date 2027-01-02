@@ -16,7 +16,7 @@ use gpui_kit::{App, Context, Entity, Task};
 use model::{CanvasEvent, Frame, Map, Projection};
 
 use super::{
-    Layer, LetGo, Playing, Pressed,
+    Layer, LetGo, Playing,
     camera::{GameCamera, WorldOpened},
     cards::notes::Notes,
     in_game::{InGame, InGameEvent, WHEEL_LAYER},
@@ -123,7 +123,13 @@ impl WorldPins {
         .detach();
         cx.subscribe(runs, |pins, _, _: &GameEvent, cx| pins.sync_activation(cx)).detach();
         cx.observe(&live, |pins, _, cx| pins.sync_activation(cx)).detach();
-        cx.observe(settings, |pins, _, cx| pins.sync_activation(cx)).detach();
+        cx.observe(settings, |pins, _, cx| {
+            pins.sync_activation(cx);
+            if pins.drawing.is_some() {
+                pins.tick(true, cx);
+            }
+        })
+        .detach();
         cx.subscribe(layer, |pins, _, playing: &Playing, cx| {
             if !matches!(playing, Playing::Front(_)) {
                 pins.cancel(cx);
@@ -131,7 +137,6 @@ impl WorldPins {
             }
         })
         .detach();
-        cx.subscribe(layer, |pins, _, &Pressed(action), cx| pins.press(action, cx)).detach();
         cx.subscribe(layer, |pins, _, &LetGo { acts }, cx| pins.release_wheel(acts, cx)).detach();
         cx.observe(layer, |pins, _, cx| pins.show(false, cx)).detach();
         cx.subscribe(layer, |pins, _, _: &model::Modifiers, cx| {
@@ -253,7 +258,7 @@ impl WorldPins {
         self.redraw = held && self.wheel().is_none();
     }
 
-    fn press(&mut self, action: Global, cx: &mut Context<Self>) {
+    pub(super) fn press(&mut self, action: Global, cx: &mut Context<Self>) {
         let game = &self.game;
         match action {
             Global::PinThere if self.interaction.aiming() => self.interaction.end_aim(),

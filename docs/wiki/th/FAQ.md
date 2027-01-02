@@ -167,7 +167,7 @@ Impulse ไม่ได้สร้างเทรนเนอร์เอง �
 
 <details>
 <summary>ปลั๊กอินคืออะไร? หาได้จากที่ไหน?</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 ปลั๊กอินช่วยเพิ่มแหล่งเนื้อหา [Impulse Maps Extended](Plugins.md) เพิ่มแผนที่จาก MapGenie การรองรับปลั๊กอินยังอยู่ในช่วงอัลฟา
 

@@ -56,7 +56,7 @@ use crate::{
     },
 };
 use board::{Board, BoardEvent};
-pub use board::{MapChange, Spot};
+pub use board::{Found, MapChange, Spot};
 use card::Card;
 pub use keys::bind_keys;
 use keys::{CONTEXT, CloseMap, FindPlace, NextMedia, PreviousMedia, TogglePins, ToggleSidebar};
@@ -266,6 +266,7 @@ impl MapView {
             | MapsEvent::Pinned { .. }
             | MapsEvent::Unplaced
             | MapsEvent::Tied
+            | MapsEvent::Titled
             | MapsEvent::TieStep
             | MapsEvent::Edited => {}
         }

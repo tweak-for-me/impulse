@@ -5,9 +5,11 @@ mod artwork;
 mod commands;
 mod compose;
 mod decor;
+mod extensions;
 mod header;
 mod hero;
 mod keys;
+mod layers;
 mod list;
 mod notices;
 mod owners;
@@ -32,6 +34,7 @@ use crate::{
     drop::Drops,
     first_run::FirstRunView,
     help::Help,
+    home::Home,
     library::{Sidebar, sidebar_edge},
     log_view::LogView,
     map::MapView,
@@ -51,6 +54,8 @@ use pane::Pane;
 
 pub struct Page {
     owners: Owners,
+    extensions: extensions::Extensions,
+    home: Entity<Home>,
     notices: Notices,
     artwork: artwork::Backdrop,
     first_run: Entity<FirstRunView>,
@@ -146,6 +151,11 @@ impl Render for Page {
                 .into_any_element();
         }
         let covered = self.log.read(cx).is_open();
+        let home = self.home.read(cx);
+        let (up, far) = (home.up(cx).is_some(), home.is_far(cx));
+        if far && !covered {
+            return v_flex().relative().size_full().child(self.home.clone()).into_any_element();
+        }
         v_flex()
             .relative()
             .size_full()
@@ -155,12 +165,17 @@ impl Render for Page {
                     .flex_1()
                     .min_h_0()
                     .items_start()
-                    .child(
-                        self.sidebar.clone().cached(StyleRefinement::default().w(px(self.sidebar.read(cx).width(cx))).h_full().flex_none()),
-                    )
-                    .child(self.pane.clone().cached(StyleRefinement::default().flex_1().min_w_0().h_full()))
-                    // After the pane, whose hitboxes would cover it.
-                    .children(sidebar_edge(&self.sidebar, cx))
+                    .when(up, |body| body.child(self.home.clone()))
+                    .when(!up, |body| {
+                        body.child(
+                            self.sidebar
+                                .clone()
+                                .cached(StyleRefinement::default().w(px(self.sidebar.read(cx).width(cx))).h_full().flex_none()),
+                        )
+                        .child(self.pane.clone().cached(StyleRefinement::default().flex_1().min_w_0().h_full()))
+                        // After the pane, whose hitboxes would cover it.
+                        .children(sidebar_edge(&self.sidebar, cx))
+                    })
                     .when(covered, |body| body.child(div().occlude().absolute().top_0().left_0().size_full().child(self.log.clone()))),
             )
             .child(self.status_bar(cx))

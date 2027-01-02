@@ -17,6 +17,7 @@ drive = { path = "crates/drive" }
 fetch = { path = "crates/fetch" }
 firewall = { path = "crates/firewall" }
 foreground = { path = "crates/foreground" }
+gamepad = { path = "crates/gamepad" }
 hidden = { path = "crates/hidden" }
 i18n = { path = "crates/i18n" }
 journal = { path = "crates/journal" }
@@ -29,11 +30,13 @@ overlay = { path = "crates/overlay" }
 overlay-gpu = { path = "../impulse-overlay/crates/gpu" }
 overlay-sdk = { path = "../impulse-overlay/crates/sdk", default-features = false, features = ["inside", "over"] }
 overlay-shader = { path = "../impulse-overlay/crates/shader" }
+overlay-types = { path = "../impulse-overlay/crates/types" }
 overlay-window = { path = "../impulse-overlay/crates/window" }
 pe = { path = "crates/pe" }
 plugins = { path = "crates/plugins" }
 remote = { path = "crates/remote" }
 sdk = { path = "crates/sdk" }
+shaders = { path = "crates/shaders" }
 shell = { path = "crates/shell" }
 sound = { path = "crates/sound" }
 tables = { path = "crates/tables" }
@@ -77,9 +80,11 @@ if-addrs = "0.15"
 image = { version = "0.25", default-features = false }
 log = "0.4"
 markdown = "1.0.0"
+notify = "9"
 # GPUI's locks: a panic while one is held does not poison it.
 parking_lot = "0.12"
 raw-window-handle = "0.6"
+regex = "1"
 # GPUI's version: My icons' SVGs are drawn at a size of our choosing.
 resvg = { version = "0.49", default-features = false }
 rustc-hash = "2"
@@ -87,11 +92,13 @@ qrcodegen = "1.8"
 # rustls' version: one crypto stack.
 ring = { version = "0.17", default-features = false }
 roxmltree = "0.21"
+svgtypes = "0.16"
 rusty-leveldb = "4.0.2"
 semver = "1"
 serde = "1"
 serde-saphyr = "1.3"
 proc-macro2 = "1"
+serde_ignored = "0.1"
 serde_json = "1"
 sha2 = "0.10"
 # GPUI's version.
@@ -106,7 +113,7 @@ unic-langid = "0.9"
 ureq = "3.5.2"
 url = "2"
 uuid = "1"
-wasmi = { version = "2.0.1", default-features = false }
+wasmi = { version = "2.0.6", default-features = false }
 wat = "1.263"
 webview2-com = "0.39"
 windows = "0.62"
@@ -158,6 +165,11 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 2
 debug = false
+
+# With debug assertions its interpreter takes a far slower path.
+[profile.dev.package.wasmi]
+opt-level = 3
+debug-assertions = false
 
 # Whole-program inlining across crates: faster and smaller, for a longer build.
 [profile.release]

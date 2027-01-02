@@ -30,7 +30,7 @@ impl Hotkeys {
         let again = self.capturing() == Some(&target);
         self.cancel(cx);
         // Only the active window's user may be typing for it.
-        if again || !window.is_window_active() {
+        if again || !window.is_window_active() || !self.available(&target) {
             return;
         }
         let mut steps = self.input.update(cx, |input, cx| input.capture(cx));

@@ -23,6 +23,12 @@ Pick **Subtle** or **Glass** under **Surface**, then open **Details**. **Flat** 
 - Use **Pop veil** and **Pop frost** to change just the menus and dialogs.
 - On **Glass**, lower **Lens** if the edges bend the image too much.
 
+## Add a theme with its own light and weather
+
+Choose **More themes** under **Presets**, or open **Themes** in **Browse plugins**. After you install one, press **Use it** to try it on the whole app. **Esc** brings your look back, **Keep** saves the new one.
+
+Its effects follow **Motion**: **Reduced** keeps them still, **None** takes them away. They stop while Impulse is in the background. To make a theme of your own, read [Drawing with shaders](https://github.com/tweak-for-me/impulse/blob/master/plugins/SHADERS.md).
+
 ## Override a color
 
 Open **Color > Advanced > Colors**. The default page is black already. In another theme, set **Page** to `#000000` and press **Enter**. Leave **Text** and the other colors on **Derived**. Clear a field to undo its override.

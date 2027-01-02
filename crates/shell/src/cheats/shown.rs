@@ -74,7 +74,7 @@ impl Shown {
         self.cap = target.filter(|_| self.caps).and_then(|target| {
             let id = match target {
                 Target::Cheat { cheat, .. } | Target::Value { cheat, .. } => cheat,
-                Target::Global(_) | Target::Collection { .. } => return None,
+                Target::Global(_) | Target::Extra(_) | Target::Collection { .. } => return None,
             };
             let i = sheet.cheats().iter().position(|c| c.id == *id)?;
             Some((target.clone(), self.positions[i]?))

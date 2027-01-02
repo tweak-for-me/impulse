@@ -1,5 +1,6 @@
 //! The game list: every installed game with what the app shows about it.
 
+mod batch;
 mod choice;
 mod edition;
 mod executable;
@@ -10,6 +11,7 @@ mod id;
 mod land;
 mod rows;
 pub mod sources;
+pub mod tables;
 #[cfg(test)]
 mod tests;
 pub mod titles;
@@ -19,7 +21,8 @@ use std::{cmp::Ordering, collections::HashMap, path::Path, sync::Arc};
 use launchers::Found;
 use model::{EngineId, Imported, Ref};
 
-pub use choice::{Choice, Chosen, Removed, Selections, Tab};
+pub use batch::{DeleteEnd, ImportEnd, ImportInto};
+pub use choice::{Choice, Chosen, GroupId, Removed, Selections, Tab, TableAction, TableChanges, TableGroup, TableGroups, TableUndo};
 pub use edition::Edition;
 use edition::known_by;
 pub use find::Find;

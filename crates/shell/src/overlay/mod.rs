@@ -34,7 +34,7 @@ use overlay_window::{HWND, place};
 
 use crate::{
     hotkeys::{GlobalsChanged, Hotkeys},
-    input::{self, Action, Bound, Input, Scope},
+    input::{self, Action, Bound, Input},
     run::{GameEvent, Runs},
     settings::Settings,
 };
@@ -43,6 +43,7 @@ pub use dll::{Dll, DllEvent};
 pub use hud::{Entered, Hud, Slices, bind_keys};
 use in_game::InGameEvent;
 pub use in_game::{InGame, modes};
+pub use layout::MODS;
 use over::{fullscreen, inside, see_through, update_layer};
 pub use settings::OverlaySettings;
 use switch::{Ask, switch};
@@ -316,7 +317,7 @@ impl Layer {
     fn bind_keys(&self, cx: &mut Context<Self>) {
         self.sync_button(cx);
         if self.in_game.read(cx).off() {
-            return self.input.update(cx, |input, cx| input.bind_overlay(Vec::new(), cx));
+            return self.input.update(cx, |input, cx| input.bind_overlay(None, cx));
         }
         let send = |ask| -> Action {
             let asks = self.asks.clone();
@@ -336,15 +337,9 @@ impl Layer {
                 _ => (Ask::Extra(global), None),
             };
             let action = send(press);
-            bound.extend(global.triggers(key).map(|trigger| Bound {
-                trigger,
-                scope: Scope::Hud,
-                hide: false,
-                action: action.clone(),
-                release: release.clone(),
-            }));
+            bound.extend(global.triggers(key).map(|trigger| Bound::hud(trigger, action.clone(), release.clone())));
         }
-        self.input.update(cx, |input, cx| input.bind_overlay(bound, cx));
+        self.input.update(cx, |input, cx| input.bind_overlay(Some(bound), cx));
     }
 
     fn sync_button(&self, cx: &App) {

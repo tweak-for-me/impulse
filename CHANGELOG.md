@@ -3,6 +3,38 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
+## [Unreleased]
+
+### Plugins
+
+- Browse plugins without leaving Impulse: themes, maps, table finders, pin styles, panels and a full-screen home. Each has its page with pictures, what it adds and what it may do.
+- Add a repository by its link or `owner/name`, or install from a ZIP or a folder. Impulse shows what a plugin asks for before you approve it.
+- Updates wait for you. One that asks for more than you approved shows what changed first.
+- A plugin that keeps failing is stopped, with a report you can send to its author. If Impulse didn't start because of one, the next start leaves plugins off.
+- Pick what takes a place in Impulse, like the home, and put panels in your order in Places.
+- Plugins from the alpha need to be installed again. Find Maps Extended in Browse plugins. Your settings stay.
+- Authors: watch a folder and see every save at once. Plugins can draw panels, themes and pins of their own. Start with the guide in For authors.
+
+### Themes
+
+- Try a theme on the whole app before you keep it.
+- Themes can bring their own light, weather and glass. Neon District and Night glass are in Browse plugins.
+
+### Big screen
+
+- Couch, a full-screen home for a TV or a Steam Deck. It works with a controller or the arrow keys.
+
+### Cheat Engine tables
+
+- Sort your tables into groups, rename them, and move or delete many at once.
+- A group can belong to a game: new imports for that game go there.
+- Import several tables at once. Each file says what came of it.
+- Find tables on the sites players use without leaving Impulse, with the Table Finder plugin. Adding one doesn't trust or run it.
+
+### Pins in the game
+
+- Plugins can change how pins look, flat and in 3D. Waypoints brings stone piles, signs and lanterns.
+
 ## [0.17.0] - 2026-12-31
 
 ### Pins in the game

@@ -1,6 +1,6 @@
 //! A setting as Settings' search knows it; `setting` draws its row from the same value, so what is drawn is what is found.
 
-use gpui_kit::{AnyView, App, Div, SharedString, div, prelude::*};
+use gpui_kit::{AnyElement, AnyView, App, Div, ScrollHandle, SharedString, div, prelude::*};
 use i18n::Key;
 use tweak_ui::{
     tokens,
@@ -8,7 +8,7 @@ use tweak_ui::{
 };
 
 use super::row;
-use crate::ui::text::t;
+use crate::ui::{assets::Icon, key, text::t};
 
 /// A fold of Appearance: one a setting sits in is opened before the setting is shown.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -59,16 +59,92 @@ impl Setting {
 /// A page's settings in the order drawn; a row the page draws only in some states is left out.
 pub type Listed = fn() -> Vec<Setting>;
 
-/// A page another slice draws, and its settings.
-pub struct TabView {
-    pub view: AnyView,
-    pub listed: Listed,
+// HELP needs the same links before any views exist.
+macro_rules! native_tabs {
+    ($($tab:ident: $name:ident, $icon:ident);+ $(;)?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Tab { $($tab),+ }
+
+        impl Tab {
+            pub(super) const ALL: &[(Self, Key, &'static str)] = &[$((Self::$tab, key::$name, Icon::$icon.path())),+];
+        }
+    };
 }
 
-impl TabView {
-    pub fn new(view: impl Into<AnyView>, listed: Listed) -> Self {
-        Self { view: view.into(), listed }
+native_tabs! {
+    Appearance: SETTINGS_APPEARANCE, Palette;
+    Sources: SETTINGS_SOURCES, Cpu;
+    Overlay: SETTINGS_OVERLAY, Layers;
+    Hotkeys: SETTINGS_HOTKEYS, Keyboard;
+    Sounds: SETTINGS_SOUNDS, Volume;
+    App: SETTINGS_APP, Settings;
+    Resources: SETTINGS_RESOURCES, Drive;
+    Sync: SETTINGS_SYNC, Cloud;
+    Plugins: SETTINGS_PLUGINS, Code;
+    About: SETTINGS_ABOUT, Info;
+}
+
+impl Tab {
+    pub fn all() -> impl ExactSizeIterator<Item = (Self, Key, &'static str)> {
+        Self::ALL.iter().copied()
     }
+
+    pub fn page(self, view: impl Into<AnyView>, listed: Listed) -> TabView {
+        TabView { tab: self, view: view.into(), listed, strip: None }
+    }
+}
+
+pub struct TabView {
+    tab: Tab,
+    pub(super) view: AnyView,
+    pub(super) listed: Listed,
+    pub(super) strip: Option<Strip>,
+}
+
+type Strip = Box<dyn Fn(&App) -> AnyElement>;
+
+impl TabView {
+    /// What stays above the page while it scrolls.
+    pub fn strip(self, strip: impl Fn(&App) -> AnyElement + 'static) -> Self {
+        Self { strip: Some(Box::new(strip)), ..self }
+    }
+}
+
+pub(super) enum Body {
+    Appearance,
+    Sources,
+    App,
+    Slice(TabView),
+}
+
+pub struct Tabs {
+    pub(super) scroll: ScrollHandle,
+    pub(super) pages: [Body; Tab::ALL.len()],
+}
+
+impl Tabs {
+    /// Bind once by native id. Contributions never enter this array.
+    pub fn new(scroll: ScrollHandle, views: impl IntoIterator<Item = TabView>) -> Self {
+        let mut slots = [const { None }; Tab::ALL.len()];
+        for view in views {
+            let at = view.tab as usize;
+            slots[at] = Some(view);
+        }
+        let pages = std::array::from_fn(|at| match Tab::ALL[at].0 {
+            Tab::Appearance => Body::Appearance,
+            Tab::Sources => Body::Sources,
+            Tab::App => Body::App,
+            _ => Body::Slice(slots[at].take().expect("missing native settings page")),
+        });
+        Self { scroll, pages }
+    }
+}
+
+/// One resolved contribution, keyed by its qualified id, not its translated title.
+pub struct ExtraTab {
+    pub id: String,
+    pub title: SharedString,
+    pub view: AnyView,
 }
 
 /// A group of settings under its name, a line below it.

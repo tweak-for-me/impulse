@@ -61,7 +61,10 @@ pub fn picture(view: [f32; 4], body: &str, scale: f32, cx: &App) -> Option<Arc<R
 }
 
 pub(super) fn render(svg: &str, width: u32, height: u32, cx: &App) -> Option<Arc<RenderImage>> {
-    let renderer = cx.svg_renderer();
+    raster(svg, width, height, &cx.svg_renderer())
+}
+
+pub(super) fn raster(svg: &str, width: u32, height: u32, renderer: &gpui_kit::SvgRenderer) -> Option<Arc<RenderImage>> {
     let parsed = renderer.parse_svg(svg.as_bytes()).map_err(|e| log::debug!("map icon: {e}")).ok()?;
     let exact = SvgSize::ExactSize(size(DevicePixels(width as i32), DevicePixels(height as i32)));
     renderer.render_parsed(&parsed, exact).ok()

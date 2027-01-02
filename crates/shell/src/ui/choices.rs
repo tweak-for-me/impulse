@@ -102,11 +102,20 @@ pub const CHOICE_HEIGHT: gpui_kit::Pixels = px(32.);
 
 /// A row: its glyph and its name; the caller adds `tags` and `on_activate`.
 pub fn choice(id: (&'static str, usize), name: SharedString, glyph: Option<&'static str>, selected: bool, cx: &App) -> Stateful<Div> {
+    choice_led(id, name, glyph.map(|glyph| glyph_lead(glyph, cx)), selected, cx)
+}
+
+pub fn glyph_lead(glyph: &'static str, cx: &App) -> AnyElement {
+    icon(glyph, 14., tokens(cx).color.text_3).into_any_element()
+}
+
+/// A `choice` led by what the caller draws: a picture.
+pub fn choice_led(id: (&'static str, usize), name: SharedString, lead: Option<AnyElement>, selected: bool, cx: &App) -> Stateful<Div> {
     let tk = tokens(cx);
     let label = h_flex()
         .min_w_0()
         .gap(tk.u(2.5))
-        .when_some(glyph, |label, glyph| label.child(icon(glyph, 14., tk.color.text_3)))
+        .children(lead)
         .child(clipped(("choice-name", id.1), Text::Name, name.clone()).text_color(tk.color.text_2).min_w_0());
     list_option(id, name, selected, cx).h(CHOICE_HEIGHT).flex_none().px(tk.u(2.5)).gap(tk.u(3.)).justify_between().child(label)
 }

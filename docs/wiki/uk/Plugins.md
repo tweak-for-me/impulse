@@ -1,9 +1,9 @@
-<!-- en: top 742495f1 -->
+<!-- en: top 742495f1 outdated -->
 
 Плагіни додають контент з інших джерел. Вони зараз на етапі альфа-тестування й можуть перестати працювати після оновлення.
 
 ## Додайте карти з MapGenie
-<!-- en: add-maps-from-mapgenie eac2eb4f -->
+<!-- en: add-maps-from-mapgenie eac2eb4f outdated -->
 
 Завантажте `maps-extended-<version>.zip` зі сторінки [релізів Impulse Maps Extended](https://github.com/tweak-for-me/impulse-maps-extended/releases/latest). Виберіть файл релізу, а не **Source code (zip)**.
 

@@ -13,11 +13,11 @@ use blocking::unblock;
 use futures::{
     FutureExt, StreamExt,
     future::{self, BoxFuture},
-    stream::BoxStream,
+    stream::{self, BoxStream},
 };
 use model::{
-    Code, Draft, Failure, Folder, ImportKind, ImportStep, Imported, Locale, Offer, Part, Ref, Snapshot, SourceId, Step, Text, Trainer,
-    Trust,
+    Code, Draft, Failure, FailureKind, Folder, ImportKind, ImportStep, Imported, Locale, Offer, Part, Ref, Snapshot, SourceId, Step, Text,
+    Trainer, Trust,
 };
 
 use crate::{
@@ -85,7 +85,29 @@ impl model::Imports for Tables {
     }
 
     fn import(&self, path: PathBuf) -> BoxStream<'static, ImportStep<Imported>> {
-        import::import(self.index.clone(), self.ce.clone(), path)
+        import::import(self.index.clone(), self.ce.clone(), import::Input::File(path))
+    }
+
+    fn import_bytes(&self, name: String, bytes: Vec<u8>) -> BoxStream<'static, ImportStep<Imported>> {
+        let Some(stem) = self.kind().byte_name(&name).filter(|_| bytes.len() <= ImportKind::MAX_BYTES) else {
+            return stream::iter([ImportStep::Done(Err(Failure::new(FailureKind::Refused)))]).boxed();
+        };
+        let filename = if name.trim() == stem { format!("{stem}.CT") } else { name.trim().to_owned() };
+        let input = import::Input::Bytes { name: stem.to_owned(), filename, asset: None, bytes };
+        import::import(self.index.clone(), self.ce.clone(), input)
+    }
+
+    fn import_asset(&self, asset: &model::discovery::Entry, bytes: Vec<u8>) -> BoxStream<'static, ImportStep<Imported>> {
+        let filename = asset.filename().to_owned();
+        if !asset.table
+            || asset.id.source().plugin_id().is_none()
+            || self.kind().byte_name(&filename).is_none()
+            || bytes.len() > ImportKind::MAX_BYTES
+        {
+            return stream::iter([ImportStep::Done(Err(Failure::new(FailureKind::Refused)))]).boxed();
+        }
+        let input = import::Input::Bytes { name: asset.name.to_string(), filename, asset: Some(asset.id.to_string()), bytes };
+        import::import(self.index.clone(), self.ce.clone(), input)
     }
 
     fn check(&self, id: &Ref, path: PathBuf) -> BoxStream<'static, ImportStep<Draft>> {
@@ -98,9 +120,19 @@ impl model::Imports for Tables {
             .boxed()
     }
 
+    fn rename(&self, id: &Ref, name: String) -> BoxFuture<'static, Result<(), Failure>> {
+        let (index, id) = (self.index.clone(), id.id().to_owned());
+        async move { unblock(move || index.rename(&id, &name)).await.map_err(|e| crate::failed("table rename", e)) }.boxed()
+    }
     fn delete(&self, offer: &Offer) -> BoxFuture<'static, Result<(), Failure>> {
         let (index, id, revision) = (self.index.clone(), offer.id.id().to_owned(), offer.revision.clone());
         async move { unblock(move || index.remove(&id, revision.as_deref())).await.map_err(|e| crate::failed("table delete", e)) }.boxed()
+    }
+
+    fn delete_many(&self, offers: &[Offer]) -> BoxFuture<'static, Vec<Result<(), Failure>>> {
+        let index = self.index.clone();
+        let offers = offers.to_vec();
+        unblock(move || index.remove_many(offers.iter().map(|offer| (offer.id.id(), offer.revision.as_deref())))).boxed()
     }
 
     fn trust(&self, id: &Ref, revision: &str, trusted: bool) -> BoxFuture<'static, Result<(), Failure>> {
@@ -162,5 +194,14 @@ fn imported(entry: &Entry) -> Imported {
             .arg("count", entry.lua.len() as f64)
             .arg("name", entry.name.clone()),
     });
-    Imported { offer, name: entry.name.clone(), file: entry.file.clone(), imported: entry.imported, code }
+    Imported {
+        offer,
+        name: entry.name.clone(),
+        filename: entry.filename.clone(),
+        asset: entry.asset.as_deref().and_then(Ref::parse),
+        duplicate: false,
+        file: entry.file.clone(),
+        imported: entry.imported,
+        code,
+    }
 }

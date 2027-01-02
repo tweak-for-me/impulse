@@ -26,6 +26,7 @@ model.workspace = true
 overlay.workspace = true
 plugins.workspace = true
 remote = { workspace = true, optional = true }
+shaders.workspace = true
 shell.workspace = true
 tables.workspace = true
 tray.workspace = true

@@ -9,7 +9,16 @@ use crate::{Failure, Process};
 pub trait OverlayDll: Send + Sync {
     /// Loads it into `game` unless it is there, and links to it. `Refused`: another host has the game; `Architecture`:
     /// a 32-bit game and no DLL for it, nothing went in; `SetupNeeded`: none is here.
-    fn enter(&self, game: &Process) -> Result<Canvas, Failure>;
+    fn enter(&self, game: &Process, shader: Option<crate::looks::BodyCode>) -> Result<Canvas, Failure>;
+    /// Draw the same shader without a game, on an offscreen device.
+    fn samples(
+        &self,
+        _shader: &crate::looks::BodyCode,
+        _values: crate::styles::Uniforms,
+        _poses: &[Stand],
+    ) -> Option<crate::styles::Samples> {
+        None
+    }
     /// Looks for the camera of `game` as `Layers::world` does, its marks in a window over the game and nothing in it.
     fn over(&self, game: &Process, known: &[String], now: bool) -> Result<World, Failure>;
     /// The release that enters the next game; `None`: none is here.
@@ -171,6 +180,7 @@ pub enum Stand {
         quiet: bool,
         /// With a beam over it and rings on the ground.
         target: bool,
+        aimed: bool,
     },
 }
 
@@ -178,6 +188,9 @@ pub enum Stand {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Body {
     pub solid: Solid,
+    pub custom: Option<crate::styles::Uniforms>,
+    /// Candidate bodies before projection and grouping.
+    pub count: usize,
     /// In the marks' units.
     pub metre: f32,
     /// Of its own size.

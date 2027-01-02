@@ -1,5 +1,6 @@
 // Id 1 is the one GPUI loads as the window and taskbar icon.
 1 ICON "assets/logo.ico"
+QUICKJS_LICENSE RCDATA "../plugins/quickjs/LICENSE"
 
 // VERSION and VERSION_TEXT come from build.rs.
 1 VERSIONINFO

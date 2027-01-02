@@ -3,6 +3,7 @@
 
 mod discovery;
 mod links;
+pub(crate) mod tables;
 #[cfg(test)]
 mod tests;
 

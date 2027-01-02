@@ -100,13 +100,35 @@ impl GameCommands {
         let folder = game.location();
         let play = if game.trained() { key::RUN_PLAY_ALONE } else { key::RUN_PLAY };
         let (hide, eye) = hide_face(profile.hidden);
-        vec![
+        let mut commands = vec![
             command(key::RUN_LAUNCH, Icon::Play.path(), runs.launchable(game) && game.trained(), self.launch(game)),
             command(play, Icon::PlayOutline.path(), runs.plays_alone(game), self.play_alone(id)),
             star,
             command(key::PAGE_FOLDER, Icon::Folder.path(), folder.is_some(), reveal(folder)),
             command(hide, eye, true, self.toggle_hidden(id)),
-        ]
+        ];
+        let lib = self.library.read(cx);
+        if let Some((source, _)) = game.engine.as_ref().and_then(|e| lib.import_kind(e)) {
+            let free = !lib.held(id);
+            let (l, g) = (self.library.clone(), id.clone());
+            commands.push(command(
+                key::PAGE_TABLES_CHOOSE,
+                Icon::Table.path(),
+                free && lib.can_choose(),
+                Rc::new(move |w, cx| crate::library::choose_for(&l, &g, w, cx)),
+            ));
+            let (l, g) = (self.library.clone(), id.clone());
+            let find = if lib.sites().next().is_some() { key::TABLES_FIND } else { key::TABLES_GET_FINDER };
+            commands.push(command(find, Icon::Search.path(), free, Rc::new(move |w, cx| crate::library::find_for(&l, &g, w, cx))));
+            let (l, g, source) = (self.library.clone(), id.clone(), source.clone());
+            commands.push(command(
+                key::PAGE_TABLE_IMPORT,
+                Icon::FileImport.path(),
+                free,
+                Rc::new(move |_, cx| crate::library::import(&l, Some(g.clone()), source.clone(), None, cx)),
+            ));
+        }
+        commands
     }
 
     fn launch(&self, game: &Game) -> Run {

@@ -12,10 +12,10 @@ use super::{
 };
 
 struct Design {
-    small: Template,
-    full: Template,
-    tracked: Template,
-    aimed: Template,
+    small: Template<'static>,
+    full: Template<'static>,
+    tracked: Template<'static>,
+    aimed: Template<'static>,
     label: LabelAt,
 }
 
@@ -38,7 +38,7 @@ pub enum WorldMarker {
 
 /// A marker but for its colors and icon, drawn round the pin's place, which is at 0, 0.
 #[derive(Clone, Copy)]
-pub(in crate::map::markers) struct Template {
+pub(in crate::map::markers) struct Template<'a> {
     /// What of it is seen: left, top, width and height.
     view: [f64; 4],
     scale: f64,
@@ -47,7 +47,7 @@ pub(in crate::map::markers) struct Template {
     /// Nothing is round the icon: it takes the pin's color and an edge of its own.
     bare: bool,
     /// `{fill}` is the pin's color, `{rim}` tells the tracked pin and the one aimed at.
-    svg: &'static str,
+    svg: &'a str,
 }
 
 const DOT: Template = Template {
@@ -119,7 +119,7 @@ const CHEVRONS: Template = Template {
     ..DOT
 };
 
-const fn sized(scale: f64, template: Template) -> Template {
+const fn sized(scale: f64, template: Template<'static>) -> Template<'static> {
     Template { scale, ..template }
 }
 
@@ -157,7 +157,7 @@ impl Design {
         }
     }
 
-    fn template(&self, detail: Detail) -> &Template {
+    fn template(&self, detail: Detail) -> &Template<'static> {
         match detail {
             Detail::Dot => &DOT,
             Detail::Small => &self.small,
@@ -174,14 +174,19 @@ impl LabelAt {
     }
 }
 
-/// Of a pin's head: half its icon's side, and how high its middle is above the place.
-pub fn head(style: Style, detail: Detail) -> [f32; 2] {
-    let template = Template::of(WorldMarker::Pin(style, detail));
-    template.icon.map_or([0.; 2], |(_, top, side)| [side / 2., -top - side / 2.].map(|at| (at * template.scale) as f32))
-}
+impl<'a> Template<'a> {
+    pub fn custom(mark: &'a model::styles::Mark, detail: Detail) -> Self {
+        let [left, top, side] = mark.icon;
+        let scale = if detail == Detail::Small { 0.75 } else { 1. };
+        Self { view: mark.view, scale, icon: Some((left, top, side)), bare: false, svg: &mark.svg }
+    }
 
-impl Template {
-    pub fn of(marker: WorldMarker) -> &'static Self {
+    /// Half the icon's side and its centre above the foot.
+    pub fn head(&self) -> [f32; 2] {
+        self.icon.map_or([0.; 2], |(_, top, side)| [side / 2., -top - side / 2.].map(|at| (at * self.scale) as f32))
+    }
+
+    pub fn of(marker: WorldMarker) -> &'static Template<'static> {
         match marker {
             WorldMarker::Pin(style, detail) => Design::of(style).template(detail),
             WorldMarker::ModelIcon => &MODEL_ICON,
@@ -216,7 +221,7 @@ impl Template {
         let placed = |x: f64, y: f64, part: String| format!(r#"<g transform="translate({x} {y})">{part}</g>"#);
         // The map's marker has its head round 12, 12 and its check round 20, 4: here on the icon's corner, clear of a picture.
         let (icon, check) = self.icon.map_or_else(Default::default, |(left, top, side)| {
-            let icon = if self.bare { bare(icon, marker.fill, side) } else { emblem(icon, ink(marker.fill, PALETTE)) };
+            let icon = if self.bare { bare(icon, marker.fill, side) } else { emblem(icon, ink(marker.fill, PALETTE), side) };
             let check = check(marker.found, PALETTE);
             (placed(left + side / 2. - 12., top + side / 2. - 12., icon), placed(left + side - 20., top - 4., check))
         });

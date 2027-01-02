@@ -19,7 +19,7 @@ use super::{
     entries::{HIDDEN, Listing},
 };
 use crate::{
-    settings::{Badges, Prefs, Sort},
+    settings::{Badges, Prefs, Sort, Switch},
     ui::{
         assets::Icon,
         input::{clear_filter, slash},
@@ -59,7 +59,7 @@ impl Sidebar {
         let panel = v_flex().items_start().gap(tk.u(2.)).py(tk.u(2.5));
         let name = t(cx, key::LIBRARY_SHOW_ALL);
         let show = cx.listener(|sidebar, _, _, cx| {
-            sidebar.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.with_trainer_only = false, cx))
+            sidebar.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.set_switch(Switch::WithTrainerOnly, false), cx))
         });
         if rail {
             return panel.child(
@@ -105,7 +105,7 @@ impl Sidebar {
     /// The trainer filter, a command of a game without a trainer too.
     pub(super) fn trainer_filter(&self, cx: &App) -> Item {
         let item = Item::new(t(cx, key::LIBRARY_TRAINER_ONLY)).icon(Icon::Filter.path()).checked(self.listing.trainer_only);
-        self.sets(item, |prefs| prefs.with_trainer_only = !prefs.with_trainer_only)
+        self.sets(item, |prefs| prefs.set_switch(Switch::WithTrainerOnly, !prefs.is_on(Switch::WithTrainerOnly)))
     }
 
     fn sets(&self, item: Item, set: impl Fn(&mut Prefs) + 'static) -> Item {

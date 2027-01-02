@@ -1,0 +1,12 @@
+{
+  "id": "finder", "version": "1", "name": "Finder", "api": 2,
+  "module": "main.js", "locales": ["en"],
+  "hosts": ["forum.example.org", "code.example.org"], "links": ["forum.example.org", "code.example.org"],
+  "contributes": [{
+    "id": "find", "title": "Find", "slot": "tables",
+    "sites": [
+      {"id": "forum", "title": "Forum", "host": "forum.example.org"},
+      {"id": "code", "title": "Code", "host": "code.example.org"}
+    ]
+  }]
+}

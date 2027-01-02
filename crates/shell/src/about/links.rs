@@ -27,6 +27,8 @@ pub fn profile(login: &str) -> String {
 #[derive(Clone, Copy)]
 pub enum Link {
     Repo,
+    PluginGuide,
+    PluginIndex,
     Discord,
     Bug,
     Support,
@@ -43,6 +45,8 @@ impl Link {
     fn url(self) -> String {
         match self {
             Link::Repo => REPO.into(),
+            Link::PluginGuide => format!("{REPO}/tree/master/plugins"),
+            Link::PluginIndex => format!("https://github.com/{}/blob/master/plugins/INDEX.md", slug!()),
             Link::Discord => "https://discord.gg/kVZX6EBWwx".into(),
             // The issue form's `version` field arrives filled in: the first thing a fix needs.
             Link::Bug => format!("{REPO}/issues/new?template=bug_report.yml&version={VERSION}"),

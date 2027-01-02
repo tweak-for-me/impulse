@@ -15,6 +15,9 @@ pub const REMOTE: Anchor = Anchor::new("remote");
 /// The status bar's links: GitHub, Discord, a bug report, support.
 pub const LINKS: Anchor = Anchor::new("links");
 pub const HELP: Anchor = Anchor::new("help");
+/// A plugin's line in the status bar and its panel on the game's page, by where they stand.
+pub const PLUGIN_LINE: Anchor = Anchor::new("plugin-line");
+pub const PLUGIN_PANEL: Anchor = Anchor::new("plugin-panel");
 /// The map's VIEW row.
 pub const MAP_VIEW: Anchor = Anchor::new("map-view");
 /// The map sidebar's tree or list.

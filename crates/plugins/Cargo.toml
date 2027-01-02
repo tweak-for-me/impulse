@@ -9,22 +9,33 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+async-io.workspace = true
+async-lock.workspace = true
 blocking.workspace = true
 disk.workspace = true
 fetch.workspace = true
 futures.workspace = true
+image = { workspace = true, features = ["png", "jpeg", "webp"] }
 log.workspace = true
 # Descriptions are read as the card reads them (GFM), to find every link.
 markdown.workspace = true
 model.workspace = true
 parking_lot.workspace = true
+regex.workspace = true
+resvg.workspace = true
+roxmltree.workspace = true
+svgtypes.workspace = true
 sdk.workspace = true
+semver.workspace = true
 serde = { workspace = true, features = ["derive"] }
+# Tells an author which words of a manifest nothing reads.
+serde_ignored.workspace = true
 # The guest's floats come back as it wrote them.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2.workspace = true
+tweak-theme.workspace = true
 url.workspace = true
-# Interpreted, compiled lazily: no `wat` or `memory64` in the app.
+# No `wat` or `memory64` in the app.
 wasmi = { workspace = true, features = ["std", "stable", "validate", "auto-dispatch"] }
 # Plugins arrive as a folder or a .zip: read in memory, never extracted.
 zip.workspace = true

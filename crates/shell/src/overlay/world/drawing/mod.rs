@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     hotkeys::key_text,
-    map::markers::{Detail, LabelAt, head},
+    map::markers::{Detail, LabelAt},
     ui::text::Texts,
 };
 use crowd::{Aim, ProjectedPin, Spot};
@@ -50,7 +50,13 @@ impl Drawing {
         if draft.is_some_and(|draft| !draft.belongs_to(map)) || layer.is_over() && !layer.peeking() {
             return Display::Unavailable;
         }
-        let mut settings = game.settings.read(cx).prefs().world;
+        let owner = game.settings.read(cx);
+        let mut settings = owner.world();
+        let matches = in_game.draws(owner);
+        let art = owner.pin_pack().and_then(|p| p.art());
+        if !matches {
+            settings.solid = settings.solid.map(|_| model::Solid::Chevrons);
+        }
         let language = cx.global::<Texts>().revision();
         if self.painter.as_ref().is_none_or(|painter| !painter.serves(size, settings.share(), map, language)) {
             // No visible sprite may refer to a reused atlas slot.
@@ -60,11 +66,11 @@ impl Drawing {
             return Display::Hidden;
         }
         let painter = self.painter.as_mut().unwrap();
+        painter.images.pin_art(art, false);
         let Some(units) = game.coordinates(map, cx) else { return Display::Unavailable };
         let player = self.tracker.read(cx).on(units.frame);
         // A draft shows its exact place, never a body.
         settings.solid = settings.solid.filter(|_| draft.is_none() && scene.bodies());
-        let body = settings.solid.map(|solid| Body { solid, metre: units.span(1.), share: settings.share() });
         let pins = match player {
             Some(fix) => live.standing(fix, settings, draft.map(|draft| (&draft.place, draft.at)), cx),
             // The ring needs depth, only its distance label needs a player fix.
@@ -74,6 +80,13 @@ impl Drawing {
         if pins.is_empty() && draft.is_some() {
             return Display::Unavailable;
         }
+        let body = settings.solid.map(|solid| Body {
+            solid,
+            custom: art.filter(|_| matches).and_then(|a| a.body.as_ref()).map(|(_, uniforms)| *uniforms),
+            count: pins.iter().filter(|pin| pose(pin, Spot::alone(0), false).stands(&settings)).count(),
+            metre: units.span(1.),
+            share: settings.share() * settings.design.map_or(1., |p| f32::from(p.body_percent) / 100.),
+        });
         let mut pins: Vec<_> = pins
             .into_iter()
             .map(|pin| ProjectedPin { at: units.to_camera(pin.at), pin, projected: Projected::default(), visible: false })
@@ -90,7 +103,8 @@ impl Drawing {
         }
         let aims = !interaction.aiming() && layer.in_front() && !layer.is_over() && game.camera.read(cx).found();
         let aim = aims.then(|| crosshair(size));
-        let layout = Layout { size, scale: painter.pin_scale, settings, aim };
+        let height = painter.images.head(settings.style, Detail::Full)[1];
+        let layout = Layout { size, scale: painter.pin_scale, settings, aim, height };
         let (spots, focused) = match projection {
             Some(projection) => layout.arrange(&mut pins, projection, interaction, self.expanded_pin.as_ref()),
             None => ((0..pins.len()).map(Spot::alone).collect(), draft.map(|_| 0)),
@@ -140,6 +154,7 @@ struct Layout {
     scale: f32,
     settings: Settings,
     aim: Option<[u32; 2]>,
+    height: f32,
 }
 
 impl Layout {
@@ -173,9 +188,9 @@ impl Layout {
             held
         } else {
             self.aim.and_then(|aim| {
-                let [_, height] = head(self.settings.style, Detail::Full);
                 let targets = spots.iter().flat_map(|spot| {
-                    targets(spot, pins[spot.place].projected, height, self.scale, held == Some(spot.pin)).map(|target| (spot.pin, target))
+                    targets(spot, pins[spot.place].projected, self.height, self.scale, held == Some(spot.pin))
+                        .map(|target| (spot.pin, target))
                 });
                 focus::closest(targets, aim, self.size.1, focal)
             })

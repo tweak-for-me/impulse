@@ -11,7 +11,7 @@ use super::{
     badges::{Engine, Look, Mark, Run, Words, hue, marks},
 };
 use crate::{
-    settings::{Badges, Settings, Sort},
+    settings::{Badges, Settings, Sort, Switch},
     ui::{
         key,
         text::{Texts, day, played, t, text as said, tf},
@@ -53,7 +53,13 @@ impl Listing {
     pub(super) fn of(settings: &Entity<Settings>, cx: &App) -> Self {
         let prefs = settings.read(cx).prefs();
         let texts = cx.global::<Texts>().revision();
-        Self { badges: prefs.badges, sort: prefs.sort, trainer_only: prefs.with_trainer_only, show_hidden: prefs.show_hidden, texts }
+        Self {
+            badges: prefs.badges,
+            sort: prefs.sort,
+            trainer_only: prefs.is_on(Switch::WithTrainerOnly),
+            show_hidden: prefs.show_hidden,
+            texts,
+        }
     }
 }
 

@@ -166,10 +166,122 @@ impl Judge {
 mod tests {
     use std::sync::mpsc::channel;
 
+    use client::bindings::Global;
     use keyhook::Binding;
     use model::{Chord, Key};
 
     use super::*;
+    use crate::input::Input;
+
+    fn key(vk: u8, down: bool) -> Stroke {
+        Stroke { vk, down, repeat: false, held: false, scan: 0 }
+    }
+
+    fn idle() -> (Input, Judge) {
+        let input = Input::idle();
+        let judge = Judge::new(input.shared.clone(), channel().1, input.typing.clone(), input.holding.clone());
+        (input, judge)
+    }
+
+    #[test]
+    fn app_shortcuts_act_in_front_of_the_game_or_in_either_hud() {
+        for hud in [Hud::Off, Hud::Over, Hud::Inside] {
+            for front in [true, false] {
+                let now = Moment { hud, live: 1, in_front: OnceCell::from(front) };
+                assert_eq!(now.acts(Scope::Hud), front || hud != Hud::Off);
+                assert_eq!(now.acts(Scope::Game), front && hud == Hud::Off);
+                assert!(now.acts(Scope::Anywhere));
+            }
+        }
+    }
+
+    #[test]
+    fn both_shifts_keep_their_own_release_across_extra_changes() {
+        let (mut input, mut judge) = idle();
+        input.shared.hud.store(Hud::Over as u8, Relaxed);
+        let (tx, releases) = channel();
+        let up: Action = Arc::new(move || tx.send(()).unwrap());
+        let faster = Global::PinFast;
+        let triggers = faster.triggers(faster.default_key().unwrap());
+        input.overlay = Some(triggers.map(|trigger| Bound::hud(trigger, Arc::new(|| {}), Some(up.clone()))).collect());
+        judge.apply(input.config());
+        assert!(judge.stroke(key(0xA0, true)));
+        assert!(judge.stroke(key(0xA1, true)));
+        let trigger = Trigger::Chord(Chord::from_vks(&[5]).unwrap());
+        input.extras.push(Bound::hud(trigger, Arc::new(|| {}), None));
+        judge.apply(input.config());
+        assert!(releases.try_recv().is_err());
+        judge.stroke(key(0xA0, false));
+        assert_eq!(releases.try_iter().count(), 1);
+        input.extras.clear();
+        judge.apply(input.config());
+        assert!(releases.try_recv().is_err());
+        judge.stroke(key(0xA1, false));
+        assert_eq!(releases.try_iter().count(), 1);
+    }
+
+    #[test]
+    fn extras_share_hud_scope_without_releasing_a_native_hold() {
+        let (mut input, mut judge) = idle();
+        let (tx, events) = channel();
+        let tell = |event| -> Action {
+            let tx = tx.clone();
+            Arc::new(move || tx.send(event).unwrap())
+        };
+        let trigger = Trigger::of(Key::from_chord(Chord::from_vks(&[0x11, 0x58, 5]).unwrap()).unwrap());
+        let extra = |generation| Bound::hud(trigger, tell(generation), None);
+        input.extras = vec![extra(1)];
+        assert!(!input.mouse(), "overlay off");
+        input.overlay = Some(vec![Bound::hud(trigger, tell(0), Some(tell(-1)))]);
+        judge.apply(input.config());
+        judge.stroke(key(0xA3, true));
+        judge.stroke(key(b'X', true));
+        assert!(!judge.stroke(key(5, true)), "no game or HUD");
+        judge.stroke(key(5, false));
+        assert!(events.try_recv().is_err());
+        input.shared.hud.store(Hud::Over as u8, Relaxed);
+        assert!(judge.stroke(key(5, true)));
+        assert_eq!(events.try_iter().collect::<Vec<_>>(), [0, 1]);
+        for extras in [vec![extra(2)], vec![], vec![extra(3)]] {
+            input.extras = extras;
+            judge.apply(input.config());
+        }
+        assert!(events.try_recv().is_err());
+        judge.stroke(key(b'X', false));
+        assert_eq!(events.try_iter().collect::<Vec<_>>(), [-1]);
+        assert!(judge.stroke(key(b'X', true)));
+        assert_eq!(events.try_iter().collect::<Vec<_>>(), [0, 3]);
+        input.overlay = None;
+        judge.apply(input.config());
+        judge.stroke(key(5, false));
+        assert!(!judge.stroke(key(5, true)));
+        assert_eq!(events.try_iter().collect::<Vec<_>>(), [-1]);
+    }
+
+    #[test]
+    fn capture_ends_a_hold_once_and_keeps_a_mixed_preview_across_config_changes() {
+        let (mut input, mut judge) = idle();
+        input.shared.hud.store(Hud::Over as u8, Relaxed);
+        let (tx, releases) = channel();
+        let trigger = Trigger::Chord(Chord::from_vks(&[5]).unwrap());
+        let up: Action = Arc::new(move || tx.send(()).unwrap());
+        input.overlay = Some(vec![Bound::hud(trigger, Arc::new(|| {}), Some(up))]);
+        judge.apply(input.config());
+        assert!(judge.stroke(key(5, true)));
+        let (send, mut steps) = mpsc::unbounded();
+        input.capture = Some(send);
+        judge.apply(input.config());
+        judge.stroke(key(5, false));
+        assert!(judge.stroke(key(0xA2, true)));
+        assert!(judge.stroke(key(b'X', true)));
+        input.extras = vec![Bound::hud(trigger, Arc::new(|| panic!("capturing")), None)];
+        judge.apply(input.config());
+        assert!(judge.stroke(key(5, true)));
+        judge.stroke(key(b'X', false));
+        assert_eq!(releases.try_iter().count(), 1);
+        let chord = Chord::from_vks(&[0xA2, 0x58, 5]).unwrap();
+        assert_eq!(std::iter::from_fn(|| steps.try_recv().ok()).last(), Some(Step::Done(keyhook::Outcome::Bound(chord))));
+    }
 
     #[test]
     fn a_mixed_hold_ends_once_when_any_required_key_goes_up() {

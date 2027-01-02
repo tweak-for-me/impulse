@@ -17,7 +17,7 @@ use crate::{
     paths::{inside, same_folder},
     registry::{CURRENT_USER, LOCAL_MACHINE, View, value},
 };
-pub use art::hero;
+pub use art::{cover, hero};
 use vdf::Node;
 
 pub const STORE: Store = store!("steam", "STEAM");

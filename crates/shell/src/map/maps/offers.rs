@@ -1,8 +1,11 @@
 //! Desktop and live map offers. A synced tie can outlive the local title link that supplied it.
 
-use client::library::{GameId, titles::matched};
+use client::library::{
+    GameId,
+    titles::{mapped_by, matched},
+};
 use futures::StreamExt;
-use gpui_kit::{App, Context, Task};
+use gpui_kit::{App, Context, SharedString, Task};
 use model::{Locale, MapOffer, Ref, Snapshot, SourceId};
 use rustc_hash::FxHashSet;
 
@@ -29,6 +32,17 @@ fn combined(list: Listing, native: &[MapOffer], discovered: &[MapOffer], ties: V
 }
 
 impl Maps {
+    /// Asks for the titles of a source that came; `MapsEvent::Titled` says they are here.
+    pub fn read_titles(&self, cx: &mut Context<Self>) {
+        self.titles.update(cx, |titles, cx| titles.refresh(cx));
+    }
+
+    /// The library's games that got a map with `source`.
+    pub fn mapped_by(&self, source: &SourceId, cx: &App) -> Vec<(GameId, SharedString)> {
+        let games = mapped_by(self.library.read(cx).games(), self.titles.read(cx).all(), source);
+        games.map(|game| (game.id.clone(), game.name.clone().into())).collect()
+    }
+
     pub(super) fn native<'a>(&self, game: &GameId, cx: &'a App) -> &'a [MapOffer] {
         let library = self.library.read(cx);
         let record = library.opened().filter(|opened| opened.id == *game).or_else(|| library.game(game));

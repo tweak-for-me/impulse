@@ -1,9 +1,9 @@
-<!-- en: top 742495f1 -->
+<!-- en: top 742495f1 outdated -->
 
 ปลั๊กอินช่วยเพิ่มเนื้อหาจากแหล่งอื่น ฟีเจอร์นี้ยังอยู่ในขั้นอัลฟาและอาจหยุดทำงานได้หลังอัปเดต
 
 ## เพิ่มแผนที่จาก MapGenie
-<!-- en: add-maps-from-mapgenie eac2eb4f -->
+<!-- en: add-maps-from-mapgenie eac2eb4f outdated -->
 
 ดาวน์โหลด `maps-extended-<version>.zip` จาก[หน้าเผยแพร่ของ Impulse Maps Extended](https://github.com/tweak-for-me/impulse-maps-extended/releases/latest) เลือกไฟล์รีลีส ไม่ใช่ **Source code (zip)**
 

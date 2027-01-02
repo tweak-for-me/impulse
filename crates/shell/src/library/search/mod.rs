@@ -60,7 +60,7 @@ impl Games {
             }
         });
         let tier = if listed { Tier::Library } else { Tier::Catalog };
-        Item { name: find.name.into(), search: find.search, english: String::new(), tag, meta, icon: None, tier, run }
+        Item { name: find.name.into(), search: find.search, english: String::new(), tag, meta, icon: None, credit: None, tier, run }
     }
 }
 

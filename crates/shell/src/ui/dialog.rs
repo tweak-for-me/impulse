@@ -75,10 +75,14 @@ pub fn form_buttons<V: 'static>(
         )
 }
 
-/// Opens `dialog` over the window's others, hung from the top: Settings' tabs and the lists differ in height, and a
-/// centered card would jump. None without a host (a window made without `Root`).
+/// Opens `dialog` over the window's others. None without a host (a window made without `Root`).
+pub fn open(dialog: Dialog, window: &mut Window, cx: &mut App) -> Option<DialogHandle> {
+    Dialogs::of(window, cx).map(|dialogs| dialogs.open(dialog, window, cx))
+}
+
+/// [`open`], hung from the top: Settings' tabs and the lists differ in height, and a centered card would jump.
 pub fn show(dialog: Dialog, window: &mut Window, cx: &mut App) -> Option<DialogHandle> {
-    Dialogs::of(window, cx).map(|dialogs| dialogs.open(dialog.at_top(), window, cx))
+    open(dialog.at_top(), window, cx)
 }
 
 /// [`show`], with the focus in `field`: asked for once the dialog took it for its card.
@@ -203,7 +207,7 @@ pub fn row(lead: AnyElement, name: SharedString, meta: Option<SharedString>, bel
 }
 
 /// A source's page: only a web address opens.
-pub fn link(id: impl Into<ElementId>, label: SharedString, role: Role, url: &str, cx: &App) -> Stateful<Div> {
+pub fn link(id: impl Into<ElementId>, label: SharedString, role: Role, size: Size, url: &str, cx: &App) -> Stateful<Div> {
     let url = url.to_owned();
-    button(id, label, Variant::Link, role, Size::Sm, cx).on_press(move |_, _, cx| open_web(&url, cx))
+    button(id, label, Variant::Link, role, size, cx).on_press(move |_, _, cx| open_web(&url, cx))
 }

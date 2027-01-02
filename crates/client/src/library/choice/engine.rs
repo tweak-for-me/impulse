@@ -131,6 +131,9 @@ mod tests {
             },
             name: "Echoes".into(),
             file: None,
+            filename: String::new(),
+            asset: None,
+            duplicate: false,
             imported: None,
             code: None,
         };

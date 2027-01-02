@@ -8,17 +8,16 @@ use gpui_kit::{
     Context, Div, IntoElement, SharedString,
     component::{h_flex, v_flex},
     prelude::*,
-    px,
 };
 use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, button_with_icon, icon, panel, text, tile},
+    widgets::{Press, Size, Variant, button, button_with_icon, clipped, frame, icon, panel, rows, text, tile},
 };
 
 use crate::{
     cheats::CheatList,
-    library::import,
+    library::{choose_for, find_for, import, use_tables},
     ui::{
         assets::Icon,
         key,
@@ -31,36 +30,88 @@ impl CheatList {
     pub(super) fn no_table(&self, game: &Game, cx: &Context<Self>) -> Option<Div> {
         let (source, kind) = self.library.read(cx).import_kind(game.engine.as_ref()?)?;
         let tk = tokens(cx);
+        let shelf = self.library.read(cx);
+        let matches = shelf.named_tables();
+        let find = shelf.sites().next().is_some();
+        let named = !matches.is_empty();
+        let choose = shelf.can_choose();
         let (library, id, source) = (self.library.clone(), game.id.clone(), source.clone());
-        let pick = button_with_icon(
-            "import-table",
-            t(cx, key::PAGE_TABLE_IMPORT),
-            Icon::FileImport.path(),
-            Variant::Solid,
-            Role::Accent,
+        let action = |primary| if primary { (Variant::Solid, Role::Accent) } else { (Variant::Outline, Role::Neutral) };
+        let (face, role) = action(!find && !choose);
+        let pick = button_with_icon("import-table", t(cx, key::PAGE_TABLE_IMPORT), Icon::FileImport.path(), face, role, Size::Md, cx)
+            .on_press(move |_, _, cx| import(&library, Some(id.clone()), source.clone(), None, cx));
+        let (library, id) = (self.library.clone(), game.id.clone());
+        let (face, role) = action(find && !named);
+        let search = shelf.find_tables_button(face, role, cx).on_press(move |_, window, cx| find_for(&library, &id, window, cx));
+        let (library, id) = (self.library.clone(), game.id.clone());
+        let (face, role) = action(!find && !named);
+        let all = button_with_icon(
+            "choose-tables",
+            t(cx, if named { key::PAGE_TABLES_ALL_YOURS } else { key::TABLES_FIND_MORE }),
+            Icon::Table.path(),
+            face,
+            role,
             Size::Md,
             cx,
         )
-        .on_press(move |_, _, cx| import(&library, Some(id.clone()), source.clone(), None, cx));
-        Some(
-            panel(cx)
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(tk.u(3.5))
-                .px(tk.u(6.))
-                .py(tk.u(14.))
-                .child(tile(Role::Neutral, 48., cx).child(icon(Icon::FilePlus.path(), 22., tk.color.text_2)))
+        .on_press(move |_, window, cx| choose_for(&library, &id, window, cx));
+        let actions = h_flex().flex_wrap().justify_center().gap(tk.u(2.));
+        let actions = if !find {
+            actions.when(choose, |row| row.child(all)).child(pick).child(search)
+        } else if named {
+            actions.child(all).child(search).child(pick)
+        } else {
+            actions.child(search).when(choose, |row| row.child(all)).child(pick)
+        };
+        let title = tf(cx, key::CHEATS_TABLE_TITLE, &[("game", Arg::Str(&game.name))]);
+        let mut card = panel(cx).flex().flex_col().items_center().gap(tk.u(3.)).px(tk.u(6.)).py(tk.u(5.)).min_h(tk.px(334.));
+        if named {
+            let hint = tf(cx, key::PAGE_TABLES_NAMED, &[("count", Arg::Num(matches.len() as f64))]);
+            let choices = shelf.table_suggestions().enumerate().map(|(at, (table, meta))| {
+                let (library, id, table_id) = (self.library.clone(), game.id.clone(), table.id.clone());
+                let (face, role) = action(at == 0);
+                h_flex()
+                    .id(("match", at))
+                    .h(tk.px(50.))
+                    .pl(tk.u(3.5))
+                    .pr(tk.u(2.5))
+                    .gap(tk.u(3.))
+                    .child(icon(Icon::Table.path(), 16., tk.color.text_3))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(clipped("name", Text::Name, SharedString::from(table.name.clone())).text_color(tk.color.text_1))
+                            .child(clipped("info", Text::Hint, meta).text_color(tk.color.text_3)),
+                    )
+                    .child(button("use", t(cx, key::PAGE_TABLE_USE), face, role, Size::Sm, cx).on_press(move |_, window, cx| {
+                        use_tables(&library, &id, std::slice::from_ref(&table_id), window, cx);
+                    }))
+            });
+            card = card
                 .child(
-                    text(Text::Title, tf(cx, key::CHEATS_TABLE_TITLE, &[("game", Arg::Str(&game.name))]), cx)
-                        .text_center()
-                        .text_color(tk.color.text_1),
+                    v_flex()
+                        .items_center()
+                        .gap(tk.u(1.))
+                        .child(text(Text::Lead, title, cx).text_color(tk.color.text_1))
+                        .child(text(Text::Body, hint, cx).text_center().text_color(tk.color.text_2)),
                 )
+                .child(frame(cx).w_full().max_w(tk.px(560.)).child(rows().flush().rows(choices)));
+        } else {
+            card = card
+                .child(v_flex().flex_1())
+                .child(tile(Role::Neutral, 44., cx).child(icon(Icon::FilePlus.path(), 20., tk.color.text_2)))
+                .child(text(Text::Lead, title, cx).text_center().text_color(tk.color.text_1))
                 .when_some(kind.about.as_ref(), |card, about| {
-                    card.child(text(Text::Body, said(cx, about), cx).max_w(px(420.)).text_center().text_color(tk.color.text_3))
-                })
-                .child(pick)
-                .child(text(Text::Meta, t(cx, key::CHEATS_TABLE_DROP), cx).text_color(tk.color.text_4)),
+                    let about = said(cx, about);
+                    let line = if find { about } else { tf(cx, key::TABLES_NONE_HINT, &[("about", Arg::Str(&about))]) };
+                    card.child(text(Text::Body, line, cx).max_w(tk.px(420.)).text_center().text_color(tk.color.text_2))
+                });
+        }
+        Some(
+            card.child(actions)
+                .child(v_flex().flex_1())
+                .child(text(Text::Eyebrow, t(cx, key::CHEATS_TABLE_DROP), cx).text_color(tk.color.text_4)),
         )
     }
 
@@ -74,11 +125,13 @@ impl CheatList {
         let tk = tokens(cx);
         let dot = || text(Text::Meta, "·", cx);
         let mut about = h_flex().flex_wrap().gap_x(tk.u(2.)).gap_y(tk.u(1.)).text_color(tk.color.text_3);
-        about =
-            about.child(text(Text::Meta, said(cx, &kind.name), cx)).child(dot()).child(text(Text::Meta, t(cx, key::PAGE_TABLE_YOURS), cx));
+        about = about.child(text(Text::Meta, said(cx, &kind.name), cx)).child(dot()).child(text(
+            Text::Meta,
+            t(cx, if from.asset.is_some() { key::CHOOSE_PLUGIN } else { key::PAGE_TABLE_YOURS }),
+            cx,
+        ));
         if let Some(imported) = imported {
-            let file = imported.file.as_ref().and_then(|file| file.file_name()).map(|name| name.to_string_lossy().into_owned());
-            about = about.child(dot()).child(text(Text::Meta, SharedString::from(file.unwrap_or_else(|| imported.name.clone())), cx));
+            about = about.child(dot()).child(text(Text::Meta, SharedString::from(imported.filename.clone()), cx));
             if let Some(day) = imported.imported.and_then(|secs| day(cx, secs)) {
                 about = about.child(dot()).child(text(Text::Meta, tf(cx, key::CHEATS_TABLE_IMPORTED, &[("day", Arg::Str(&day))]), cx));
             }

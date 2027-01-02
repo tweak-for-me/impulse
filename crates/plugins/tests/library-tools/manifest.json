@@ -1,0 +1,16 @@
+{
+  "id": "library-tools", "name": "Library tools", "version": "1.0.0", "api": 2,
+  "module": "main.js", "locales": ["en"],
+  "permissions": ["read.games", "read.game", "write.favorite", "read.settings", "write.setting", "background", "storage"],
+  "contributes": [
+    { "id": "index", "inputs": ["games"], "title": "Index library initials", "slot": "background" },
+    { "id": "favorites", "inputs": ["games"], "title": "Add to favorites", "slot": "search" },
+    { "id": "neighbors", "inputs": ["game", "games"], "title": "Similar titles", "slot": "info" },
+    { "id": "favorite", "inputs": ["game"], "title": "Favorite this game", "slot": "menu" },
+    { "id": "banner", "inputs": ["settings"], "title": "Toggle game banner", "slot": "command" },
+    { "id": "options", "inputs": [], "title": "Library tools", "slot": "settings" },
+    { "id": "current", "inputs": [], "title": "Current game", "slot": "dock" },
+    { "id": "caption", "inputs": [], "title": "Current title", "slot": "status" },
+    { "id": "details", "inputs": [], "title": "Game info", "slot": "panel" }
+  ]
+}

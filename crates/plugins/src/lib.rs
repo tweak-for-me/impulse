@@ -1,32 +1,53 @@
-//! Plugins: WASM modules the user installs, each a source (`plugin-<id>`) behind `model`'s traits. A guest speaks
-//! `sdk`'s wire; everything it answers passes the import step before the app sees it.
+//! Installs scripts, WASM and data packs. Only providers register sources. A guest's answers pass import before publication.
 
+mod assets;
 mod bundle;
 mod cache;
+mod contributions;
+mod discovery;
+#[cfg(test)]
+mod examples;
+mod extension;
 mod import;
+mod index;
+mod looks;
 mod manifest;
+mod marks;
+mod media;
+mod mistakes;
 mod net;
+mod panels;
 mod runtime;
 mod scope;
 mod serve;
+mod services;
 mod settings;
 mod store;
 #[cfg(test)]
 mod tests;
+mod words;
+mod work;
 
-use std::{collections::HashSet, io::ErrorKind, path::Path, sync::Arc, time::Duration};
+use std::{
+    collections::HashSet,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use blocking::unblock;
 use futures::{FutureExt, future::BoxFuture, stream::BoxStream};
 use model::{
-    Caches, Clear, Downloads, Failure, FailureKind, Files, Locale, Map, MapOffer, Maps, Ref, Snapshot, Source, SourceId, Text, Title,
-    Titles,
+    Caches, Clear, Failure, FailureKind, Files, Locale, Map, MapOffer, Maps, Ref, Snapshot, Source, SourceId, Text, Title, Titles,
+    extensions::Lifetime,
 };
 use parking_lot::Mutex;
 use sdk::{manifest::Manifest, wire};
 
+use assets::Assets;
 use bundle::Bundle;
-use cache::{Cache, Retired};
+use cache::Cache;
 use runtime::Net;
 use scope::Scope;
 use settings::Values;
@@ -35,23 +56,27 @@ pub use store::Store;
 // Far past a Rust guest's size (a real one is about 170 KB).
 const MODULE: u64 = 16 << 20;
 const ANSWERS: &str = "answers";
-const DOWNLOAD: u64 = 64 << 20;
-const DOWNLOAD_TIME: Duration = Duration::from_secs(60);
 
 struct Plugin(Arc<Inner>);
 
 struct Inner {
     manifest: Manifest,
+    digest: String,
+    items: Vec<model::extensions::Item>,
     scope: Arc<Scope>,
     runtime: runtime::Plugin,
     cache: Cache,
     /// The user's, each checked against its field.
     settings: Values,
     net: Net,
+    assets: Assets,
     texts: Files,
     /// Keys `Maps::refresh` marked: asked again whatever their age, until an answer arrives.
     stale: Mutex<HashSet<String>>,
-    failure: Mutex<Option<Failure>>,
+    health: Mutex<work::Health>,
+    life: Arc<Lifetime>,
+    load: Arc<work::Load>,
+    storage: services::Storage,
 }
 
 impl Plugin {
@@ -60,25 +85,46 @@ impl Plugin {
     fn open(
         bundle: &Bundle,
         caches: &Path,
+        data: PathBuf,
         values: &Values,
-        net: impl FnOnce(Arc<Scope>) -> Net,
-        retired: Arc<Retired>,
+        net: Net,
+        assets: Assets,
+        retired: Arc<Lifetime>,
     ) -> Result<Self, Failure> {
         let manifest = bundle.manifest.clone();
-        let scope = bundle.scope.clone();
-        let runtime = runtime::Plugin::new(scope.source.clone(), &bundle.module)?;
+        let scope = Arc::new(bundle.scope.clone());
+        let runtime = if manifest.module.as_deref().is_some_and(|name| name.ends_with(".js")) {
+            runtime::Plugin::javascript(scope.source.clone(), &bundle.module)?
+        } else {
+            runtime::Plugin::new(scope.source.clone(), &bundle.module)?
+        };
         let settings = settings::resolve(&manifest.settings, values);
         let refresh = Duration::from_secs(u64::from(manifest.refresh) * 24 * 60 * 60);
-        let cache = Cache::new(cache::folder(caches, &scope.source), refresh, retired);
-        let scope = Arc::new(scope);
+        let cache = Cache::new(cache::folder(caches, &scope.source), refresh, retired.clone());
         let texts = bundle.texts();
-        let (stale, failure) = Default::default();
-        Ok(Self(Arc::new(Inner { net: net(scope.clone()), manifest, scope, runtime, cache, settings, texts, stale, failure })))
+        let storage = services::Storage::open(data, manifest.permissions.iter().any(|p| p == "storage"));
+        Ok(Self(Arc::new(Inner {
+            net,
+            assets,
+            manifest,
+            digest: bundle.digest(),
+            items: bundle.contributions.items.clone(),
+            scope,
+            runtime,
+            cache,
+            settings,
+            texts,
+            storage,
+            life: retired,
+            health: Mutex::default(),
+            load: Arc::default(),
+            stale: Mutex::default(),
+        })))
     }
 
     /// How its last guest call ended, if it failed; a call that succeeds clears it.
     fn failure(&self) -> Option<Failure> {
-        self.0.failure.lock().clone()
+        self.0.health.lock().failure.clone()
     }
 }
 
@@ -140,18 +186,6 @@ impl Titles for Plugin {
     fn offers(&self, title: &Ref, locale: &Locale) -> BoxStream<'static, Snapshot<Vec<MapOffer>>> {
         let id = title.id();
         self.0.serve(serve::offers_key(id), wire::Call::Maps { title: id.to_owned() }, None, locale, import::offers)
-    }
-}
-
-impl Downloads for Plugin {
-    fn download(&self, url: &str) -> Result<Vec<u8>, Failure> {
-        let source = &self.0.scope.source;
-        let ours = Ref::parse(url).filter(|url| url.source() == source && url.id().starts_with("//"));
-        let Some(ours) = ours else {
-            return Err(Failure { detail: format!("{}: not a URL of this plugin", source.as_str()), ..Failure::new(FailureKind::Refused) });
-        };
-        let url = format!("https:{}", ours.id());
-        (self.0.net)(&url, DOWNLOAD, DOWNLOAD_TIME).map_err(|e| Failure::from(runtime::guest(&self.0.scope.source, e)))
     }
 }
 

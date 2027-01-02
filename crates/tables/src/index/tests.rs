@@ -41,6 +41,22 @@ fn the_index_commits_tables_tells_its_watchers_and_sweeps_what_none_names_at_loa
     assert!(root.join(FILES).join("r2.CT").is_file(), "an index this build cannot read names nothing gone");
 }
 
+#[test]
+fn the_tables_of_a_lost_or_damaged_index_are_kept() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    Index::load(root).add(plain("a", "r1"), b"one", Records::default()).unwrap();
+    let kept = || root.join(FILES).join("r1.CT").is_file();
+    let index = fs::read(root.join(FILE)).unwrap();
+    fs::remove_file(root.join(FILE)).unwrap();
+    drop(Index::load(root));
+    assert!(kept());
+    fs::write(root.join(FILE), &index[..index.len() / 2]).unwrap();
+    Index::load(root).add(plain("b", "r2"), b"two", Records::default()).unwrap();
+    drop(Index::load(root));
+    assert!(kept(), "also once new tables came");
+}
+
 fn plain(id: &str, revision: &str) -> Entry {
     Entry {
         id: id.into(),
@@ -51,6 +67,8 @@ fn plain(id: &str, revision: &str) -> Entry {
         script: false,
         trusted: None,
         file: None,
+        filename: String::new(),
+        asset: None,
         imported: None,
     }
 }
@@ -132,6 +150,22 @@ fn deletion_confirms_the_file_not_its_trust_setting() {
 }
 
 #[test]
+fn a_bulk_delete_reports_a_replacement_and_publishes_only_the_final_list() {
+    let (index, temp) = staged();
+    index.add(plain("c", "r4"), b"four", Records::default()).unwrap();
+    let mut told = block_on_stream(index.watch());
+    assert_eq!(told.next().unwrap().len(), 3);
+    let results = index.remove_many([("a", Some("r1")), ("b", Some("old")), ("c", Some("r4+lua"))]);
+    assert!(matches!(&results[..], [Ok(()), Err(f), Ok(())] if f.kind == FailureKind::Refused));
+    let list = told.next().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].id, "b");
+    let reopened = Index::load(temp.path());
+    assert!(reopened.get("b").is_some() && reopened.has("r2"));
+    assert!(!reopened.has("r1") && !reopened.has("r4"));
+}
+
+#[test]
 fn removing_a_table_drops_its_files_only_when_no_other_has_the_revision() {
     let temp = tempfile::tempdir().unwrap();
     let index = Index::load(temp.path());
@@ -174,7 +208,7 @@ fn an_index_written_before_the_file_time_and_lua_were_kept_still_loads() {
     index.set_mapped("a", "r1", false, 4, &[], false);
     let saved = fs::read_to_string(root.join(FILE)).unwrap();
     for absent in ["file", "imported", "lua", "trusted"] {
-        assert!(!saved.contains(absent), "{saved}");
+        assert!(!saved.contains(&format!(r#""{absent}""#)), "{saved}");
     }
 }
 
@@ -218,4 +252,26 @@ fn a_mapping_under_a_trust_the_entry_no_longer_has_changes_nothing() {
     index.set_mapped("a", "r1", true, 9, &["Script".into()], false);
     let entry = index.get("a").unwrap();
     assert_eq!((entry.cheats, entry.lua), (9, vec!["Script".to_owned()]));
+}
+
+#[test]
+fn a_name_survives_replacement_without_changing_trust_or_the_file() {
+    let (index, temp) = staged();
+    index.trust("a", "r1", true).unwrap();
+    assert!(index.rename("a", "  ").is_err());
+    index.rename("a", " My table ").unwrap();
+    assert!(index.get("a").unwrap().allows_lua());
+    index.commit("a", "r1", "r3", Some("new.ct".into())).unwrap();
+    let entry = Index::load(temp.path()).get("a").unwrap();
+    assert_eq!(entry.name, "My table");
+    assert_eq!(entry.filename, "new.ct");
+    assert_eq!(entry.trusted, None);
+}
+
+#[test]
+fn a_legacy_download_keeps_its_filename_on_first_rename() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join(FILE), r#"{"version":2,"tables":[{"id":"a","name":"First","revision":"r1","cheats":3}]}"#).unwrap();
+    Index::load(temp.path()).rename("a", "Second").unwrap();
+    assert_eq!(Index::load(temp.path()).get("a").unwrap().filename, "First.CT");
 }

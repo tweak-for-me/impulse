@@ -119,7 +119,7 @@ impl Hero {
             }
         };
         let rows: Vec<_> = source.rows(profile.hidden, cx).enumerate().map(row).collect();
-        play.into_iter().chain(rows).collect()
+        play.into_iter().chain(rows).chain((self.extra)(&game.id, cx)).collect()
     }
 
     /// `entry`, while the menu still has it: a run may have started since its row was drawn.

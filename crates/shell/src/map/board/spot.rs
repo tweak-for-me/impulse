@@ -50,7 +50,7 @@ impl Board {
                 }
             }
             Then::Mark(pins, on) => {
-                let places: Vec<_> = pins.iter().filter_map(|pin| pin.place(map)).collect();
+                let places = Pinned::places(&pins, map);
                 self.set_found(&places, on, cx);
                 for pin in places.iter().filter(|_| on).filter_map(|place| self.locate(place)) {
                     cx.emit(BoardEvent::Found(SharedString::new(pin.name)));

@@ -8,6 +8,7 @@ pub const OVERLAY_DOCK_SESSION: Key = Key("overlay-dock-session");
 pub const OVERLAY_DOCK_MINIMAP: Key = Key("overlay-dock-minimap");
 pub const OVERLAY_DOCK_NEARBY: Key = Key("overlay-dock-nearby");
 pub const OVERLAY_DOCK_TOASTS: Key = Key("overlay-dock-toasts");
+pub const OVERLAY_DOCK_HIDE: Key = Key("overlay-dock-hide");
 pub const OVERLAY_DOCK_FULL: Key = Key("overlay-dock-full");
 pub const OVERLAY_DOCK_RESTORE: Key = Key("overlay-dock-restore");
 pub const OVERLAY_NEARBY_SAMPLE_NAME: Key = Key("overlay-nearby-sample-name");

@@ -18,7 +18,7 @@ fn tab(engine: &str, held: usize) -> Tab {
     let choice = |at: usize| {
         let id = Ref::new(&SourceId::new("src").unwrap(), &format!("{engine}{at}"));
         let offer = Offer { id, engine: EngineId::new(engine).unwrap(), cheats: 1, builds: None, revision: None, retired: false };
-        Choice { offer, name: "T".into(), record: None }
+        Choice { offer, name: "T".into(), record: None, asset: None }
     };
     Tab { engine: EngineId::new(engine).unwrap(), current: Some(choice(0)), kept: (1..held).map(choice).collect() }
 }
@@ -32,6 +32,7 @@ fn game(tabs: Vec<Tab>, in_use: Option<&str>, support: Support) -> Game {
         support,
         mods: 0,
         stamp: Default::default(),
+        cover: None,
         hero: None,
         spare: None,
         thumbnail: None,

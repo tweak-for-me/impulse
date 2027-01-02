@@ -1,9 +1,9 @@
-<!-- en: top 742495f1 -->
+<!-- en: top 742495f1 outdated -->
 
 擴充套件可以新增來自其他來源的內容。此功能目前仍在實驗（alpha）階段，更新後有可能失效。
 
 ## 新增 MapGenie 地圖
-<!-- en: add-maps-from-mapgenie eac2eb4f -->
+<!-- en: add-maps-from-mapgenie eac2eb4f outdated -->
 
 從 [Impulse Maps Extended 釋出頁面](https://github.com/tweak-for-me/impulse-maps-extended/releases/latest)下載 `maps-extended-<version>.zip`。請下載釋出附件，不要選擇 **Source code (zip)**。
 

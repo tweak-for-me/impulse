@@ -19,7 +19,7 @@ use tweak_ui::{
 };
 
 use super::{
-    Badges, Lead, MAX_GLIDE, Panels, Prefs, SPEED, SPEED_STEP, Setting, SettingsView,
+    Badges, Lead, MAX_GLIDE, Panels, Prefs, SPEED, SPEED_STEP, Setting, SettingsView, Switch,
     index::{Fold, section},
 };
 use crate::ui::{key, text::t};
@@ -77,13 +77,13 @@ impl SettingsView {
         rows
     }
 
-    pub(super) fn appearance(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn appearance(&self, window: &mut gpui_kit::Window, cx: &mut Context<Self>) -> impl IntoElement {
         let knobs = look::knobs(cx).clone();
         let prefs = self.settings.read(cx).prefs();
-        let (lead, badges, panels, banner) = (prefs.lead, prefs.badges, prefs.panels, !prefs.no_banner);
+        let (lead, badges, panels, banner) = (prefs.lead, prefs.badges, prefs.panels, prefs.is_on(Switch::Banner));
         let theme = section(key::LOOK_THEME, cx)
             .child(item(&LOOK_PRESET, cx).child(self.save_field(cx)))
-            .child(self.cards(cx))
+            .child(self.cards(window, cx))
             .child(self.knob(&LOOK_STYLE, knobs.style, |k, v| k.style = v, cx))
             .when(knobs.stage.fixed_mode().is_none(), |group| group.child(self.knob(&LOOK_MODE, knobs.mode, |k, v| k.mode = v, cx)));
         let color = section(key::LOOK_COLOR, cx).child(item(&ACCENT, cx).child(self.accents(&knobs, cx))).child(self.fold(
@@ -116,7 +116,9 @@ impl SettingsView {
                 item(&BANNER, cx).child(
                     switch("banner", t(cx, key::BANNER), banner && knobs.stage != Stage::Artwork, cx)
                         .disabled(knobs.stage == Stage::Artwork)
-                        .on_press(cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| prefs.no_banner = banner, cx))),
+                        .on_press(
+                            cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| prefs.set_switch(Switch::Banner, !banner), cx)),
+                        ),
                 ),
             );
         let motion = section(key::LOOK_MOTION, cx)

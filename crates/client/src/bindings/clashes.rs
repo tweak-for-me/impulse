@@ -23,7 +23,7 @@ impl Store {
     /// For each hotkey another fires with, those others. A sheet clashes with itself and the app; only live sheets
     /// also clash with one another.
     pub fn clashes<'a>(&self, sheets: impl IntoIterator<Item = Bound<'a>>) -> Clashes {
-        let globals: Vec<_> = self.globals().map(|(global, trigger)| (Target::Global(global), trigger)).collect();
+        let globals: Vec<_> = self.globals().collect();
         let mut clashes = Clashes::default();
         relate(&mut clashes, &globals, &globals, true);
         let mut armed = Vec::new();

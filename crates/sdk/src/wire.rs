@@ -1,5 +1,4 @@
-//! The v1 wire: what crosses between the host and a guest, as JSON. A later field is optional with a default and an
-//! unknown one is ignored, so v1 guests and hosts keep reading each other.
+//! Requests and replies across the guest boundary.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map as Object, Value};
@@ -25,6 +24,8 @@ pub enum Call {
     Maps { title: String },
     /// A whole map: `Map`.
     Map { map: String },
+    /// An update, a provider request or a pure decision.
+    Extension { input: Value },
     /// A call of a later host: answered `unsupported`.
     #[serde(other)]
     Unknown,

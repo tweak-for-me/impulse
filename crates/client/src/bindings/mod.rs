@@ -10,12 +10,15 @@ mod numpad;
 mod tests;
 mod wire;
 
+use std::sync::Arc;
+
 use model::{Cheat, Chord, Key, Kind, Ref, Trigger};
 
 pub use clashes::Bound;
 pub use global::{Global, Pinning};
 pub use layer::Flags;
 pub use numpad::Adapted;
+pub use wire::Changes;
 pub(crate) use wire::{VERSION as WIRE, readable};
 
 use self::layer::{Kept, Layer, Record, Saved, Valued, slot_key};
@@ -25,6 +28,8 @@ use crate::storage::{Paths, Stored, stamp};
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Target {
     Global(Global),
+    /// A runtime app shortcut, by its qualified name in the global layer.
+    Extra(Arc<str>),
     /// One of the trainer's own slots (`Kind::slots`).
     Cheat {
         trainer: Ref,
@@ -48,7 +53,7 @@ impl Target {
     /// The trainer whose key it is.
     pub fn trainer(&self) -> Option<&Ref> {
         match self {
-            Self::Global(_) => None,
+            Self::Global(_) | Self::Extra(_) => None,
             Self::Cheat { trainer, .. } | Self::Value { trainer, .. } | Self::Collection { trainer, .. } => Some(trainer),
         }
     }
@@ -82,6 +87,7 @@ pub enum Scope {
 
 pub struct Store {
     saved: Stored<Saved>,
+    extras: Vec<Arc<str>>,
     /// The latest stamp given or seen: the next is past it.
     clock: u64,
 }
@@ -96,7 +102,7 @@ impl Store {
             log::info!("the hotkeys of hotkeys.json and overlay.json taken over");
         }
         let clock = saved.latest();
-        Self { saved, clock }
+        Self { saved, clock, extras: Vec::new() }
     }
 
     fn stamp(&mut self) -> u64 {
@@ -122,14 +128,31 @@ impl Store {
 
     /// `global`'s key; the overlay's own always has one.
     pub fn global(&self, global: Global) -> Option<Key> {
-        let key = self.saved.global.key(global);
-        key.or_else(|| global.default_key().filter(|_| global.required()))
+        self.saved.global.key(global)
+    }
+
+    /// The active, unique qualified names, in display order. Removing a name leaves its choice on disk.
+    pub fn set_extras(&mut self, ids: Vec<Arc<str>>) {
+        self.extras = ids;
+    }
+
+    pub fn extras(&self) -> &[Arc<str>] {
+        &self.extras
+    }
+
+    /// The stored shortcut for a runtime name. Only `extras` are armed.
+    pub fn extra(&self, id: &str) -> Option<Key> {
+        self.saved.global.extra(id)
     }
 
     /// Each way the app's own hotkeys fire.
-    fn globals(&self) -> impl Iterator<Item = (Global, Trigger)> {
+    fn globals(&self) -> impl Iterator<Item = (Target, Trigger)> {
         let bound = Global::ALL.into_iter().filter_map(|global| Some((global, self.global(global)?)));
-        bound.flat_map(|(global, key)| global.triggers(key).map(move |trigger| (global, trigger)))
+        let native = bound.flat_map(|(global, key)| global.triggers(key).map(move |trigger| (Target::Global(global), trigger)));
+        native.chain(self.extras.iter().filter_map(move |id| {
+            let trigger = Trigger::of(self.extra(id)?);
+            Some((Target::Extra(id.clone()), trigger))
+        }))
     }
 
     /// The cheat's slots: the source's keys with the user's choices over them.
@@ -191,7 +214,7 @@ impl Store {
         match target {
             Target::Cheat { trainer, cheat, slot } => self.set_flags(trainer, cheat, *slot, |flags| flags.block = block),
             Target::Value { .. } => drop(self.edit_value(target, |valued| valued.block = block)),
-            Target::Global(_) | Target::Collection { .. } => {}
+            Target::Global(_) | Target::Extra(_) | Target::Collection { .. } => {}
         }
     }
 
@@ -226,19 +249,22 @@ impl Store {
         }
         let keys = match (target, choice) {
             (Target::Collection { .. }, _) => return false,
+            (Target::Extra(id), _) if !self.extras.contains(id) => return false,
             (_, Choice::Default) => Kept::Base,
             (Target::Global(global), Choice::Unbound) if global.required() => return false,
             (_, Choice::Unbound) => Kept::Unbound,
-            (Target::Global(global), Choice::Bound(chord)) => match global.key(chord) {
-                Some(key) => Kept::bound(key.vks()),
-                None => return false,
-            },
-            (_, Choice::Bound(chord)) => Kept::bound(chord.vks()),
+            (Target::Cheat { .. }, Choice::Bound(chord)) => Kept::bound(chord.vks()),
+            (_, Choice::Bound(chord)) => {
+                let key = if let Target::Global(global) = target { global.key(chord) } else { global::shortcut(chord) };
+                let Some(key) = key else { return false };
+                Kept::bound(key.vks())
+            }
         };
         let at = self.stamp();
         self.saved.edit(|saved| {
             let (layer, slot) = match target {
                 Target::Global(global) => (&mut saved.global, global.name().to_owned()),
+                Target::Extra(id) => (&mut saved.global, id.to_string()),
                 Target::Cheat { trainer, cheat, slot } => (saved.trainers.entry(trainer.clone()).or_default(), slot_key(cheat, *slot)),
                 Target::Value { .. } | Target::Collection { .. } => return,
             };

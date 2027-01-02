@@ -23,7 +23,7 @@ use crate::{
     library::{GamePicker, Library, LibraryEvent},
     overlay::{Layer, overlay_hotkey},
     run::{Ask, RunEvent, Runs, run_button},
-    settings::Settings,
+    settings::{Settings, Switch},
     trainer::Trainers,
     ui::{
         assets::Icon,
@@ -47,6 +47,7 @@ pub struct Hero {
     picker: Entity<GamePicker>,
     settings: Entity<Settings>,
     hotkeys: Entity<Hotkeys>,
+    extra: super::extensions::GameMenu,
     /// The `⋯` menu is open.
     menu: bool,
     /// The bar's sideways scroll, once it is wider than the pane.
@@ -54,7 +55,7 @@ pub struct Hero {
 }
 
 impl Hero {
-    pub fn new(owners: &Owners, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(owners: &Owners, extra: super::extensions::GameMenu, cx: &mut Context<Self>) -> Self {
         let Owners { library, trainers, runs, ask, layer, picker, settings, hotkeys, .. } = owners;
         redraw_on(&[library, trainers, runs, layer], cx);
         // A menu is the open game's: another game (the panel may open one) closes it.
@@ -82,6 +83,7 @@ impl Hero {
             picker: picker.clone(),
             settings: settings.clone(),
             hotkeys: hotkeys.clone(),
+            extra,
             menu: false,
             scroll: ScrollHandle::new(),
         }
@@ -94,7 +96,7 @@ impl Hero {
 
     /// The art lies behind the actions: an outline needs the page under it.
     fn covered(&self, game: &Game, cx: &App) -> bool {
-        game.hero.is_some() && (backdrop(cx) || !self.settings.read(cx).prefs().no_banner)
+        game.hero.is_some() && (backdrop(cx) || self.settings.read(cx).prefs().is_on(Switch::Banner))
     }
 
     /// A catalog game has ADD GAME and the star only: no run, folder or source.

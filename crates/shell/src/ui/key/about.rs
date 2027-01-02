@@ -1,4 +1,4 @@
-//! The ABOUT tab, its links in the status bar and the log, and the ALPHA mark.
+//! The ABOUT tab, its links in the status bar and the log.
 
 use i18n::Key;
 
@@ -20,5 +20,3 @@ pub const ABOUT_COFFEE: Key = Key("about-coffee");
 pub const ABOUT_CONTACT: Key = Key("about-contact");
 pub const ABOUT_CONTACT_HINT: Key = Key("about-contact-hint");
 pub const ABOUT_EMAIL: Key = Key("about-email");
-pub const ALPHA: Key = Key("alpha");
-pub const PLUGINS_ALPHA_HINT: Key = Key("plugins-alpha-hint");

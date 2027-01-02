@@ -1,5 +1,5 @@
 //! A file dragged over the window: what a drop would do, then the drop. A table imports for the open listed game; a
-//! game's `.exe`, or a shortcut to one, adds the game; several files or another kind do nothing.
+//! game's `.exe` or shortcut adds it; a plugin goes to inspection, never straight to install.
 
 use std::{
     future::Future,
@@ -8,7 +8,7 @@ use std::{
 };
 
 use blocking::unblock;
-use client::library::{Game, sources::shortcut};
+use client::library::{Game, ImportInto, sources::shortcut};
 use gpui_kit::{
     App, Context, DragMoveEvent, Entity, ExternalPaths, IntoElement, Render, SharedString, Subscription, Window, div, prelude::*,
 };
@@ -32,6 +32,7 @@ pub type Covered = Box<dyn Fn(&Window, &App) -> bool>;
 pub struct Drops {
     library: Entity<Library>,
     picker: Entity<GamePicker>,
+    plugins: Entity<crate::plugins::Plugins>,
     covered: Covered,
     /// The files over the window, or the last ones: the target fades out still saying what it said.
     hover: Option<Hover>,
@@ -55,17 +56,26 @@ struct Look {
 #[derive(Clone, Debug, PartialEq)]
 enum Kind {
     Import(SourceId, PathBuf),
+    Many(SourceId),
     Add(PathBuf),
+    Plugin(PathBuf),
     /// A `.lnk` while its target is read: a drop reads it again.
     Shortcut(PathBuf),
     Refused,
 }
 
 impl Drops {
-    pub fn new(library: Entity<Library>, runs: Entity<Runs>, picker: Entity<GamePicker>, covered: Covered, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        library: Entity<Library>,
+        runs: Entity<Runs>,
+        picker: Entity<GamePicker>,
+        plugins: Entity<crate::plugins::Plugins>,
+        covered: Covered,
+        cx: &mut Context<Self>,
+    ) -> Self {
         // Another game may open under the file (from a phone) or start a run: the words follow.
         let _open = [cx.observe(&library, |drops, _, cx| drops.reword(cx)), cx.observe(&runs, |drops, _, cx| drops.reword(cx))];
-        Self { library, picker, covered, hover: None, over: false, _open }
+        Self { library, picker, plugins, covered, hover: None, over: false, _open }
     }
 
     fn moved(&mut self, event: &DragMoveEvent<ExternalPaths>, _: &mut Window, cx: &mut Context<Self>) {
@@ -77,6 +87,23 @@ impl Drops {
         let kind = kind(paths.paths(), &imports);
         if let Kind::Shortcut(link) = &kind {
             self.resolve(link.clone(), cx);
+        }
+        if matches!(kind, Kind::Refused)
+            && let [file] = paths.paths()
+        {
+            let file = file.clone();
+            cx.spawn(async move |drops, cx| {
+                let Some(path) = plugin_folder(file).await else { return };
+                _ = drops.update(cx, |drops, cx| {
+                    if let Some(hover) = &mut drops.hover
+                        && hover.paths.paths() == [path.clone()]
+                    {
+                        hover.kind = Kind::Plugin(path);
+                        drops.reword(cx);
+                    }
+                });
+            })
+            .detach();
         }
         let look = self.look(&kind, &imports, cx);
         self.hover = Some(Hover { paths, kind, look });
@@ -121,10 +148,18 @@ impl Drops {
             return;
         }
         match kind(paths.paths(), self.library.read(cx).import_kinds()) {
-            Kind::Import(source, file) => {
-                if let Ok(game) = self.target(&source, cx) {
-                    import(&self.library, Some(game.id.clone()), source, Some(file), cx);
-                }
+            Kind::Import(source, file) => match self.target(&source, cx) {
+                Ok(game) => import(&self.library, Some(game.id.clone()), source, Some(file), cx),
+                Err(why) if why == key::DROP_OPEN => import(&self.library, None, source, Some(file), cx),
+                Err(_) => (),
+            },
+            Kind::Many(source) => {
+                let into = match self.target(&source, cx) {
+                    Ok(game) => ImportInto::Game(game.id.clone()),
+                    Err(why) if why == key::DROP_OPEN => ImportInto::NoGroup,
+                    Err(_) => return,
+                };
+                self.library.update(cx, |library, cx| library.import_files(source, paths.paths().to_vec(), into, cx));
             }
             Kind::Add(exe) => self.add(exe, window, cx),
             Kind::Shortcut(link) => {
@@ -135,7 +170,21 @@ impl Drops {
                 })
                 .detach();
             }
-            Kind::Refused => {}
+            Kind::Plugin(file) => self.plugins.update(cx, |p, cx| p.dropped(file, true, window, cx)),
+            Kind::Refused => {
+                if let [file] = paths.paths() {
+                    let path = file.clone();
+                    cx.spawn_in(window, async move |drops, cx| {
+                        let Some(folder) = plugin_folder(path).await else { return };
+                        _ = drops.update_in(cx, |d, w, cx| {
+                            if !(d.covered)(w, cx) {
+                                d.plugins.update(cx, |p, cx| p.dropped(folder, false, w, cx));
+                            }
+                        });
+                    })
+                    .detach();
+                }
+            }
         }
     }
 
@@ -157,21 +206,37 @@ impl Drops {
     fn look(&self, kind: &Kind, imports: &[(SourceId, ImportKind)], cx: &App) -> Look {
         let look = |glyph, role, title, detail| Look { glyph, role, title, detail };
         match kind {
-            Kind::Import(source, _) => {
+            Kind::Import(source, _) | Kind::Many(source) => {
                 let name = imports.iter().find(|(id, _)| id == source).map(|(_, kind)| text(cx, &kind.name)).unwrap_or_default();
                 let named = |key, game: &str| tf(cx, key, &[("kind", Arg::Str(&name)), ("game", Arg::Str(game))]);
                 match self.target(source, cx) {
                     Ok(game) => {
                         look(Icon::FileImport, Role::Accent, t(cx, key::DROP_IMPORT), Some(named(key::DROP_IMPORT_FOR, &game.name)))
                     }
+                    Err(why) if why == key::DROP_OPEN => {
+                        look(Icon::FileImport, Role::Accent, t(cx, key::DROP_IMPORT), Some(t(cx, key::GROUP_NONE)))
+                    }
                     Err(why) => look(Icon::FileImport, Role::Warning, t(cx, why), Some(named(key::DROP_OPEN_FOR, ""))),
                 }
             }
             Kind::Add(file) | Kind::Shortcut(file) => look(Icon::FilePlus, Role::Accent, t(cx, key::DROP_ADD), file_name(file)),
+            Kind::Plugin(path) => {
+                let file = file_name(path).unwrap_or_default().replace(model::unseen, "");
+                look(
+                    Icon::FilePlus,
+                    Role::Accent,
+                    tf(cx, key::PLUGINS_DROP_NOW, &[("file", Arg::Str(&file))]),
+                    Some(t(cx, key::PLUGINS_DROP_DETAIL)),
+                )
+            }
             Kind::Refused => {
                 let extensions = imports.iter().flat_map(|(_, kind)| kind.extensions.iter().map(String::as_str));
-                let types =
-                    ["exe", "lnk"].into_iter().chain(extensions).map(|extension| format!(".{extension}")).collect::<Vec<_>>().join(", ");
+                let types = ["exe", "lnk", "zip"]
+                    .into_iter()
+                    .chain(extensions)
+                    .map(|extension| format!(".{extension}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 look(Icon::Warn, Role::Warning, tf(cx, key::DROP_REFUSED, &[("types", Arg::Str(&types))]), None)
             }
         }
@@ -206,15 +271,29 @@ fn exe_behind(link: PathBuf) -> impl Future<Output = Option<PathBuf>> {
 
 /// What dropping `paths` does, by the extension: one file only.
 fn kind(paths: &[PathBuf], imports: &[(SourceId, ImportKind)]) -> Kind {
-    let [path] = paths else { return Kind::Refused };
-    if is(path, "exe") {
-        return Kind::Add(path.clone());
+    match paths {
+        [path] if is(path, "exe") => Kind::Add(path.clone()),
+        [path] if is(path, "lnk") => Kind::Shortcut(path.clone()),
+        [path] if is(path, "zip") => Kind::Plugin(path.clone()),
+        _ => match table_source(paths, imports) {
+            Some(source) if paths.len() == 1 => Kind::Import(source, paths[0].clone()),
+            Some(source) => Kind::Many(source),
+            None => Kind::Refused,
+        },
     }
-    if is(path, "lnk") {
-        return Kind::Shortcut(path.clone());
+}
+
+pub(crate) fn table_source(paths: &[PathBuf], imports: &[(SourceId, ImportKind)]) -> Option<SourceId> {
+    if paths.iter().any(|path| is(path, "exe") || is(path, "lnk")) {
+        return None;
     }
-    let source = imports.iter().find(|(_, kind)| kind.extensions.iter().any(|extension| is(path, extension)));
-    source.map_or(Kind::Refused, |(source, _)| Kind::Import(source.clone(), path.clone()))
+    let mut matches = imports.iter().filter(|(_, kind)| paths.iter().any(|path| kind.extensions.iter().any(|ext| is(path, ext))));
+    let (source, _) = matches.next()?;
+    matches.next().is_none().then(|| source.clone())
+}
+
+async fn plugin_folder(path: PathBuf) -> Option<PathBuf> {
+    unblock(move || path.join("manifest.json").is_file().then_some(path)).await
 }
 
 fn is(path: &Path, extension: &str) -> bool {
@@ -250,13 +329,17 @@ mod tests {
         assert_eq!(one("Game.EXE"), Kind::Add("Game.EXE".into()));
         assert_eq!(one("Game.lnk"), Kind::Shortcut("Game.lnk".into()));
         assert_eq!(one("a.ct"), Kind::Import(SourceId::new("tables").unwrap(), "a.ct".into()));
+        assert_eq!(one("look.ZIP"), Kind::Plugin("look.ZIP".into()));
         assert_eq!(one("Game.url"), Kind::Refused);
         assert_eq!(one("Game"), Kind::Refused);
     }
 
     #[test]
-    fn several_files_do_nothing() {
-        assert_eq!(kind(&["a.CT".into(), "b.CT".into()], &tables()), Kind::Refused);
+    fn table_batches_keep_non_tables_for_feedback_but_never_mix_in_launchers() {
+        for second in ["b.CT", "notes.txt"] {
+            assert_eq!(kind(&["a.CT".into(), second.into()], &tables()), Kind::Many(SourceId::new("tables").unwrap()));
+        }
+        assert_eq!(kind(&["a.CT".into(), "b.EXE".into()], &tables()), Kind::Refused);
         assert_eq!(kind(&[], &tables()), Kind::Refused);
     }
 }

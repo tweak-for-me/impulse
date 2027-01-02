@@ -5,9 +5,11 @@ pub mod anchor;
 pub mod art;
 pub mod assets;
 pub mod choices;
+mod credit;
 pub mod dialog;
 pub mod flash;
 pub mod fonts;
+mod frame;
 pub mod input;
 pub mod key;
 pub mod menu;
@@ -21,8 +23,11 @@ use gpui_kit::{App, Context, Div, ElementId, Entity, Global, ParentElement, Pixe
 use model::Failure;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Size, Toast, Toasts, Variant, badge, eyebrow, note, panel, pop, pressable, text, toast},
+    widgets::{Size, Toast, Toasts, Variant, note, panel, pop, pressable, text, toast},
 };
+
+pub use credit::Credit;
+pub use frame::window_buttons;
 
 /// Set by `Settings` on each change of the look or the language: what a cache of drawn text observes.
 pub struct Look;
@@ -95,18 +100,6 @@ pub fn line_height(role: Text, cx: &App) -> Pixels {
 /// A status bar button: a ghost one, as low as the bar's text.
 pub fn status_button(id: impl Into<ElementId>, name: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
     pressable(id, name, Variant::Ghost, Role::Neutral, Size::Sm, cx).h(px(22.)).px(tokens(cx).u(1.5))
-}
-
-/// A collection's title and count, with its action at the far end.
-pub fn section_head(name: i18n::Key, count: usize, cx: &App) -> Div {
-    let tk = tokens(cx);
-    gpui_kit::component::h_flex()
-        .pt(tk.u(4.5))
-        .pb(tk.u(1.))
-        .gap(tk.u(2.))
-        .child(eyebrow(text::t(cx, name), cx))
-        .child(badge(count.to_string(), Role::Neutral).small())
-        .child(gpui_kit::div().flex_1())
 }
 
 /// A card that stays over the map or the game. What opens and closes is the kit's `popover`: `pop` is only its look.

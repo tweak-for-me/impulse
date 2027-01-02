@@ -36,9 +36,9 @@ impl Library {
         &self.kinds
     }
 
-    /// Every import, whatever games keep it, newest first.
-    pub fn imports(&self) -> &[Imported] {
-        &self.imports
+    /// The source the tables list imports through, and what it imports.
+    pub fn table_import(&self) -> Option<&(SourceId, ImportKind)> {
+        self.kinds.first()
     }
 
     /// The source whose imports `engine` runs, and what it imports.
@@ -48,7 +48,7 @@ impl Library {
 
     /// The import listed as `trainer`.
     pub fn imported(&self, trainer: &Ref) -> Option<&Imported> {
-        self.imports.iter().find(|imported| imported.offer.id == *trainer)
+        self.imports.get(self.import_position(trainer)?)
     }
 
     /// The engines on.
@@ -60,7 +60,8 @@ impl Library {
     fn listed_imports(&mut self, mut imports: Vec<Imported>, cx: &mut Context<Self>) {
         imports.sort_by_key(|imported| Reverse(imported.imported));
         // A list follows every change of the sources: their kinds are asked again with it.
-        (self.imports, self.kinds) = (imports, self.registry.import_kinds());
+        (self.imports, self.kinds) = (Arc::new(imports), self.registry.import_kinds());
+        self.import_positions();
         self.relink(cx);
     }
 

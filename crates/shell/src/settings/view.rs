@@ -1,39 +1,44 @@
-//! Settings: a rail beside the active page, a search over the rail. Other slices supply their own pages.
+//! Settings: the rail and the active page, with a search over the rail.
+
+use std::rc::Rc;
 
 use client::looks::Refused;
 use gpui_kit::{
-    App, Context, Div, Entity, EventEmitter, IntoElement, Render, ScrollHandle, Window,
+    AnyElement, AnyView, App, Context, Div, Entity, EventEmitter, IntoElement, Render, SharedString, Window,
     component::{input::InputState, v_flex},
     prelude::*,
     px,
 };
-use i18n::Key;
 use model::SourceId;
 use tweak_ui::{
-    Role, tokens,
-    widgets::{Anchor, DialogHandle, Spotted, badge, spot, tabs},
+    tokens,
+    widgets::{Anchor, DialogHandle, ListBox, Press, Spotted, spot, tabs},
 };
 
 use super::{
-    Prefs, Settings, SourcesView, TabView,
+    ExtraTab, Prefs, Settings, SourcesView, Tabs,
     appearance::{LookFields, Matches},
-    index::Fold,
+    index::{Body, Fold, Tab},
     proxy::proxy_field,
     search::Finder,
 };
 use crate::ui::{
     assets::Icon,
+    choices::{CHOICE_HEIGHT, choice},
     dialog::{Kept, beside, paged, rail, show},
     key, redraw_on,
     text::t,
 };
 
 /// Links from outside Settings and from its search.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum Destination {
     Tab(Tab),
     /// A row on its page, scrolled to and flashed once what it sits in is open.
     Row(Tab, Anchor, Option<Within>),
+    Extra(SharedString),
+    Browse,
+    Plugin(SourceId, String),
 }
 
 /// What of a page a row is drawn in.
@@ -46,40 +51,6 @@ pub enum Within {
 
 impl Destination {
     pub const SYNC: Self = Self::Tab(Tab::Sync);
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum Tab {
-    Appearance,
-    Sources,
-    Overlay,
-    Hotkeys,
-    Sounds,
-    App,
-    Resources,
-    Sync,
-    Plugins,
-    About,
-}
-
-const TABS: [(Tab, Key, &str); 10] = [
-    (Tab::Appearance, key::SETTINGS_APPEARANCE, Icon::Palette.path()),
-    (Tab::Sources, key::SETTINGS_SOURCES, Icon::Cpu.path()),
-    (Tab::Overlay, key::SETTINGS_OVERLAY, Icon::Layers.path()),
-    (Tab::Hotkeys, key::SETTINGS_HOTKEYS, Icon::Keyboard.path()),
-    (Tab::Sounds, key::SETTINGS_SOUNDS, Icon::Volume.path()),
-    (Tab::App, key::SETTINGS_APP, Icon::Settings.path()),
-    (Tab::Resources, key::SETTINGS_RESOURCES, Icon::Drive.path()),
-    (Tab::Sync, key::SETTINGS_SYNC, Icon::Cloud.path()),
-    (Tab::Plugins, key::SETTINGS_PLUGINS, Icon::Code.path()),
-    (Tab::About, key::SETTINGS_ABOUT, Icon::Info.path()),
-];
-
-impl Tab {
-    /// Every page with its name and glyph, in the rail's order.
-    pub fn all() -> impl Iterator<Item = (Tab, Key, &'static str)> {
-        TABS.iter().copied()
-    }
 }
 
 /// The dialog's open list: the languages, the stages or a font picker's families.
@@ -104,41 +75,38 @@ impl Folds {
     }
 }
 
-/// The tabs other slices draw.
-pub struct Tabs {
-    pub scroll: ScrollHandle,
-    pub overlay: TabView,
-    pub hotkeys: TabView,
-    pub sounds: TabView,
-    pub resources: TabView,
-    pub sync: TabView,
-    pub plugins: TabView,
-    pub about: TabView,
+/// Rail callbacks and search results must not keep a disabled view alive.
+pub(super) struct ExtraTitle {
+    pub id: SharedString,
+    pub title: SharedString,
 }
 
-impl Tabs {
-    /// The page another slice draws as `tab`; `None` for Settings' own.
-    pub(super) fn of(&self, tab: Tab) -> Option<&TabView> {
-        Some(match tab {
-            Tab::Overlay => &self.overlay,
-            Tab::Hotkeys => &self.hotkeys,
-            Tab::Sounds => &self.sounds,
-            Tab::Resources => &self.resources,
-            Tab::Sync => &self.sync,
-            Tab::Plugins => &self.plugins,
-            Tab::About => &self.about,
-            Tab::Appearance | Tab::Sources | Tab::App => return None,
-        })
+pub(super) const EXTRA_ICON: &str = Icon::Code.path();
+
+struct Extras {
+    titles: Rc<[ExtraTitle]>,
+    views: Vec<AnyView>,
+}
+
+fn extra_at(titles: &[ExtraTitle], id: &str) -> Option<usize> {
+    titles.iter().position(|tab| &*tab.id == id).map(|at| Tab::ALL.len() + at)
+}
+
+fn retained(at: usize, before: &[ExtraTitle], after: &[ExtraTitle]) -> Option<usize> {
+    match at.checked_sub(Tab::ALL.len()) {
+        Some(extra) => extra_at(after, &before[extra].id),
+        None => Some(at),
     }
 }
 
 /// A page's widest: a row's name and its control stay in one glance.
 const PAGE: f32 = 760.;
 
-/// The page now visible, or `None` when Settings closed.
+/// The native page now visible, or `None` on a contribution or when Settings closed.
 pub struct Looked(pub Option<Tab>);
 
 pub struct SettingsView {
+    pub(super) plugins: Entity<crate::plugins::Plugins>,
     pub(super) settings: Entity<Settings>,
     pub(super) sources: Entity<SourcesView>,
     pub(super) look_fields: LookFields,
@@ -152,7 +120,9 @@ pub struct SettingsView {
     pub(super) renaming: Option<u32>,
     pub(super) folds: Folds,
     pub(super) tabs: Tabs,
-    tab: Tab,
+    extras: Option<Extras>,
+    /// Into the native pages followed by the contributions.
+    at: usize,
     pub(super) dialog: Option<DialogHandle>,
     pub(super) finder: Finder,
     /// The setting the search last opened, flashing.
@@ -162,17 +132,33 @@ pub struct SettingsView {
 impl EventEmitter<Looked> for SettingsView {}
 
 impl SettingsView {
-    pub fn new(settings: Entity<Settings>, sources: Entity<SourcesView>, tabs: Tabs, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        settings: Entity<Settings>,
+        plugins: Entity<crate::plugins::Plugins>,
+        sources: Entity<SourcesView>,
+        tabs: Tabs,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.observe_window_activation(window, |view, window, cx| {
-            if window.is_window_active() && view.tab == Tab::Sources && view.is_open(cx) {
+            if window.is_window_active() && view.at == Tab::Sources as usize && view.is_open(cx) {
                 view.sources.update(cx, |sources, cx| sources.refresh(cx));
             }
         })
         .detach();
-        redraw_on(&[&settings, &sources], cx);
+        redraw_on(&[&settings, &sources, &plugins], cx);
+        cx.subscribe_in(&plugins, window, |view, plugins, trial: &crate::plugins::TryLook, window, cx| {
+            let owner = plugins.read(cx);
+            let Some(p) = owner.installed(&trial.0).cloned() else { return };
+            let art = owner.icon(&p);
+            view.close(window, cx);
+            view.settings.update(cx, |settings, cx| settings.try_look(&p, art, trial.1, window, cx));
+        })
+        .detach();
         let (look_fields, proxy, finder) = (LookFields::new(window, cx), proxy_field(window, cx), Finder::new(window, cx));
         let mut view = Self {
             settings,
+            plugins,
             sources,
             look_fields,
             proxy,
@@ -182,7 +168,8 @@ impl SettingsView {
             renaming: None,
             folds: Folds::default(),
             tabs,
-            tab: Tab::Appearance,
+            extras: None,
+            at: Tab::Appearance as usize,
             dialog: None,
             finder,
             spotted: None,
@@ -192,18 +179,59 @@ impl SettingsView {
         view
     }
 
+    pub(super) fn extra_titles(&self) -> &[ExtraTitle] {
+        self.extras.as_ref().map_or(&[], |extras| &extras.titles)
+    }
+
+    /// Replaces the resolved list in caller order. A surviving id keeps its scroll through a reorder.
+    pub fn set_extra_tabs(&mut self, tabs: Vec<ExtraTab>, cx: &mut Context<Self>) {
+        if tabs.is_empty() && self.extras.is_none() {
+            return;
+        }
+        let (titles, views): (Vec<_>, _) =
+            tabs.into_iter().map(|tab| (ExtraTitle { id: tab.id.into(), title: tab.title }, tab.view)).unzip();
+        let kept = retained(self.at, self.extra_titles(), &titles);
+        self.extras = (!titles.is_empty()).then(|| Extras { titles: titles.into(), views });
+        if let Some(at) = kept {
+            self.at = at;
+        } else {
+            self.at = Tab::Appearance as usize;
+            self.tabs.scroll.set_offset(Default::default());
+            if self.is_open(cx) {
+                cx.emit(Looked(Some(Tab::Appearance)));
+            }
+        }
+        if self.searching(cx) {
+            self.refind(cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    pub fn active_extra(&self, cx: &App) -> Option<&str> {
+        let at = self.at.checked_sub(Tab::ALL.len())?;
+        self.is_open(cx).then(|| &*self.extra_titles()[at].id)
+    }
+
     pub fn is_open(&self, cx: &App) -> bool {
         self.dialog.is_open(cx)
     }
 
     /// On the tab of the last look, as it was left.
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_tab(self.tab, window, cx);
+        self.open_tab(self.at, window, cx);
     }
 
-    fn open_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
+    /// A link can outlive the contribution in an open palette.
+    pub fn open_extra(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(at) = extra_at(self.extra_titles(), id) {
+            self.open_tab(at, window, cx);
+        }
+    }
+
+    fn open_tab(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_open(cx) {
-            return self.show_tab(tab, cx);
+            return self.show_tab(at, cx);
         }
         // What the last look left open or refused is cleared as the next opens: the card drew it through its exit.
         (self.refused, self.renaming) = (None, None);
@@ -223,26 +251,31 @@ impl SettingsView {
         self.dialog = show(settings, window, cx);
         self.fields_follow(window, cx);
         self.proxy_follows(window, cx);
-        self.show_tab(tab, cx);
+        self.show_tab(at, cx);
     }
 
     pub fn open_at(&mut self, link: Destination, window: &mut Window, cx: &mut Context<Self>) {
-        let (Destination::Tab(tab) | Destination::Row(tab, ..)) = link;
-        self.open_tab(tab, window, cx);
-        if let Destination::Row(_, row, within) = link {
-            match within {
-                Some(Within::Fold(fold)) => self.folds.set(fold, true),
-                Some(Within::Source(at)) => self.show_source(at, cx),
-                None => {}
+        match link {
+            Destination::Tab(tab) => self.open_tab(tab as usize, window, cx),
+            Destination::Browse => self.plugins.update(cx, |p, cx| p.browse(None, cx)),
+            Destination::Plugin(id, field) => self.plugins.update(cx, |p, cx| p.present(&id, Some(&field), cx)),
+            Destination::Extra(id) => self.open_extra(&id, window, cx),
+            Destination::Row(tab, row, within) => {
+                self.open_tab(tab as usize, window, cx);
+                match within {
+                    Some(Within::Fold(fold)) => self.folds.set(fold, true),
+                    Some(Within::Source(at)) => self.show_source(at, cx),
+                    None => {}
+                }
+                // Once its page and what it sits in are drawn.
+                self.spotted = Some(spot(row, window, cx));
             }
-            // Once its page and what it sits in are drawn.
-            self.spotted = Some(spot(row, window, cx));
         }
     }
 
     /// Opens Sources at what `source` has here.
     pub fn open_source(&mut self, source: &SourceId, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_tab(Tab::Sources, window, cx);
+        self.open_tab(Tab::Sources as usize, window, cx);
         if let Some(at) = self.sources.read(cx).tab_of(source, cx) {
             self.show_source(at, cx);
         }
@@ -260,17 +293,18 @@ impl SettingsView {
         self.sources.update(cx, |sources, cx| sources.close_list(cx));
     }
 
-    fn show_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        if self.tab != tab {
+    fn show_tab(&mut self, at: usize, cx: &mut Context<Self>) {
+        if self.at != at {
             self.tabs.scroll.set_offset(Default::default());
         }
-        self.tab = tab;
+        self.at = at;
         self.close_lists(cx);
         self.spotted = None;
-        if tab == Tab::Sources {
+        let tab = Tab::ALL.get(at).map(|&(tab, ..)| tab);
+        if tab == Some(Tab::Sources) {
             self.sources.update(cx, |sources, cx| sources.refresh(cx));
         }
-        cx.emit(Looked(Some(tab)));
+        cx.emit(Looked(tab));
         cx.notify();
     }
 
@@ -282,40 +316,68 @@ impl SettingsView {
         self.settings.update(cx, |settings, cx| settings.edit(change, cx));
     }
 
-    fn rail(&self, cx: &Context<Self>) -> Div {
-        let index = |tab| TABS.iter().position(|&(id, ..)| id == tab).unwrap_or_default();
-        let (alpha, view) = (t(cx, key::ALPHA), cx.weak_entity());
-        let labels = TABS.map(|(_, name, _)| t(cx, name));
-        let tabs = tabs("settings-tabs", t(cx, key::SETTINGS), labels, index(self.tab), move |at, _, cx| {
-            view.update(cx, |view, cx| view.show_tab(TABS[at].0, cx)).ok();
+    fn tab_list(&self, cx: &Context<Self>) -> AnyElement {
+        let view = cx.weak_entity();
+        let labels = Tab::all().map(|(_, name, _)| t(cx, name));
+        let native = tabs("settings-tabs", t(cx, key::SETTINGS), labels, self.at, move |at, _, cx| {
+            view.update(cx, |view, cx| view.show_tab(at, cx)).ok();
         })
         .vertical()
-        .icons(TABS.map(|(_, _, glyph)| glyph))
-        .badge(index(Tab::Plugins), alpha.clone(), badge(alpha, Role::Warning).small());
-        let pages = match self.searching(cx) {
-            true => self.finds_list(cx),
-            false => tabs.flex_1().min_h_0().into_any_element(),
-        };
+        .icons(Tab::all().map(|(_, _, glyph)| glyph));
+        let updates = self.plugins.read(cx).update_count();
+        let native = native.when(updates != 0, |tabs| {
+            let count = SharedString::from(updates.to_string());
+            tabs.badge(Tab::Plugins as usize, count.clone(), tweak_ui::widgets::badge(count, tweak_ui::Role::Accent))
+        });
+        let Some(extras) = &self.extras else { return native.flex_1().min_h_0().into_any_element() };
+
+        // The kit's tabs use the label as identity. Contributions can share a title.
+        let (keys, titles) = (extras.titles.clone(), extras.titles.clone());
+        let current = self.at.checked_sub(Tab::ALL.len());
+        let view = cx.weak_entity();
+        let list = ListBox::windowed(
+            v_flex().id("settings-extras").flex_none(),
+            t(cx, key::SETTINGS_PLUGINS),
+            current,
+            titles.len(),
+            |i| CHOICE_HEIGHT * i as f32,
+            move |i, _| keys[i].id.clone().into(),
+            move |i, _, cx| {
+                let (view, id) = (view.clone(), titles[i].id.clone());
+                choice(("settings-extra", i), titles[i].title.clone(), Some(EXTRA_ICON), current == Some(i), cx)
+                    .on_activate(move |_, window, cx| _ = view.update(cx, |view, cx| view.open_extra(&id, window, cx)))
+            },
+        );
+        v_flex().id("settings-rail").flex_1().min_h_0().overflow_y_scroll().child(native.flex_none()).child(list).into_any_element()
+    }
+
+    fn rail(&self, cx: &Context<Self>) -> Div {
+        let pages = if self.searching(cx) { self.finds_list(cx) } else { self.tab_list(cx) };
         rail(226., cx).child(self.search_field(cx)).child(pages)
     }
 }
 
 impl Render for SettingsView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = match (self.tab, self.tabs.of(self.tab)) {
-            (_, Some(page)) => page.view.clone().into_any_element(),
-            (Tab::Appearance, _) => self.appearance(cx).into_any_element(),
-            (Tab::Sources, _) => self.sources.clone().into_any_element(),
-            _ => self.app(cx).into_any_element(),
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = match self.tabs.pages.get(self.at) {
+            Some(Body::Slice(page)) => page.view.clone().into_any_element(),
+            Some(Body::Appearance) => self.appearance(window, cx).into_any_element(),
+            Some(Body::Sources) => self.sources.clone().into_any_element(),
+            Some(Body::App) => self.app(cx).into_any_element(),
+            None => self.extras.as_ref().expect("active contribution").views[self.at - Tab::ALL.len()].clone().into_any_element(),
         };
         let tk = tokens(cx);
-        let at = TABS.iter().position(|&(id, ..)| id == self.tab).unwrap_or_default();
         let block = || v_flex().flex_none().w_full().max_w(px(PAGE));
         let view = cx.weak_entity();
-        let strip = (self.tab == Tab::Sources).then(|| {
-            let strip = self.sources.read(cx).strip(move |at, _, cx| _ = view.update(cx, |view, cx| view.show_source(at, cx)), cx);
-            v_flex().flex_none().items_center().px(tk.u(8.)).pt(tk.u(1.)).child(block().child(strip))
-        });
+        let strip = match self.tabs.pages.get(self.at) {
+            Some(Body::Slice(page)) => page.strip.as_ref().map(|strip| strip(cx)),
+            Some(Body::Sources) => {
+                let strip = self.sources.read(cx).strip(move |at, _, cx| _ = view.update(cx, |view, cx| view.show_source(at, cx)), cx);
+                Some(strip.into_any_element())
+            }
+            _ => None,
+        }
+        .map(|strip| v_flex().flex_none().items_center().px(tk.u(8.)).pt(tk.u(1.)).child(block().child(strip)));
         let page = v_flex()
             .id("settings-page")
             .flex_1()
@@ -327,8 +389,8 @@ impl Render for SettingsView {
             .pb(tk.u(7.))
             .overflow_y_scroll()
             .track_scroll(&self.tabs.scroll)
-            .child(block().child(body));
+            .child(block().when(self.at >= Tab::ALL.len(), |block| block.h_full()).child(body));
         let page = v_flex().size_full().children(strip).child(page);
-        beside(self.rail(cx), "settings-pages", at, page, &self.tabs.scroll)
+        beside(self.rail(cx), "settings-pages", self.at, page, &self.tabs.scroll)
     }
 }

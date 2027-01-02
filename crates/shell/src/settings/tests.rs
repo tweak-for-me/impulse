@@ -10,6 +10,28 @@ fn missing_fields_mean_the_defaults_and_a_moved_accent_is_no_longer_written() {
 }
 
 #[test]
+fn native_world_pins_round_trip_without_a_pack_or_resolved_design() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = Paths::new(temp.path()).settings();
+    let original = serde_json::json!({"version":2, "world":{"style":"Diamond","most":30,"size":75,"solid":null}});
+    std::fs::write(&file, original.to_string()).unwrap();
+    let mut prefs = Stored::<Prefs>::load(file.clone());
+    assert_eq!(prefs.world.style, world::Style::Diamond);
+    assert!(prefs.is_on(Switch::Banner) && !prefs.is_on(Switch::WithTrainerOnly));
+    prefs.edit(|p| {
+        p.set_switch(Switch::Banner, false);
+        p.set_switch(Switch::WithTrainerOnly, true);
+    });
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(saved["no_banner"].as_bool(), Some(true));
+    assert_eq!(saved["with_trainer_only"].as_bool(), Some(true));
+    assert!(saved.get("pin_style").is_none() && saved["world"].get("design").is_none());
+    for field in ["style", "most", "size", "solid"] {
+        assert_eq!(saved["world"].get(field), original["world"].get(field));
+    }
+}
+
+#[test]
 fn sounds_start_on_for_the_cues_that_do_not_repeat_and_use_their_own_tone() {
     let prefs: Prefs = serde_json::from_str("{}").unwrap();
     let plays = Cue::ALL.map(|cue| prefs.cues.plays(cue));

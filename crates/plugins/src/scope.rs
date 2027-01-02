@@ -1,18 +1,12 @@
 //! What a plugin may reach: the hosts it fetches from, the hosts its links open, and its media under its source.
 
-use anyhow::{Result, bail};
+use anyhow::{Result, ensure};
 use model::SourceId;
 use url::Url;
 
 /// Host patterns: `api.example.com`, or `*.example.com` for that domain and every host below it.
 #[derive(Clone, Debug, Default)]
-pub struct Hosts(Vec<Pattern>);
-
-#[derive(Clone, Debug)]
-enum Pattern {
-    Exact(String),
-    Below(String),
-}
+pub struct Hosts(Vec<String>);
 
 impl Hosts {
     pub fn parse(patterns: &[String]) -> Result<Self> {
@@ -24,20 +18,15 @@ impl Hosts {
                         && label.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
                 })
         };
-        let parsed = patterns.iter().map(|pattern| match pattern.strip_prefix("*.") {
-            Some(domain) if plain(domain) => Ok(Pattern::Below(domain.to_owned())),
-            None if plain(pattern) => Ok(Pattern::Exact(pattern.clone())),
-            _ => bail!("not a host or *.domain: {pattern:?}"),
-        });
-        Ok(Self(parsed.collect::<Result<_>>()?))
+        for pattern in patterns {
+            ensure!(plain(pattern.strip_prefix("*.").unwrap_or(pattern)), "not a host or *.domain: {pattern:?}");
+        }
+        Ok(Self(patterns.to_vec()))
     }
 
     /// `host` as a URL gives it: lower case.
     pub fn allows(&self, host: &str) -> bool {
-        self.0.iter().any(|pattern| match pattern {
-            Pattern::Exact(exact) => host == exact,
-            Pattern::Below(domain) => host.strip_suffix(domain.as_str()).is_some_and(|rest| rest.is_empty() || rest.ends_with('.')),
-        })
+        self.0.iter().any(|pattern| model::market::covers(pattern, host))
     }
 }
 

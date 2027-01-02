@@ -54,7 +54,7 @@ pub(super) fn key_hint(
     }
     let layer = layer.clone();
     // A link has no face, so the hint stays in line with the text. Occluding, its press never also drags the dock.
-    let click = pressable(id, label, Variant::Link, Role::Neutral, Size::Sm, cx)
+    let click = pressable(id, label, Variant::Link, Role::Neutral, Size::Md, cx)
         .occlude()
         .w_full()
         .child(row)

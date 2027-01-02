@@ -2,11 +2,16 @@
 //! to one restores it, with the ones each replaced kept besides until removed. A game whose install holds several
 //! editions (`crate::library::edition`) has its choices per edition once the user picked one.
 
+mod groups;
 mod slot;
+mod tables;
 #[cfg(test)]
 mod tests;
 
-use std::{collections::BTreeMap, iter};
+use std::{
+    collections::{BTreeMap, HashSet},
+    iter,
+};
 
 use model::{EngineId, Ref};
 use serde::{Deserialize, Serialize};
@@ -15,15 +20,19 @@ use crate::{
     library::{Choice, GameId, Links},
     storage::{Paths, Stored},
 };
+pub use groups::{GroupId, TableGroup, TableGroups};
 use slot::{Slot, Was};
+pub use tables::{TableAction, TableChanges, TableUndo};
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct File {
+    #[serde(skip_serializing_if = "TableGroups::empty")]
+    groups: TableGroups,
     games: BTreeMap<GameId, Selection>,
 }
 
-#[derive(Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct Selection {
     /// The engine in use; `None`: the one of the game's own trainer.
@@ -102,6 +111,7 @@ pub struct Removed {
     engine: String,
     names: String,
     was: Vec<(Option<String>, Was)>,
+    group: Option<GroupId>,
 }
 
 impl Removed {
@@ -115,7 +125,7 @@ impl Removed {
     }
 }
 
-pub struct Selections(Stored<File>);
+pub struct Selections(Stored<File>, Option<futures::channel::mpsc::UnboundedSender<Stored<File>>>);
 
 impl Selections {
     /// The first load takes `trainer-links.json`'s links as pending; saved with the first change.
@@ -129,7 +139,46 @@ impl Selections {
                 .map(|(game, link)| (game, Selection { own: Slot { legacy: Some(link), ..Default::default() }, ..Default::default() }));
             stored.get_mut().games.extend(pending);
         }
-        Self(stored)
+        Self(stored, None)
+    }
+
+    /// For a UI owner: save complete snapshots in order on a worker, coalescing bursts.
+    pub fn writes(&mut self) -> futures::stream::BoxStream<'static, anyhow::Result<()>> {
+        use futures::{StreamExt, channel::mpsc, stream};
+        let (tx, rx) = mpsc::unbounded();
+        self.1 = Some(tx);
+        stream::unfold(rx, |mut rx| async move {
+            let mut saved = rx.next().await?;
+            while let Ok(newer) = rx.try_recv() {
+                saved = newer;
+            }
+            Some((blocking::unblock(move || saved.try_flush()).await, rx))
+        })
+        .boxed()
+    }
+
+    /// Stop accepting new writes; drain the stream before the UI exits.
+    pub fn close_writes(&self) {
+        if let Some(sender) = &self.1 {
+            sender.close_channel();
+        }
+    }
+
+    fn update<R>(&mut self, edit: impl FnOnce(&mut File) -> R) -> R {
+        let Some(tx) = &self.1 else { return self.0.edit(edit) };
+        let answer = edit(self.0.get_mut());
+        if tx.unbounded_send(self.0.clone()).is_err() {
+            log::warn!("selection writer closed");
+        }
+        answer
+    }
+
+    fn try_update<R>(&mut self, edit: impl FnOnce(&mut File) -> R) -> anyhow::Result<R> {
+        if self.1.is_none() {
+            return self.0.try_edit(edit);
+        }
+        anyhow::ensure!(self.0.saves(), "this selection file belongs to another version");
+        Ok(self.update(edit))
     }
 
     /// The edition of `game` the user picked, by its file.
@@ -154,13 +203,14 @@ impl Selections {
     pub(crate) fn chosen(&self, game: &GameId, edition: Option<&str>) -> Chosen {
         let Some(selection) = self.0.games.get(game) else { return Chosen::default() };
         let mut engines: Vec<(EngineId, Option<Ref>, Vec<Ref>)> = Vec::new();
+        let mut seen = HashSet::new();
         let mine = selection.slots().filter(|(of, _)| *of == edition);
         let others = selection.slots().filter(|(of, _)| *of != edition);
         for (of, slot) in mine.chain(others) {
             for (engine, names) in slot.engines() {
                 let Some(id) = EngineId::new(engine) else { continue };
                 let at = engines.iter().position(|(had, ..)| *had == id).unwrap_or_else(|| {
-                    engines.push((id, None, Vec::new()));
+                    engines.push((id.clone(), None, Vec::new()));
                     engines.len() - 1
                 });
                 let (_, current, kept) = &mut engines[at];
@@ -168,7 +218,7 @@ impl Selections {
                     *current = slot.choices.get(engine).and_then(|names| Ref::parse(names));
                 }
                 for names in names.filter_map(|names| Ref::parse(names)) {
-                    if current.as_ref() != Some(&names) && !kept.contains(&names) {
+                    if current.as_ref() != Some(&names) && seen.insert((id.clone(), names.clone())) {
                         kept.push(names);
                     }
                 }
@@ -180,7 +230,11 @@ impl Selections {
 
     /// Uses `choice` for `game` as `edition`, the one it replaces kept. Saved at once.
     pub fn choose(&mut self, game: &GameId, edition: Option<&str>, choice: &Choice) {
-        self.edit(game, |selection| {
+        self.update(|file| {
+            if choice.record.is_none() && choice.asset.is_none() {
+                file.groups.join(game, choice.names().to_string());
+            }
+            let selection = file.games.entry(game.clone()).or_default();
             selection.active = Some(choice.offer.engine.as_str().into());
             selection.slot_mut(edition).take(choice);
         });
@@ -213,16 +267,28 @@ impl Selections {
     /// other takes its place.
     pub fn remove(&mut self, game: &GameId, engine: &EngineId, trainer: &Ref) -> Option<Removed> {
         let (engine, names) = (engine.as_str().to_owned(), trainer.to_string());
-        let mut was = Vec::new();
-        self.edit(game, |selection| {
-            was = selection.slots_mut().filter_map(|(of, slot)| Some((of.map(str::to_owned), slot.remove(&engine, &names)?))).collect();
-        });
-        (!was.is_empty()).then(|| Removed { game: game.clone(), engine, names, was })
+        self.update(|file| {
+            let selection = file.games.get_mut(game)?;
+            let was: Vec<_> =
+                selection.slots_mut().filter_map(|(of, slot)| Some((of.map(str::to_owned), slot.remove(&engine, &names)?))).collect();
+            if was.is_empty() {
+                return None;
+            }
+            if !selection.tidied() {
+                file.games.remove(game);
+            }
+            let group = file.groups.detach(game, &names);
+            Some(Removed { game: game.clone(), engine, names, was, group })
+        })
     }
 
     /// Puts a removed choice back where it was.
-    pub fn restore(&mut self, Removed { game, engine, names, was }: Removed) {
-        self.edit(&game, |selection| {
+    pub fn restore(&mut self, Removed { game, engine, names, was, group }: Removed) {
+        self.update(|file| {
+            if group.is_some() && file.groups.for_game(&game) == group {
+                file.groups.join(&game, names.clone());
+            }
+            let selection = file.games.entry(game).or_default();
             for (edition, was) in was {
                 selection.slot_mut(edition.as_deref()).restore(&engine, names.clone(), was);
             }
@@ -231,11 +297,19 @@ impl Selections {
 
     /// Takes `trainer` off every game, pending links too; saved when one held it.
     pub fn purge(&mut self, trainer: &Ref) {
-        let names = trainer.to_string();
-        if !self.0.games.values().any(|selection| selection.slots().any(|(_, slot)| slot.holds(&names))) {
+        self.purge_many(iter::once(trainer));
+    }
+
+    pub fn purge_many<'a>(&mut self, trainers: impl Iterator<Item = &'a Ref>) {
+        let names: HashSet<_> = trainers.map(Ref::to_string).collect();
+        if names.is_empty()
+            || (!names.iter().any(|name| self.0.groups.members.contains_key(name))
+                && !self.0.games.values().any(|selection| selection.slots().any(|(_, slot)| slot.holds_any(&names))))
+        {
             return;
         }
-        self.0.edit(|file| {
+        self.update(|file| {
+            file.groups.members.retain(|name, _| !names.contains(name));
             file.games.values_mut().flat_map(Selection::slots_mut).for_each(|(_, slot)| slot.purge(&names));
             file.games.retain(|_, selection| selection.tidied());
         });
@@ -249,7 +323,7 @@ impl Selections {
         let found: Vec<(GameId, Option<String>, Choice)> =
             pending.into_iter().filter_map(|(game, of, link)| Some((game.clone(), of.map(str::to_owned), listed.get(&link)?))).collect();
         if !found.is_empty() {
-            self.0.edit(|file| {
+            self.update(|file| {
                 for (game, edition, choice) in &found {
                     let selection = file.games.entry(game.clone()).or_default();
                     if selection.edition == *edition {
@@ -263,11 +337,15 @@ impl Selections {
 
     /// Takes each game's selection to the row its key moved to (`Library::moved_to`), merged with the row's own.
     pub(crate) fn moved(&mut self, moved_to: impl Fn(&GameId) -> Option<GameId>) {
-        let moves = GameId::moves(self.0.games.keys(), moved_to);
-        if moves.is_empty() {
+        let moves = GameId::moves(self.0.games.keys(), &moved_to);
+        let groups = GameId::moves(self.0.groups.games(), moved_to);
+        if moves.is_empty() && groups.is_empty() {
             return;
         }
-        self.0.edit(|file| {
+        self.update(|file| {
+            for (from, to) in groups {
+                file.groups.relocate(&from, to);
+            }
             for (from, to) in moves {
                 if let Some(selection) = file.games.remove(&from) {
                     file.games.entry(to).or_default().absorb(selection);
@@ -278,7 +356,7 @@ impl Selections {
 
     /// Changes `game`'s selection and saves it; one left empty goes.
     fn edit(&mut self, game: &GameId, change: impl FnOnce(&mut Selection)) {
-        self.0.edit(|file| {
+        self.update(|file| {
             let selection = file.games.entry(game.clone()).or_default();
             change(selection);
             if !selection.tidied() {

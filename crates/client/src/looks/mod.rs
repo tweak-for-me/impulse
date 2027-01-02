@@ -1,6 +1,9 @@
 //! The user's look, seasonal alternatives, and the looks saved by name.
 
+mod layers;
 mod theme;
+
+pub use layers::{Layer, Selected};
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};

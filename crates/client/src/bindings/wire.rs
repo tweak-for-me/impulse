@@ -7,7 +7,7 @@ use model::Ref;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Store,
+    Global, Store,
     layer::{Layer, Saved},
 };
 
@@ -28,6 +28,13 @@ struct Wire {
     trainers_since: u64,
 }
 
+/// A merge can change the document without changing any active shortcut.
+pub struct Changes {
+    pub native: bool,
+    pub extras: bool,
+    pub trainers: bool,
+}
+
 impl Store {
     /// What this PC holds, for its others.
     pub fn document(&self) -> Vec<u8> {
@@ -39,6 +46,11 @@ impl Store {
     /// Takes in the other PCs' `documents`; whether a key here changed. One that is not a document is skipped; a file this
     /// build cannot save refuses them all.
     pub fn merge(&mut self, documents: &[Vec<u8>]) -> anyhow::Result<bool> {
+        Ok(self.merge_layers(documents)?.is_some())
+    }
+
+    /// Reports the affected bindings separately so unrelated holds survive a sync.
+    pub fn merge_layers(&mut self, documents: &[Vec<u8>]) -> anyhow::Result<Option<Changes>> {
         let wires: Vec<Wire> = documents
             .iter()
             .filter_map(|document| match serde_json::from_slice::<Wire>(document) {
@@ -51,12 +63,18 @@ impl Store {
             })
             .collect();
         if wires.is_empty() {
-            return Ok(false);
+            return Ok(None);
         }
         let changed = self.saved.try_edit(|saved| {
             let before = saved.clone();
             wires.into_iter().for_each(|wire| saved.merge(wire));
-            *saved != before
+            let trainers = saved.trainers_since != before.trainers_since || saved.trainers != before.trainers;
+            if !trainers && saved.global == before.global {
+                return None;
+            }
+            let native = Global::ALL.into_iter().any(|g| before.global.key(g) != saved.global.key(g));
+            let extras = self.extras.iter().any(|id| before.global.extra(id) != saved.global.extra(id));
+            Some(Changes { native, extras, trainers })
         })?;
         self.clock = self.clock.max(self.saved.latest());
         Ok(changed)

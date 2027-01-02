@@ -148,3 +148,113 @@ fn a_device_gets_the_window_s_controls_and_bounds() {
         serde_json::to_value(Line::Unsupported { key: "s/unsupported".into(), level: 1, kinds: "Lua".into(), cheats: vec![3] }).unwrap();
     assert_eq!(line, serde_json::json!({ "line": "unsupported", "key": "s/unsupported", "level": 1, "kinds": "Lua", "cheats": [3] }));
 }
+
+fn maps(chosen: u32) -> View {
+    View::Maps { game: Some(0), maps: vec!["Bay".into(), "Cave".into()], chosen }
+}
+
+fn ready(scene: u32, progress: u32) -> map::MapStatus {
+    map::MapStatus::Ready { base: 1, scene, progress, found: String::new(), notes: 0, files: 0 }
+}
+
+fn player(scene: u32, route: u32) -> map::MapPlayer {
+    map::MapPlayer { scene, route, ..Default::default() }
+}
+
+fn list(views: &Views, scene: u32, progress: u32) {
+    for watch in views.map_watches() {
+        views.map_list(watch, map::MapList { scene, progress, ..Default::default() });
+    }
+}
+
+/// A socket of `device` with scene 2 on screen and nothing left to read.
+fn watching(server: &ServerSide, views: &Views, device: u32) -> Seen {
+    let (_, mut socket) = server.feed().watch(device);
+    socket.watch_map(Some(0));
+    views.map_state(views.map_demand().unwrap(), ready(2, 1));
+    socket.map_active(2, true);
+    received(&mut socket);
+    socket
+}
+
+/// One publication in the app's order: the map's views, then the trainer and what names its sheet.
+fn publish_all(views: &Views, chosen: u32, sheet: u32) {
+    views.publish(&maps(chosen));
+    views.map_state(views.map_demand().unwrap(), ready(2, sheet));
+    list(views, 2, sheet);
+    views.map_player(player(2, sheet));
+    views.publish(&View::Trainer { sheet, game: Some(0), profile: None, trainer: Sheet::None });
+    views.publish(&View::Collections { sheet, profile: None, collections: Vec::new() });
+    views.publish(&View::Values {
+        sheet,
+        values: Vec::new(),
+        reported: Vec::new(),
+        can_reset: false,
+        collection: None,
+        waits: Vec::new(),
+        sent: Vec::new(),
+        refused: Vec::new(),
+    });
+    views.publish(&View::Run { state: RunState::Live, game: Some(0), sheet, run: Some(sheet), since: None, why: None, conflict: None });
+    views.publish(&View::Engines { game: Some(0), sheet, tabs: Vec::new(), chosen: 0 });
+}
+
+fn received(socket: &mut Seen) -> Vec<serde_json::Value> {
+    socket.pending().unwrap().iter().map(|json| serde_json::from_str(json).unwrap()).collect()
+}
+
+fn kinds(sent: &[serde_json::Value]) -> Vec<&str> {
+    sent.iter().map(|view| view["type"].as_str().unwrap()).collect()
+}
+
+#[test]
+fn a_burst_of_map_sheet_and_run_arrives_in_order_and_a_slow_phone_gets_only_the_newest() {
+    let (server, views, _asks) = link();
+    views.publish(&maps(0));
+    let [mut quick, mut slow] = [1, 2].map(|device| watching(&server, &views, device));
+    let order = ["trainer", "collections", "values", "run", "maps", "engines", "map_state", "map_list", "map_player"];
+    for (chosen, sheet) in [(1, 2), (0, 3)] {
+        publish_all(&views, chosen, sheet);
+        assert_eq!(kinds(&received(&mut quick)), order);
+    }
+    let sent = received(&mut slow);
+    assert_eq!(kinds(&sent), order);
+    for at in [0, 1, 2, 3, 5] {
+        assert_eq!(sent[at]["sheet"], 3, "{}", sent[at]);
+    }
+    assert_eq!(sent[3]["run"], 3);
+    assert_eq!(sent[4]["chosen"], 0);
+    assert_eq!(sent[6]["map"]["progress"], 3);
+    assert_eq!(sent[7]["list"]["progress"], 3);
+    assert_eq!(sent[8]["player"]["route"], 3);
+}
+
+#[test]
+fn a_scene_replaced_in_a_burst_takes_its_player_along_but_not_the_sheet_and_run() {
+    let (server, views, _asks) = link();
+    views.publish(&maps(0));
+    let mut socket = watching(&server, &views, 1);
+    publish_all(&views, 1, 2);
+    views.map_state(views.map_demand().unwrap(), ready(3, 3));
+    views.map_player(player(2, 9));
+    list(&views, 3, 3);
+    let sent = received(&mut socket);
+    assert_eq!(kinds(&sent), ["trainer", "collections", "values", "run", "maps", "engines", "map_state", "map_list"]);
+    assert_eq!(sent[6]["map"]["scene"], 3);
+    assert_eq!(sent[7]["list"]["scene"], 3);
+    assert!(!views.permits(1, 2) && views.permits(1, 3));
+}
+
+#[test]
+fn a_stale_sheets_slider_never_swallows_the_current_ones() {
+    let set = |sheet, value| Ask::Command { device: 1, command: Command::Set { sheet, cheat: 0, value } };
+    let kept = coalesce(vec![set(2, 1.), set(2, 5.), set(1, 9.)], |sheet, _| sheet == 2);
+    let kept: Vec<_> = kept
+        .iter()
+        .map(|ask| match ask {
+            Ask::Command { command: Command::Set { sheet, value, .. }, .. } => (*sheet, *value),
+            _ => panic!("only sets were asked"),
+        })
+        .collect();
+    assert_eq!(kept, [(2, 5.), (1, 9.)]);
+}

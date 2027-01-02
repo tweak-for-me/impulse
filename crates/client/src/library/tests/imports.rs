@@ -9,7 +9,7 @@ pub(super) fn table(id: &str, name: &str) -> Imported {
         revision: None,
         retired: false,
     };
-    Imported { offer, name: name.into(), imported: None, file: None, code: None }
+    Imported { offer, name: name.into(), imported: None, file: None, filename: String::new(), asset: None, duplicate: false, code: None }
 }
 
 #[test]

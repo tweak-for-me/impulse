@@ -126,6 +126,14 @@ pub trait Imports: Source {
     /// Read through the source before it is kept: a file it cannot run is refused. Its stages as they pass, then how it
     /// ended.
     fn import(&self, path: PathBuf) -> BoxStream<'static, ImportStep<Imported>>;
+    /// As `import`, from confirmed bytes. `name` is a display label, never a path.
+    fn import_bytes(&self, _name: String, _bytes: Vec<u8>) -> BoxStream<'static, ImportStep<Imported>> {
+        stream::iter([ImportStep::Done(Err(Failure::new(FailureKind::Unsupported)))]).boxed()
+    }
+    /// A plugin's own choice, not an addition to the user's files. Still untrusted.
+    fn import_asset(&self, _asset: &crate::discovery::Entry, _bytes: Vec<u8>) -> BoxStream<'static, ImportStep<Imported>> {
+        stream::iter([ImportStep::Done(Err(Failure::new(FailureKind::Unsupported)))]).boxed()
+    }
     /// `path` read as `import` reads it, to take `id`'s place: nothing changes until `replace` commits it.
     fn check(&self, _id: &Ref, _path: PathBuf) -> BoxStream<'static, ImportStep<Draft>> {
         stream::iter([ImportStep::Done(Err(Failure::new(FailureKind::Unsupported)))]).boxed()
@@ -134,9 +142,18 @@ pub trait Imports: Source {
     fn replace(&self, _draft: Draft) -> BoxFuture<'static, Result<Imported, Failure>> {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
+    /// A display name, never a path. A rename leaves the file and its trust alone.
+    fn rename(&self, _id: &Ref, _name: String) -> BoxFuture<'static, Result<(), Failure>> {
+        future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
+    }
     /// Removes the import and its managed copy only if the file revision matches `offer`.
     fn delete(&self, _offer: &Offer) -> BoxFuture<'static, Result<(), Failure>> {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
+    }
+    /// In offer order. A source with a shared index can commit and publish the accepted deletes once.
+    fn delete_many(&self, offers: &[Offer]) -> BoxFuture<'static, Vec<Result<(), Failure>>> {
+        let deletes: Vec<_> = offers.iter().map(|offer| self.delete(offer)).collect();
+        stream::iter(deletes).buffered(1).collect().boxed()
     }
     /// The user's answer to `id`'s code (`Imported::code`) as of `revision`, the offer's they saw: refused once the
     /// import changed. The offer's revision changes with it.
@@ -158,12 +175,36 @@ pub struct ImportKind {
     pub off: Option<Text>,
 }
 
+impl ImportKind {
+    /// Limit for `Imports::import_bytes`, not files picked on disk.
+    pub const MAX_BYTES: usize = 16 << 20;
+
+    /// A single display name, with an optional matching extension removed.
+    pub fn byte_name<'a>(&self, name: &'a str) -> Option<&'a str> {
+        if name.len() > 255 || name.contains(['/', '\\', ':']) || name.chars().any(char::is_control) {
+            return None;
+        }
+        let name = name.trim();
+        let name = match name.rsplit_once('.') {
+            Some((stem, ext)) if self.extensions.iter().any(|known| known.eq_ignore_ascii_case(ext)) => stem.trim_end(),
+            _ => name,
+        };
+        name.chars().any(|c| c != '.' && !c.is_whitespace()).then_some(name)
+    }
+}
+
 #[derive(Clone)]
 pub struct Imported {
     pub offer: Offer,
-    /// The file's name as imported, without its extension.
+    /// The user's name, initially the file stem.
     pub name: String,
-    /// Where the file was imported from.
+    /// The original leaf name, also for downloads without a local path.
+    pub filename: String,
+    /// A plugin's private choice. Add or a local import makes a user copy of the same revision.
+    pub asset: Option<Ref>,
+    /// Only true on an import receipt for an already registered revision.
+    pub duplicate: bool,
+    /// Where the file was imported from; `None` for a new import from bytes.
     pub file: Option<PathBuf>,
     /// When, in Unix seconds.
     pub imported: Option<u64>,

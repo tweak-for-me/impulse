@@ -1,6 +1,7 @@
 mod choices;
 mod collections;
 mod editions;
+mod groups;
 mod imports;
 mod listing;
 mod picks;

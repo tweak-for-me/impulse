@@ -63,6 +63,11 @@ pub fn hero(app: u32) -> String {
     format!("{ASSETS}/{app}/library_hero.jpg")
 }
 
+/// The app's portrait library art, at its plain path too.
+pub fn cover(app: u32) -> String {
+    format!("{ASSETS}/{app}/library_600x900.jpg")
+}
+
 /// The app's pictures: Steam's own file in its `librarycache` when it is there, else the CDN's.
 pub fn pictures(root: &Path, app: u32, assets: &Assets) -> Art {
     let cache = root.join("appcache").join("librarycache").join(app.to_string());

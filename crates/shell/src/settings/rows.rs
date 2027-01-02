@@ -29,8 +29,21 @@ fn described(title: impl Into<SharedString>, about: SharedString, cut: bool, aft
 
 /// A setting's row: the control the caller adds keeps its width; the hint takes one line. Without one the row is tighter.
 pub fn row(title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> Div {
+    row_of(None, title.into(), about.into(), true, cx)
+}
+
+/// `row` after a mark of what it is about.
+pub fn row_with(lead: impl IntoElement, title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> Div {
+    row_of(Some(lead.into_any_element()), title.into(), about.into(), true, cx)
+}
+
+/// `row` whose hint takes the lines it needs.
+pub fn row_in_full(title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> Div {
+    row_of(None, title.into(), about.into(), false, cx)
+}
+
+fn row_of(lead: Option<AnyElement>, title: SharedString, about: SharedString, cut: bool, cx: &App) -> Div {
     let tk = tokens(cx);
-    let about = about.into();
     let (least, pad) = if about.is_empty() { (0., 1.) } else { (56., 2.5) };
     div()
         .flex()
@@ -40,7 +53,8 @@ pub fn row(title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &
         .gap(tk.u(4.))
         .border_b_1()
         .border_color(tk.color.stroke_1)
-        .child(described(title, about, true, None, cx).flex_1().min_w_0())
+        .children(lead)
+        .child(described(title, about, cut, None, cx).flex_1().min_w_0())
 }
 
 /// A store's row: its mark, name, what it holds and its size; the caller adds the action.

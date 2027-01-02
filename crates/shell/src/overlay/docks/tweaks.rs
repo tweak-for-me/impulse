@@ -7,7 +7,7 @@ use gpui_kit::{AnyElement, App, ElementId, Entity, IntoElement, Pixels, SharedSt
 use i18n::Key;
 use tweak_ui::{
     tokens,
-    widgets::{Side, icon, icon_button, menu_control, popover},
+    widgets::{Side, icon, icon_button, menu_control, menu_head, popover},
 };
 
 use super::{Docks, Spec};
@@ -17,7 +17,6 @@ use crate::{
     ui::{
         assets::Icon,
         key,
-        menu::menu_title,
         text::t,
         tweaks::{stops, toggle},
     },
@@ -39,21 +38,21 @@ impl Tweaks {
 }
 
 /// The settings' body: `title` over the rows.
-pub fn list(title: Key, rows: Vec<AnyElement>, cx: &App) -> impl IntoElement + use<> {
-    v_flex().child(menu_title(title, cx)).children(rows)
+pub fn list(title: SharedString, rows: Vec<AnyElement>, cx: &App) -> impl IntoElement + use<> {
+    v_flex().child(menu_head(title, None, cx)).children(rows)
 }
 
 /// The header's cog of a dock that has settings; whether they are open is `Docks`'.
-pub(super) fn cog(docks: &Entity<Docks>, spec: &'static Spec, tweaks: Tweaks, cx: &App) -> AnyElement {
+pub(super) fn cog(docks: &Entity<Docks>, spec: &Rc<Spec>, tweaks: Tweaks, cx: &App) -> AnyElement {
     let tk = tokens(cx);
     let (name, open) = (t(cx, key::SETTINGS), docks.read(cx).tweaking(spec));
     let glyph = icon(Icon::Settings.path(), 13., if open { tk.color.accent.ink } else { tk.color.text_3 });
     // Occluding, it keeps its press from the header's drag.
     let trigger = icon_button("cog", name.clone(), glyph, 28., cx).occlude();
-    let docks = docks.clone();
-    popover(name, trigger, move |_, _, cx| list(spec.title, (tweaks.0)(cx), cx))
+    let (docks, titled, spec) = (docks.clone(), spec.clone(), spec.clone());
+    popover(name, trigger, move |_, _, cx| list(titled.title.text(cx), (tweaks.0)(cx), cx))
         .open(open)
-        .on_open_change(move |open, _, cx| docks.update(cx, |docks, cx| docks.set_tweaking(spec, open, cx)))
+        .on_open_change(move |open, _, cx| docks.update(cx, |docks, cx| docks.set_tweaking(&spec, open, cx)))
         .side(Side::Bottom)
         .align(Align::End)
         .width(WIDTH)

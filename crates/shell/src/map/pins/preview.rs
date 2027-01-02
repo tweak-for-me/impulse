@@ -65,6 +65,10 @@ impl Sample {
         }
     }
 
+    fn body(self, now: Settings, fill: u32) -> model::Stand {
+        self.pose(1, now).body(now.design, Marker { found: self == Found, ..Marker::plain(fill) })
+    }
+
     fn count(self, standing: &[Self]) -> usize {
         standing.iter().filter(|&&sample| sample == self).count()
     }
@@ -163,13 +167,21 @@ fn strip(cells: Vec<(Div, Div)>, top: Pixels, bottom: Pixels, cx: &App) -> Div {
 }
 
 impl Pins {
-    pub(super) fn preview(&mut self, now: Settings, window: &Window, cx: &App) -> Div {
+    pub(super) fn preview(&mut self, now: Settings, window: &mut Window, cx: &App) -> Div {
         let (strips, standing) = (strips(now), standing(&now));
         let round = (tokens(cx).radius(Radius::Base) - px(1.)).max(px(0.));
         let end = |at: usize, last| if at == last { round } else { px(0.) };
         let last = strips.len() - 1;
         let board = self.board.read(cx);
         let mut examples = examples(board).into_iter().cycle();
+        if now.solid.is_some() && self.images.custom_body() {
+            let mut palette = examples.clone();
+            let poses = strips.iter().flatten().map(|&sample| {
+                let fill = palette.next().map_or_else(|| fallback(sample), |e| e.0);
+                sample.body(now, fill)
+            });
+            self.images.sample_bodies(self.settings.read(cx), poses, window, cx);
+        }
         let strips = strips
             .into_iter()
             .enumerate()
@@ -203,19 +215,27 @@ impl Pins {
                     false => (t(cx, key::OVERLAY_NEARBY_SAMPLE_NAME), Some(word(key::OVERLAY_NEARBY_SAMPLE_GROUP))),
                 });
                 let look = if pose.tracked { Look::Selected } else { Look::Plain };
-                let marker = Marker { fill, look, found: sample == Found, level: None };
+                let marker = pose.marker(&now, Marker { fill, look, found: sample == Found, level: None });
                 let (detail, icon) = (pose.detail(&now), board.icon(face, cx));
-                self.images.world_pin(&WorldPin { style: now.style, detail, marker, icon, count: pose.count, label }, scale, cx)
+                let pin = WorldPin { style: pose.shape(&now), detail, marker, icon, count: pose.count, label };
+                let body = self.images.sample(sample.body(now, fill));
+                (self.images.world_pin(&pin, scale, cx), body)
             })
             .collect();
         // With room for a label, so that a choice of labels moves nothing.
         let above = if over { label_room(scale) } else { 0. };
-        let markers = drawn.iter().filter_map(|drawn| drawn.marker.as_ref());
+        let markers = drawn.iter().filter_map(|(drawn, _)| drawn.marker.as_ref());
         let highest = markers.map(|marker| above - marker.at[1]).fold(0., f32::max) / window.scale_factor();
-        let pins: Vec<_> = drawn.into_iter().map(|drawn| laid(drawn, window)).collect();
-        let lowest = pins.iter().map(|(_, below)| *below).fold(px(0.), Pixels::max);
-        let cells = samples.iter().zip(pins).map(|(&sample, (pin, below))| {
+        let pins: Vec<_> = drawn.into_iter().map(|(drawn, body)| (laid(drawn, window), body)).collect();
+        let lowest = pins.iter().map(|((_, below), _)| *below).fold(px(0.), Pixels::max);
+        let share = now.design.map_or(1., |d| f32::from(d.body_percent) / 100.);
+        let side = tokens(cx).px(56. * now.share() * share);
+        let cells = samples.iter().zip(pins).map(|(&sample, ((pin, below), body))| {
             let cell = v_flex().items_center().justify_end().flex_1().min_w_0().h(px(highest) + lowest).child(pin.mb(lowest - below));
+            let cell = cell.when(now.solid.is_some() && self.images.custom_body(), |cell| {
+                let slot = div().size(side).when(sample.pose(1, now).stands(&now), |slot| slot.children(body.map(|b| img(b).size(side))));
+                cell.h(px(highest) + lowest + side).child(slot)
+            });
             let title = sample.label(now.radius).0;
             let caption = clipped((ElementId::from(title.0), "sample"), Text::Hint, t(cx, title));
             let caption = caption.min_w_0().max_w_full().text_color(tokens(cx).color.text_2);

@@ -253,7 +253,8 @@ impl Notes {
             | MapsEvent::ShowOnMap(_)
             | MapsEvent::Imported(_)
             | MapsEvent::Edited
-            | MapsEvent::Tied => return,
+            | MapsEvent::Tied
+            | MapsEvent::Titled => return,
         };
         self.push(kind, toast, cx);
     }

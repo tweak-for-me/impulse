@@ -4,7 +4,7 @@ use gpui_kit::{App, Div, Entity, Hsla, IntoElement, SharedString, component::h_f
 use i18n::{Arg, Key};
 use tweak_ui::{
     Text, tokens,
-    widgets::{Edge, Press, WithTip, anchor, bar, icon, icon_button, separator, text},
+    widgets::{Edge, Press, WithTip, anchor, bar, icon, icon_button, separator, text, tip},
 };
 
 use super::{Page, owners::Owners};
@@ -13,6 +13,7 @@ use crate::{
     hotkeys::Hotkeys,
     library::Library,
     log_view::LogView,
+    plugins::part::Part,
     run::Runs,
     ui::{
         anchor,
@@ -39,12 +40,25 @@ impl Page {
             .text_color(tk.color.text_3)
             .child(anchor(anchor::LINKS, links(cx)))
             .children(run_status(library.read(cx), runs.read(cx), cx))
+            .children(said(&self.extensions.status, cx))
             .child(div().flex_1())
             .children(chip(updates, cx))
             .child(anchor(anchor::LOG, log_button(&self.log, cx)))
             .child(anchor(anchor::HOTKEYS, hotkeys_status(hotkeys.read(cx), cx)))
             .child(version(updates, cx))
     }
+}
+
+/// The plugins' lines after Impulse's own state, each in its plugin's frame.
+fn said(parts: &[Part], cx: &App) -> Option<Div> {
+    let tk = tokens(cx);
+    let lines = parts.iter().enumerate().map(|(at, part)| {
+        let whose = div().id(part.id.clone()).child(part.credit.picture(16.)).tip(tip(part.credit.of(&part.title, cx)));
+        let line = h_flex().min_w_0().gap(tk.u(1.5)).child(whose).child(div().min_w_0().overflow_hidden().child(part.mount.clone()));
+        anchor(anchor::PLUGIN_LINE.item(at), line)
+    });
+    let row = h_flex().min_w_0().overflow_hidden().gap(tk.u(5.5)).child(separator(cx).h(tk.u(3.)).mx_0().flex_none());
+    (!parts.is_empty()).then(|| row.children(lines))
 }
 
 /// The live game with its active mods, or that nothing runs.

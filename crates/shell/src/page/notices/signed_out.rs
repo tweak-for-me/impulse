@@ -209,7 +209,7 @@ impl SignedOut {
             .justify_center()
             .gap(tk.u(1.5))
             .child(text(Text::Body, t(cx, key::SIGNED_OUT_NO_ACCOUNT), cx).text_color(tk.color.text_3))
-            .child(link("signed-out-sign-up", t(cx, key::SIGNED_OUT_SIGN_UP), Role::Accent, &form.sign_up, cx));
+            .child(link("signed-out-sign-up", t(cx, key::SIGNED_OUT_SIGN_UP), Role::Accent, Size::Md, &form.sign_up, cx));
         let notes = form.notes.iter().map(|note| text(Text::Body, words::text(cx, note), cx).text_color(tk.color.text_3));
         // Not the source's own app asks for its password: said before anything is typed.
         let unofficial = callout(Role::Warning, t(cx, key::SIGNED_OUT_UNOFFICIAL))
@@ -220,7 +220,14 @@ impl SignedOut {
             .child(unofficial)
             .child(text_field(&self.login, "signed-out-login").disabled(trying))
             .child(text_field(&self.password, "signed-out-password").disabled(trying).reveal())
-            .child(h_flex().justify_end().child(link("signed-out-reset", t(cx, key::SIGNED_OUT_RESET), Role::Neutral, &form.reset, cx)))
+            .child(h_flex().justify_end().child(link(
+                "signed-out-reset",
+                t(cx, key::SIGNED_OUT_RESET),
+                Role::Neutral,
+                Size::Md,
+                &form.reset,
+                cx,
+            )))
             .children(status)
             .child(sign_in)
             .children(adopt)

@@ -43,6 +43,8 @@ pub struct Game {
     pub support: Support,
     pub mods: u32,
     pub stamp: Stamp,
+    /// Portrait, 2:3.
+    pub cover: Option<Image>,
     pub hero: Option<Image>,
     /// The banner's when the hero does not load.
     pub spare: Option<Image>,

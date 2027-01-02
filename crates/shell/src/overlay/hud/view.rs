@@ -20,9 +20,10 @@ use crate::{
     map::{PINS_WIDTH, unmapped},
     overlay::{
         docks::{self, Docked, Spec},
-        layout::{EDGE, GAP, KEYS, MAP, MAP_DOCK, MINIMAP, MODS, NEARBY, SESSION, TOASTS, TOP, TRACKING},
+        layout::{EDGE, GAP, KEYS, MAP, MAP_DOCK, MINIMAP, MODS, NEARBY, SESSION, TOASTS, TOP, TRACKING, plugin_dock},
         warning::chip,
     },
+    plugins::part::Part,
     run::{run_button, session_panel},
     trainer::title,
     ui::{assets::Icon, floating, key, text::t},
@@ -38,7 +39,7 @@ impl Render for Hud {
                 return None;
             }
             let content = self.content(spec, game, mapped, minimapped, cx)?;
-            Some(Docked { content, tweaks: self.tweaks.iter().find(|(id, _)| *id == spec.id).map(|(_, tweaks)| tweaks.clone()) })
+            Some(Docked { content, tweaks: self.tweaks.iter().find(|(id, _)| spec.id == **id).map(|(_, tweaks)| tweaks.clone()) })
         };
         let frames = docks::frame(&self.docks, hold, window, cx);
         let tk = tokens(cx);
@@ -61,11 +62,24 @@ impl Render for Hud {
 }
 
 impl Hud {
+    /// The plugins' docks in the toolbar's order, given as they change, all at once.
+    pub fn set_contributions(&mut self, docks: Vec<Part>, cx: &mut Context<Self>) {
+        let docks = docks.into_iter().map(|part| (plugin_dock(part.id.clone(), part.title.clone(), part.credit.clone()), part)).collect();
+        // Only the HUD draws them: `Docks` tells the panes over the game nothing.
+        self.docks.update(cx, |all, cx| all.set_extras(docks, cx));
+        cx.notify();
+    }
+
+    /// A plugin's dock, by its qualified id.
+    pub fn show_dock(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.docks.update(cx, |docks, cx| docks.show(id, cx));
+    }
+
     /// What the dock `spec` has to hold now, if anything.
     fn content(&self, spec: &Spec, game: Option<&Game>, mapped: bool, minimapped: bool, cx: &App) -> Option<AnyElement> {
         let tk = tokens(cx);
         let full = || StyleRefinement::default().size_full();
-        Some(match (spec.id, game) {
+        Some(match (spec.id.as_str(), game) {
             // Each on its own: a pan of the map or a step of the player redraws one dock, the others replay.
             (MODS, Some(_)) => self.mods.clone().cached(full()).into_any_element(),
             (MODS, None) => div().p(tk.u(4.)).child(vacant(self.library.read(cx), cx)).into_any_element(),
@@ -86,7 +100,7 @@ impl Hud {
                 let (choices, left) = (self.settings.read(cx).prefs().toasts, self.docks.read(cx).on_left(spec));
                 toasts::sample(choices, left, self.layer.read(cx), cx).into_any_element()
             }
-            _ => return None,
+            _ => return self.docks.read(cx).extra(spec, cx),
         })
     }
 
@@ -114,10 +128,16 @@ impl Hud {
                 .border_1()
                 .border_color(tk.color.stroke_1)
         });
-        let toggles = docks::toggles(&self.docks, cx, |spec| match spec.id {
+        let [ours, plugins] = docks::toggles(&self.docks, cx, |spec| match spec.id.as_str() {
             MINIMAP | NEARBY | TRACKING => minimapped,
             _ => true,
         });
+
+        let toolbar = toolbar("hud-toolbar", t(cx, key::PAGE_OVERLAY), cx)
+            .children(ours)
+            .when(!plugins.is_empty(), |bar| bar.child(separator(cx)).children(plugins))
+            .child(separator(cx))
+            .child(close.flex_none());
         h_flex()
             .absolute()
             .top_0()
@@ -137,7 +157,7 @@ impl Hud {
                     .children(title)
                     .when(exclusive, |left| left.child(chip(cx))),
             )
-            .child(toolbar("hud-toolbar", t(cx, key::PAGE_OVERLAY), cx).children(toggles).child(separator(cx)).child(close))
+            .child(toolbar)
             .child(
                 h_flex()
                     .flex_1()

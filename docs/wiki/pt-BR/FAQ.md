@@ -167,7 +167,7 @@ Sim. Abra o [painel remoto](Remote-panel.md) no navegador do celular ou no app A
 
 <details>
 <summary>O que são plugins? Onde consigo?</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 Plugins adicionam fontes de conteúdo. O [Impulse Maps Extended](Plugins.md) adiciona mapas do MapGenie. O suporte a plugins está em alfa.
 

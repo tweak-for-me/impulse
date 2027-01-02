@@ -1,13 +1,13 @@
 //! The trainers chosen for one game: a library game's, or one edition's of it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::library::Choice;
 
 /// As text: a choice that does not parse is ignored.
-#[derive(Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Slot {
     /// What each engine's choice names (`Choice::names`).
@@ -24,9 +24,9 @@ pub(super) struct Slot {
     pub process: Option<String>,
 }
 
-/// Where a removed choice was: in use, or at an index among the kept.
+/// Where a removed choice was: in use, with the one that took its place, or at an index among the kept.
 pub(super) enum Was {
-    InUse,
+    InUse(Option<String>),
     Kept(usize),
 }
 
@@ -98,30 +98,43 @@ impl Slot {
                     self.choices.remove(engine);
                 }
             }
-            return Some(Was::InUse);
+            return Some(Was::InUse(self.choices.get(engine).cloned()));
         }
         self.drop_kept(engine, names).map(Was::Kept)
     }
 
-    /// Puts a removed choice back where it was.
+    /// Puts a removed choice back where it was; not in use again once the user has chosen another.
     pub fn restore(&mut self, engine: &str, names: String, was: Was) {
         match was {
             Was::Kept(at) => self.keep(engine, names, at),
-            Was::InUse => self.set_current(engine, names),
+            Was::InUse(next) if self.choices.get(engine) == next.as_ref() => self.set_current(engine, names),
+            Was::InUse(_) => self.keep(engine, names, 0),
         }
     }
 
-    /// Drops `names` whatever its engine, a pending link too.
-    pub fn purge(&mut self, names: &str) {
-        let engines: Vec<String> = self.choices.keys().chain(self.kept.keys()).cloned().collect();
+    /// Only promote a kept choice after dropping all the deleted ones.
+    pub fn remove_many(&mut self, engine: &str, names: &HashSet<String>) {
+        if let Some(kept) = self.kept.get_mut(engine) {
+            kept.retain(|name| !names.contains(name));
+            if kept.is_empty() {
+                self.kept.remove(engine);
+            }
+        }
+        if let Some(current) = self.choices.get(engine).filter(|name| names.contains(*name)).cloned() {
+            self.remove(engine, &current);
+        }
+    }
+
+    pub fn purge(&mut self, names: &HashSet<String>) {
+        let engines: Vec<_> = self.engines().map(|(engine, _)| engine.clone()).collect();
         for engine in engines {
-            self.remove(&engine, names);
+            self.remove_many(&engine, names);
         }
-        self.legacy.take_if(|legacy| *legacy == names);
+        self.legacy.take_if(|legacy| names.contains(legacy));
     }
 
-    pub fn holds(&self, names: &str) -> bool {
-        self.legacy.as_deref() == Some(names) || self.choices.values().chain(self.kept.values().flatten()).any(|choice| choice == names)
+    pub fn holds_any(&self, names: &HashSet<String>) -> bool {
+        self.legacy.iter().chain(self.choices.values()).chain(self.kept.values().flatten()).any(|choice| names.contains(choice))
     }
 
     /// Each engine it has a choice of, with the one in use first.

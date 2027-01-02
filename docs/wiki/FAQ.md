@@ -149,7 +149,7 @@ Yes. Open the [remote panel](Remote-panel.md) in a mobile browser or the Android
 <summary>What are plugins? Where do I get them?</summary>
 <!-- open: settings-plugins -->
 
-Plugins add sources of content. [Impulse Maps Extended](Plugins.md) adds maps from MapGenie. Plugin support is in alpha.
+[Plugins](Plugins.md) can add content, layouts and shortcuts. Choose an included plugin or install a ZIP or folder in **Settings > Plugins**. Review its permissions before approving it.
 
 </details>
 

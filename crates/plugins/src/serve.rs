@@ -1,7 +1,11 @@
 //! The snapshot stream every guest answer shares (maps, titles, offers): the kept copy, then the guest's answer only
 //! when the copy is missing or stale.
 
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::HashSet,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use anyhow::Result;
 use blocking::unblock;
@@ -9,7 +13,7 @@ use futures::{
     FutureExt, StreamExt, future,
     stream::{self, BoxStream},
 };
-use model::{Failure, Locale, Snapshot};
+use model::{Locale, Snapshot};
 use parking_lot::MutexGuard;
 use sdk::wire;
 use serde::{Serialize, de::DeserializeOwned};
@@ -56,8 +60,20 @@ impl Inner {
             move || inner.cached(&key, &stamp, import)
         });
         let then = cached.map(move |(copy, fresh)| {
-            let ask =
-                (!fresh).then(|| stream::once(async move { Snapshot::Fresh(unblock(move || inner.ask(&key, call, stamp, import)).await) }));
+            let copy = copy.filter(|_| inner.life.current());
+            let ask = (!fresh && inner.life.current() && (inner.life.live() || copy.is_none())).then(|| {
+                stream::once(async move {
+                    if !inner.life.live() {
+                        return Snapshot::Fresh(Err(model::Failure::new(model::FailureKind::Refused)));
+                    }
+                    let deadline = Instant::now() + Duration::from_secs(60);
+                    Snapshot::Fresh(
+                        inner
+                            .task(crate::runtime::Budget::Maps, deadline, move |inner, job| inner.ask(&key, call, stamp, import, job))
+                            .await,
+                    )
+                })
+            });
             stream::once(future::ready(Snapshot::Cached(copy))).chain(stream::iter(ask).flatten())
         });
         stream::once(then).flatten().boxed()
@@ -65,7 +81,14 @@ impl Inner {
 
     fn stamp(&self, locale: &Locale, revision: Option<String>) -> Stamp {
         let locale = manifest::closest(&self.manifest.locales, locale).to_owned();
-        Stamp { api: sdk::API, version: self.manifest.version.clone(), locale, settings: self.settings.clone(), revision }
+        Stamp {
+            api: sdk::API,
+            digest: self.digest.clone(),
+            version: self.manifest.version.clone(),
+            locale,
+            settings: self.settings.clone(),
+            revision,
+        }
     }
 
     /// The copy on disk and whether it is fresh: a key `refresh` marked is not (blocking).
@@ -87,31 +110,17 @@ impl Inner {
         call: wire::Call,
         stamp: Stamp,
         import: Import<W, T>,
-    ) -> Result<T, Failure> {
+        job: &crate::work::Call,
+    ) -> Result<T> {
         let request = wire::Request { call, locale: stamp.locale.clone(), settings: stamp.settings.clone() };
-        let asked = self.runtime.call::<W>(&request, self.net.clone()).and_then(|answer| {
-            let kept = Cache::encode(stamp, &answer)?;
-            let value = import(&self.scope, answer)?;
-            self.cache.put(key, &kept);
-            Ok(value)
-        });
-        match asked {
-            Ok(value) => {
-                self.stale_keys().remove(key);
-                self.set_failure(None);
-                Ok(value)
-            }
-            Err(e) => {
-                log::warn!("{}: {key}: {e:#}", self.scope.source.as_str());
-                let failure = Failure::from(e);
-                self.set_failure(Some(failure.clone()));
-                Err(failure)
-            }
-        }
-    }
-
-    fn set_failure(&self, failure: Option<Failure>) {
-        *self.failure.lock() = failure;
+        let answer =
+            self.runtime.invoke::<W>(&request, job.budget, job.deadline.clone(), crate::runtime::http(job.net(self.net.clone())))?;
+        let kept = Cache::encode(stamp, &answer)?;
+        let value = import(&self.scope, answer).map_err(crate::work::invalid)?;
+        job.check()?;
+        self.cache.put(key, &kept);
+        self.stale_keys().remove(key);
+        Ok(value)
     }
 
     /// The keys `refresh` marked.

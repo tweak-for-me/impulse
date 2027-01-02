@@ -3,6 +3,7 @@
 
 mod card;
 mod course;
+mod facts;
 mod groups;
 mod icons;
 mod listing;
@@ -35,6 +36,7 @@ use crate::{
     Load,
     run::{Fix, Lease, MapRun},
 };
+pub use facts::Found;
 pub use groups::{GroupEdit, Home};
 pub use load::show;
 pub use media::{Attach, Target};
@@ -161,6 +163,7 @@ pub struct Board {
     every: Duration,
     // Off for the minimap's board: the user's state of a map is written by the board they change it on.
     saves: bool,
+    found_watch: std::rc::Weak<()>,
     // A pack is on its way in.
     packing: bool,
     // COMPARE ON MAP, and what WITH PACKS marks.
@@ -215,6 +218,7 @@ impl Board {
             seen: true,
             every,
             saves,
+            found_watch: Default::default(),
             packing: false,
             compare: None,
             changed: None,
@@ -350,6 +354,7 @@ impl Board {
 
     /// A copy's FOUND marks the map's pin it stands in for.
     pub fn toggle_found(&mut self, place: &Place, cx: &mut Context<Self>) {
+        let unfound = self.unfound(std::slice::from_ref(place));
         let Load::Ready(map) = &self.map else { return };
         match place {
             Place::Map(index) => {
@@ -360,6 +365,7 @@ impl Board {
         }
         cx.emit(MapChange::Progress);
         self.edited(cx);
+        self.tell_found(&unfound, cx);
     }
 
     /// M: the open card's FOUND.
@@ -381,6 +387,12 @@ impl Board {
 
     /// Marks `places` found or not: a list's MARK ALL AS FOUND and CLEAR FOUND.
     pub fn set_found(&mut self, places: &[Place], on: bool, cx: &mut Context<Self>) {
+        let unfound = if on { self.unfound(places) } else { Vec::new() };
+        self.mark(places, on, cx);
+        self.tell_found(&unfound, cx);
+    }
+
+    fn mark(&mut self, places: &[Place], on: bool, cx: &mut Context<Self>) {
         let Load::Ready(map) = &self.map else { return };
         let map = map.clone();
         let saved = self.saved_mut();

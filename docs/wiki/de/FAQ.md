@@ -167,7 +167,7 @@ Ja. Öffne das [Remote-Panel](Remote-panel.md) im mobilen Browser oder in der An
 
 <details>
 <summary>Was sind Plugins? Wo bekomme ich sie?</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 Plugins fügen zusätzliche Inhaltsquellen hinzu. [Impulse Maps Extended](Plugins.md) bringt zum Beispiel Karten von MapGenie. Die Plugin-Unterstützung befindet sich im Alpha-Stadium.
 

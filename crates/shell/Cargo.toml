@@ -14,6 +14,7 @@ disk.workspace = true
 fetch.workspace = true
 firewall.workspace = true
 foreground.workspace = true
+gamepad.workspace = true
 i18n.workspace = true
 journal.workspace = true
 keyhook.workspace = true
@@ -36,6 +37,7 @@ gpui-kit.workspace = true
 gpui_platform_windows.workspace = true
 image = { workspace = true, features = ["webp", "png", "jpeg", "bmp"] }
 log.workspace = true
+notify.workspace = true
 parking_lot.workspace = true
 qrcodegen.workspace = true
 raw-window-handle.workspace = true
@@ -47,4 +49,5 @@ smallvec.workspace = true
 ttf-parser.workspace = true
 
 [dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

@@ -41,20 +41,7 @@ pub enum Help {
     Wheel,
 }
 
-/// How a pin looks in the game.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Style {
-    Round,
-    /// The icon begins it, then come the name, the group and how far it is.
-    Flag,
-    /// The icon alone.
-    Icon,
-    Diamond,
-}
-
-impl Style {
-    pub const ALL: [Self; 4] = [Self::Round, Self::Flag, Self::Icon, Self::Diamond];
-}
+pub use model::styles::Shape as Style;
 
 /// One for all games.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +57,8 @@ pub struct Settings {
     /// Pins whose height the map does not tell stand too, at the player's: all the user put on the map by hand.
     pub heightless: bool,
     pub style: Style,
+    #[serde(skip)]
+    pub design: Option<model::styles::Design>,
     /// Stands under the pins, but with `dynamic` not under far ones. Only where the overlay shows bodies.
     pub solid: Option<Solid>,
     /// In percent, one of `SIZES`: of a pin and its label.
@@ -103,6 +92,7 @@ impl Default for Settings {
             max_pins: 30,
             heightless: false,
             style: Style::Flag,
+            design: None,
             solid: Some(Solid::Chevrons),
             size: 100,
             dynamic: true,

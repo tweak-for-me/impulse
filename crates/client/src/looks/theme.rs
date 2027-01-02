@@ -7,6 +7,8 @@ use super::Patch;
 /// `theme.json`: a seasonal preset can stand in for the user's look, never overwrite it.
 #[derive(Clone, Default, Serialize)]
 pub struct Theme {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extension: Option<String>,
     look: Option<Patch>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     seasons: BTreeMap<String, Seasonal>,
@@ -52,17 +54,18 @@ impl<'de> Deserialize<'de> for Theme {
         // Early builds kept the first season's two fields at the top level.
         #[derive(Deserialize)]
         struct File {
+            extension: Option<String>,
             look: Option<Patch>,
             #[serde(default)]
             seasons: BTreeMap<String, Seasonal>,
             winter: Option<Patch>,
             chosen: Option<(i32, bool)>,
         }
-        let File { look, mut seasons, winter, chosen } = File::deserialize(deserializer)?;
+        let File { extension, look, mut seasons, winter, chosen } = File::deserialize(deserializer)?;
         if winter.is_some() || chosen.is_some() {
             seasons.entry("winter".into()).or_insert(Seasonal { look: winter, chosen });
         }
-        Ok(Self { look, seasons })
+        Ok(Self { extension, look, seasons })
     }
 }
 

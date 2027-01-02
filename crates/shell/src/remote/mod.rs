@@ -250,3 +250,20 @@ impl Handles {
         self.games.get(handle as usize)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_game_keeps_its_handle_through_a_reordered_list_and_a_new_one_never_takes_it() {
+        let [a, b, c] = ["s:a", "s:b", "s:c"].map(|id| GameId::parse(id).unwrap());
+        let mut handles = Handles::default();
+        let first = [&a, &b].map(|game| handles.of(game));
+        let again = [&c, &b, &a].map(|game| handles.of(game));
+        assert_eq!([again[2], again[1]], first);
+        assert!(!first.contains(&again[0]));
+        assert_eq!(again.map(|handle| handles.game(handle).cloned()), [c, b, a].map(Some));
+        assert_eq!(handles.game(3), None);
+    }
+}

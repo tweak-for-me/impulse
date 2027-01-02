@@ -1,7 +1,6 @@
 // What stands in the world at a pin, for `overlay-shader`: solids traced in the pixels of one rectangle, no mesh and no depth buffer. In
 // its own units: 0 is the place it stands on, y goes up and z to the viewer.
 const SOLIDS = 4u;
-const STEPS = 40u;
 // Half the side of its glow.
 const GLOW = .8;
 // Seconds: they would all move as one.
@@ -27,6 +26,7 @@ struct Numbers {
     bounds: vec4f,
     // The first is how high its beam goes.
     look: vec4f,
+    values: array<vec4f, 4>,
 }
 
 // In the last byte of a mark's own, as in `mod.rs`: which part of the pin this is, and whether it is dim and still.
@@ -36,10 +36,6 @@ const BEAM = 2u;
 const QUIET = 4u;
 // How much of a quiet one shows: dim alone, black glass still catches the eye.
 const FAINT = .35;
-
-const NONE = 0.;
-const ROUND = 1.;
-const SPIKE = 2.;
 
 // Its light, from above.
 const SKY = vec3f(.62, .74, .82);
@@ -60,18 +56,6 @@ struct Corner {
     // From the middle of its glow, which ends at 1.
     @location(9) glow: vec2f,
     @location(10) @interpolate(flat) part: u32,
-}
-
-fn wave(at: f32) -> f32 { return .5 - .5 * cos(6.2831853 * at); }
-
-// Its turn, how high it is, how large and how bright.
-fn pose(part: Solid, time: f32) -> vec4f {
-    let beat = fract(time / part.swing.z + part.swing.w);
-    let runs = part.light.w > .5;
-    let go = select(pow(wave(beat), part.light.z), beat, runs);
-    let light = select(go, sin(3.1415927 * beat), runs);
-    return vec4f(part.swing.x * sin(6.2831853 * time / part.swing.y), mix(part.lift.x, part.lift.y, go), mix(part.lift.z, part.lift.w, go),
-                 mix(part.light.x, part.light.y, light));
 }
 
 @vertex
@@ -129,7 +113,14 @@ fn vertex(mark: Mark, @builtin(vertex_index) id: u32) -> Corner {
         high = max(high, middle + glow);
     }
     let more = 3. / stage.frame.xy;
-    let place = mix(low - more, high + more, corner);
+    var place = mix(low - more, high + more, corner);
+    if custom() {
+        // Projected corners behind the eye cannot grow the rectangle past its share.
+        let centre = clip(at.xyz + up * bounds.y * .5 * size);
+        let anchor = centre.xy / max(centre.w, 1e-6);
+        let limit = stage.numbers.look.y / stage.frame.xy;
+        place = clamp(place, anchor - limit, anchor + limit);
+    }
     made.position = vec4f(place, 0., 1.);
     made.glow = (place - middle) / glow;
     let right = stage.right.xyz;
@@ -140,120 +131,16 @@ fn vertex(mark: Mark, @builtin(vertex_index) id: u32) -> Corner {
     made.eye = vec4f(-vec3f(dot(at.xyz, side), dot(at.xyz, up), dot(at.xyz, front)) / size, 2. * tall / stage.frame.y);
     // A quiet one stands still.
     let still = select(time, .4, quiet);
-    made.pose0 = pose(stage.numbers.solids[0], still);
-    made.pose1 = pose(stage.numbers.solids[1], still);
-    made.pose2 = pose(stage.numbers.solids[2], still);
-    made.pose3 = pose(stage.numbers.solids[3], still);
+    let poses = prepare(still, bits);
+    made.pose0 = poses[0];
+    made.pose1 = poses[1];
+    made.pose2 = poses[2];
+    made.pose3 = poses[3];
     return made;
 }
 
-fn turned(p: vec3f, by: f32) -> vec3f {
-    let c = cos(by);
-    let s = sin(by);
-    return vec3f(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
-}
-
-fn placed(p: vec3f, pose: vec4f) -> vec3f {
-    return turned(vec3f(p.x, p.y - pose.y, p.z), pose.x) / pose.z;
-}
-
-fn corner_of(d: vec2f) -> f32 { return length(max(d, vec2f(0.))) + min(max(d.x, d.y), 0.); }
-
-// How far a solid is, in its own units.
-fn from_solid(solid: Solid, at: vec3f) -> f32 {
-    let a = solid.a;
-    let b = solid.b;
-    if a.x == ROUND {
-        let p = select(at, at.xzy, a.y > .5);
-        let r = length(p.xy);
-        let z = abs(p.z);
-        let d = vec2f(select(r - a.z, max(r - a.z, b.y - r), b.y > 0.), z - a.w);
-        let far = max(corner_of(d), (d.x + d.y + b.x) * .7071);
-        // The dish.
-        if b.z > 0. { return max(far, -corner_of(vec2f(r - b.z, a.w - b.w - z))); }
-        return far;
-    }
-    if a.x == SPIKE {
-        let q = abs(at.xz);
-        let wide = normalize(a.yz);
-        let deep = normalize(a.yw);
-        return max(max(wide.x * q.x - wide.y * at.y, deep.x * q.y - deep.y * at.y), at.y - a.y);
-    }
-    // An arrow.
-    let x = abs(at.x);
-    let k = a.w / a.z;
-    let half = b.x * .5;
-    let d = vec2f(max((abs(at.y - k * x - half) - half) / sqrt(1. + k * k), x - a.z), abs(at.z) - b.y);
-    return max(corner_of(d), (d.x + d.y + b.z) * .7071);
-}
-
-fn far_from(i: u32, p: vec3f, pose: vec4f) -> f32 {
-    return from_solid(stage.numbers.solids[i], placed(p, pose)) * pose.z;
-}
-
-// How far the nearest solid is, and which: a loop over them would have to index what comes with the pixel.
-fn nearest(p: vec3f, corner: Corner) -> vec2f {
-    let solids = &stage.numbers.solids;
-    var near = vec2f(1e9, 0.);
-    if (*solids)[0].a.x != NONE { near = nearer(near, far_from(0u, p, corner.pose0), 0.); }
-    if (*solids)[1].a.x != NONE { near = nearer(near, far_from(1u, p, corner.pose1), 1.); }
-    if (*solids)[2].a.x != NONE { near = nearer(near, far_from(2u, p, corner.pose2), 2.); }
-    if (*solids)[3].a.x != NONE { near = nearer(near, far_from(3u, p, corner.pose3), 3.); }
-    return near;
-}
-
-fn nearer(near: vec2f, far: f32, which: f32) -> vec2f { return select(near, vec2f(far, which), far < near.x); }
-
-fn band(at: f32, low: f32, high: f32, px: f32) -> f32 {
-    return smoothstep(low - px, low + px, at) * (1. - smoothstep(high - px, high + px, at));
-}
-
-// How lit a solid's surface is there: `n` in its own axes.
-fn lit(solid: Solid, at: vec3f, n: vec3f, px: f32) -> f32 {
-    let a = solid.a;
-    let b = solid.b;
-    let c = solid.c;
-    if a.x == ROUND {
-        if b.y > 0. { return 1.; }
-        let lies = a.y > .5;
-        let r = length(select(at.xy, at.xz, lies));
-        return band(r, c.x, c.y, px) * step(.8, abs(select(n.z, n.y, lies)));
-    }
-    if a.x == SPIKE {
-        let edge = a.zw * at.y / a.y - abs(at.xz);
-        let line = max(.55 * px, .0075);
-        let near = min(edge.x, edge.y);
-        let side = min(max(edge.x, edge.y), max(a.y - at.y, 0.));
-        return 1. - smoothstep(line - .5 * px, line + px, select(side, near, n.y > .5));
-    }
-    return step(.9, abs(n.z));
-}
-
-// A tent over what the pixel takes: the atlas has no smaller copies of its pictures.
-fn icon(uv: vec2f, part: vec4f, texels: f32) -> vec4f {
-    let size = vec2f(textureDimensions(picture));
-    // Whole texels, but for what the division lost.
-    let low = round(part.xy * size);
-    let high = low + round(part.zw * size);
-    let at = mix(low, high, uv) - .5;
-    let wide = clamp(texels, 1., 6.);
-    let from_ = vec2i(ceil(at - wide));
-    let to = vec2i(floor(at + wide));
-    var sum = vec4f(0.);
-    var all_ = 0.;
-    for (var y = from_.y; y <= to.y; y++) {
-        for (var x = from_.x; x <= to.x; x++) {
-            let place = vec2f(f32(x), f32(y));
-            let much = max(1. - abs(place - at) / wide, vec2f(0.));
-            let share = much.x * much.y;
-            all_ += share;
-            if all(place >= low) && all(place < high) { sum += textureLoad(picture, vec2i(x, y), 0) * share; }
-        }
-    }
-    return sum / max(all_, 1e-4);
-}
-
-fn body(corner: Corner) -> vec4f {
+fn trace(corner: Corner) -> vec4f {
+    begin(corner);
     let long = length(corner.way);
     let way = corner.way / long;
     let eye = corner.eye.xyz;
@@ -269,10 +156,10 @@ fn body(corner: Corner) -> vec4f {
     var best = 1e3;
     var at = t;
     var which = 0.;
-    for (var i = 0u; i < STEPS; i++) {
-        if t >= end { break; }
+    for (var i = 0u; i < select(40u, 16u, custom()); i++) {
+        if !(t < end) { break; }
         let near = nearest(eye + way * t, corner);
-        let wide = px * t;
+        let wide = max(px * t, 1e-6);
         if near.x < best * wide {
             best = near.x / wide;
             at = t;
@@ -287,32 +174,20 @@ fn body(corner: Corner) -> vec4f {
     let p = eye + way * at;
     let wide = px * at;
     let h = vec2f(1., -1.) * max(wide, .0004);
-    let n = normalize(h.xyy * nearest(p + h.xyy, corner).x + h.yyx * nearest(p + h.yyx, corner).x
-                    + h.yxy * nearest(p + h.yxy, corner).x + h.xxx * nearest(p + h.xxx, corner).x);
-    let solid = stage.numbers.solids[u32(which)];
-    var pose = select(corner.pose0, corner.pose1, which > .5);
-    pose = select(pose, corner.pose2, which > 1.5);
-    pose = select(pose, corner.pose3, which > 2.5);
-    var there = 1.;
-    if solid.light.w > .5 {
-        there = min(pose.w, 1.);
-        pose.w = max(pose.w, 1.);
+    // One call site: inlining the distance four times can exhaust the compiler's deadline.
+    let offsets = array(h.xyy, h.yyx, h.yxy, h.xxx);
+    var slope = vec3f(0.);
+    for (var i = 0u; i < 4u; i++) {
+        let offset = offsets[i];
+        slope += offset * nearest(p + offset, corner).x;
     }
-    let q = placed(p, pose);
-    let m = turned(n, pose.x);
-    let glow = clamp(lit(solid, q, m, wide / max(dot(n, -way), .2)) * pose.w, 0., 2.);
-    var face = vec4f(0.);
-    if solid.c.w > 0. && abs(m.z) > .8 {
-        let uv = vec2f(q.x * sign(q.z), -q.y) / solid.c.w * .5 + .5;
-        if all(uv > vec2f(0.)) && all(uv < vec2f(1.)) {
-            let texels = f32(textureDimensions(picture).x) * corner.icon.z * wide / solid.c.w;
-            face = icon(uv, corner.icon, texels);
-        }
-    }
+    let n = select(-way, normalize(slope), dot(slope, slope) > 1e-20);
+    return surface(corner, p, n, way, wide, which) * cover;
+}
 
-    let colour = corner.colour.rgb;
+fn shade(corner: Corner, p: vec3f, n: vec3f, way: vec3f, colour: vec3f, power: f32, glow: f32) -> vec3f {
     let loud = 1. - corner.state.x;
-    let facing = max(dot(n, -way), 0.);
+    let facing = clamp(dot(n, -way), 0., 1.);
     // Black glass: the sky, a soft lamp above and a rim of its own colour.
     let lamp_at = normalize(vec3f(-.5, .75, .4));
     let key = max(dot(n, lamp_at), 0.);
@@ -323,11 +198,10 @@ fn body(corner: Corner) -> vec4f {
     var glass = vec3f(.03, .034, .036) * (.6 + 1.2 * key) + around * mix(.12, .8, fresnel) + colour * .32 * pow(1. - facing, 2.5) * loud;
     // What burns inside shines on the glass around it.
     let off = p - vec3f(0., stage.numbers.bounds.z, 0.);
-    glass += colour * .5 * exp(-dot(off, off) * 14.) * loud * min(pose.w, 1.4);
-    let bright = mix(colour, vec3f(1.), .1 + .3 * facing * facing) * (.55 + .5 * min(max(pose.w, glow), 1.6));
+    glass += colour * .5 * exp(-dot(off, off) * 14.) * loud * min(power, 1.4);
+    let bright = mix(colour, vec3f(1.), .1 + .3 * facing * facing) * (.55 + .5 * min(max(power, glow), 1.6));
     let light = mix(colour * .55 + .1, bright, loud);
-    let seen = mix(glass, light, min(glow, 1.));
-    return vec4f(seen * (1. - face.a) + face.rgb * mix(.6, 1., loud), 1.) * cover * there;
+    return mix(glass, light, min(glow, 1.));
 }
 
 fn line(far: f32, at: f32, half: f32, px: f32) -> f32 { return 1. - smoothstep(half - px * .5, half + px, abs(far - at)); }
@@ -366,7 +240,7 @@ fn pixel(corner: Corner) -> @location(0) vec4f {
     if corner.part == RING { colour = ring(corner, px); }
     else if corner.part == BEAM { colour = beam(corner); }
     else {
-        let front = body(corner);
+        let front = trace(corner);
         colour = front + halo(corner) * (1. - front.a);
     }
     return seen(colour, corner.state.y);

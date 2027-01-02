@@ -13,6 +13,8 @@ use crate::media::{self, Squares};
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Facts {
     pub name: String,
+    /// Portrait: the launcher's, else Steam's of the title.
+    pub cover: Option<Image>,
     pub hero: Option<Image>,
     /// The banner's when the hero does not load: the next other hero, the cover last; never the small square.
     pub spare: Option<Image>,
@@ -28,6 +30,7 @@ pub(super) fn of(app: Option<u32>, record: Option<&model::Game>, install: Option
     let catalog = |pick: fn(&model::Game) -> &Option<String>| usable(record.and_then(|record| pick(record).clone()).map(Image::Url));
     let steam = usable(app.map(|app| Image::Url(launchers::steam_hero(app))));
     let cover = launcher(|art| &art.cover);
+    let portrait = cover.clone().or_else(|| usable(app.map(|app| Image::Url(launchers::steam_cover(app)))));
     let square = art.and_then(|art| media::thumbnail(cache, art, Squares::Reuse)).map(Image::File);
     // A portrait cover is the banner's last resort: cut wide, but art all the same.
     let mut heroes = [launcher(|art| &art.hero), steam, catalog(|record| &record.cover), cover].into_iter().flatten();
@@ -36,6 +39,7 @@ pub(super) fn of(app: Option<u32>, record: Option<&model::Game>, install: Option
     let icon = || launcher(|art| &art.icon).filter(|icon| matches!(icon, Image::Url(_)));
     Facts {
         name: name(record, install),
+        cover: portrait,
         spare: heroes.find(|next| Some(next) != hero.as_ref()),
         hero,
         thumbnail: square.or_else(|| catalog(|record| &record.thumbnail)).or_else(icon),
@@ -75,8 +79,13 @@ mod tests {
         (record.cover, record.thumbnail) = (Some("cover".into()), Some("thumb".into()));
         let local = install(Some("Launcher's"), r"C:\Games\Folder");
         let facts = of(Some(7), Some(&record), Some(&local), Path::new(CACHE));
-        let expected =
-            Facts { name: "Chained Echoes".into(), hero: url(&launchers::steam_hero(7)), spare: url("cover"), thumbnail: url("thumb") };
+        let expected = Facts {
+            name: "Chained Echoes".into(),
+            cover: url(&launchers::steam_cover(7)),
+            hero: url(&launchers::steam_hero(7)),
+            spare: url("cover"),
+            thumbnail: url("thumb"),
+        };
         assert_eq!(facts, expected);
         assert_eq!(of(None, Some(&record), Some(&local), Path::new(CACHE)).hero, url("cover"));
     }

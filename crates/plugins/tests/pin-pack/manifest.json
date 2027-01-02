@@ -1,0 +1,7 @@
+{
+  "id": "waypoints", "name": "Waypoints", "api": 2, "version": "1.0.0", "locales": ["en"],
+  "styles": [{"id": "trail", "title": "Trail markers", "design": {
+    "normal": "Diamond", "tracked": "Round", "aimed": "Icon", "solid": "Beacon", "body_percent": 75,
+    "tint": 4573402, "body_tint": 7667680
+  }}]
+}

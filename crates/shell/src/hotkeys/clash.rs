@@ -3,14 +3,14 @@
 use std::collections::HashMap;
 
 use client::{
-    bindings::{Bound, Global, Store, Target},
+    bindings::{Bound, Global, Target},
     profile::Profiles,
     trainer::Sheet,
 };
 use gpui_kit::{App, SharedString};
 use i18n::Arg;
 
-use super::caption;
+use super::{Hotkeys, caption};
 use crate::ui::{
     key,
     text::{t, tf},
@@ -23,7 +23,7 @@ pub struct Clash {
     pub with: Vec<(Target, SharedString)>,
 }
 
-pub(super) fn relate(store: &Store, profiles: &Profiles, sheets: &[&Sheet], live: &[&Sheet], cx: &App) -> HashMap<Target, Clash> {
+pub(super) fn relate(hotkeys: &Hotkeys, profiles: &Profiles, sheets: &[&Sheet], live: &[&Sheet], cx: &App) -> HashMap<Target, Clash> {
     let held = sheets.iter().map(|sheet| Bound {
         trainer: &sheet.trainer,
         cheats: sheet.cheats(),
@@ -35,6 +35,7 @@ pub(super) fn relate(store: &Store, profiles: &Profiles, sheets: &[&Sheet], live
     let name = |target: &Target| match target {
         Target::Global(Global::Overlay) => t(cx, key::SETTINGS_OVERLAY),
         Target::Global(global) => t(cx, caption(*global)),
+        Target::Extra(id) => hotkeys.extras[id].label.clone(),
         Target::Cheat { trainer, cheat, .. } | Target::Value { trainer, cheat, .. } => {
             let sheet = sheets.iter().find(|sheet| sheet.trainer == *trainer);
             let cheat = sheet.and_then(|sheet| sheet.cheats().iter().find(|found| found.id == *cheat));
@@ -44,7 +45,8 @@ pub(super) fn relate(store: &Store, profiles: &Profiles, sheets: &[&Sheet], live
             profiles.trainer(trainer).collection(*id).map(|of| SharedString::from(of.name.clone())).unwrap_or_default()
         }
     };
-    store
+    hotkeys
+        .store
         .clashes(held)
         .into_iter()
         .map(|(target, others)| {

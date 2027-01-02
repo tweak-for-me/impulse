@@ -167,7 +167,7 @@ Cheat Engine 修改表是包含遊戲控制項、數值與腳本的檔案，Impu
 
 <details>
 <summary>什麼是擴充套件？要到哪裡取得？</summary>
-<!-- en: what-are-plugins-where-do-i-get-them 46891e98 -->
+<!-- en: what-are-plugins-where-do-i-get-them 46891e98 outdated -->
 
 擴充套件能為 Impulse 新增內容來源，例如 [Impulse Maps Extended](Plugins.md) 可加入來自 MapGenie 的地圖。擴充套件功能目前仍處於測試階段。
 

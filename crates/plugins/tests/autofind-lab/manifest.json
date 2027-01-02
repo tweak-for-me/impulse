@@ -1,0 +1,5 @@
+{
+  "id": "autofind-lab", "name": "Autofind lab", "api": 2, "version": "1.0.0", "locales": ["en"],
+  "module": "main.js",
+  "contributes": [{"id": "stay", "slot": "autofind", "title": "Stay inside half the radius"}]
+}

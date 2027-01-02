@@ -78,6 +78,7 @@ pub struct Pins {
     stand: bool,
     focus: FocusHandle,
     images: Images,
+    choosing: bool,
 }
 
 impl Focusable for Pins {
@@ -110,8 +111,13 @@ impl Pins {
         cx.observe_in(settings, window, |pins, settings, window, cx| {
             let on = settings.read(cx).prefs().world.on;
             // What had the focus goes with the other body: the map's keys must still reach it.
-            if mem::replace(&mut pins.stand, on) != on && pins.focus.contains_focused(window, cx) {
-                pins.focus.focus(window, cx);
+            if mem::replace(&mut pins.stand, on) != on {
+                if !on {
+                    pins.hide(window);
+                }
+                if pins.focus.contains_focused(window, cx) {
+                    pins.focus.focus(window, cx);
+                }
             }
         })
         .detach();
@@ -128,6 +134,7 @@ impl Pins {
             stand: settings.read(cx).prefs().world.on,
             focus: cx.focus_handle(),
             images: Images::default(),
+            choosing: false,
         }
     }
 
@@ -137,6 +144,7 @@ impl Pins {
     }
 
     pub(super) fn hide(&mut self, window: &mut Window) {
+        self.choosing = false;
         drop_images(self.images.clear(), window);
     }
 
@@ -187,13 +195,16 @@ impl Pins {
         v_flex().id("pins-off").flex_1().min_h_0().overflow_y_scroll().child(empty).children(game)
     }
 
-    fn on(&mut self, window: &Window, cx: &App) -> Div {
-        let now = self.settings.read(cx).prefs().world;
+    fn on(&mut self, window: &mut Window, cx: &Context<Self>) -> Div {
+        let owner = self.settings.read(cx);
+        drop_images(self.images.pin_art(owner.pin_pack().and_then(|p| p.art()), true), window);
+        let now = owner.world();
         let game = self.board.read(cx).game();
         let Works { inside, bodies } = self.slots.as_ref().map_or_else(Works::default, |slots| (slots.works)(game, cx));
         let on = toggle(key::OVERLAY_WORLD.0, t(cx, key::OVERLAY_WORLD), true, self.change(|world, on| world.on = on), cx);
         let on = h_flex().flex_none().gap(tokens(cx).u(2.)).child(self.shows.clone()).child(on);
-        let shown = world::Settings { behind_walls: if inside { now.behind_walls } else { 100 }, ..now };
+        let (behind_walls, solid) = (if inside { now.behind_walls } else { 100 }, now.solid.filter(|_| bodies));
+        let shown = world::Settings { behind_walls, solid, ..now };
         // The looks first: a higher one moves nothing under the mouse.
         let smaller = |world: &mut world::Settings, on| world.dynamic = on;
         let groups = |world: &mut world::Settings, on| world.grouping = on;
@@ -201,8 +212,9 @@ impl Pins {
         let top = group(cx)
             .border_t_0()
             .child(anchor(anchor::MAP_PINS_ON, row(key::OVERLAY_WORLD, None, on, cx)))
-            .child(self.styles(now, window, cx))
-            .when(bodies, |top| top.child(self.solids(now, window, cx)))
+            .children(self.packs(cx))
+            .when(now.design.is_none(), |top| top.child(self.styles(now, window, cx)))
+            .when(bodies && now.design.is_none(), |top| top.child(self.solids(now, window, cx)))
             .child(self.size(now, cx))
             .child(self.switch(key::WORLD_DYNAMIC, None, now.dynamic, smaller, cx))
             .child(self.switch(key::WORLD_GROUPING, None, now.grouping, groups, cx))
