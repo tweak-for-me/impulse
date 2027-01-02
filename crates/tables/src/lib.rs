@@ -10,7 +10,7 @@ mod source;
 mod table;
 mod texts;
 
-use std::path::PathBuf;
+use std::{fmt::Write, path::PathBuf};
 
 pub use engine::sweep;
 pub use source::Tables;
@@ -43,5 +43,14 @@ fn failed(what: &str, error: anyhow::Error) -> model::Failure {
 fn random() -> String {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).expect("the system's random source");
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    hex(&bytes)
+}
+
+/// Two lowercase hex digits a byte.
+fn hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
 }

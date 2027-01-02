@@ -284,7 +284,7 @@ fn resolve(dir: &Path) -> Option<Install> {
     let modified = file.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs();
     // Its folder too: two with one program may differ in the rest.
     let folder = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_owned()).to_string_lossy().to_lowercase();
-    let place: String = Sha256::digest(folder.as_bytes())[..4].iter().map(|byte| format!("{byte:02x}")).collect();
+    let place = crate::hex(&Sha256::digest(folder.as_bytes())[..4]);
     let stamp = format!("{}-{:x}-{modified:x}-{place}", dotted(version), file.len());
     Some(Install { dir: dir.to_owned(), version, stamp })
 }
