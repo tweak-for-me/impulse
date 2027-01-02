@@ -9,6 +9,11 @@ messageDialog = function() return mrCancel end
 inputQuery = function() return nil end
 showSelectionList = function() return -1, "" end
 
+-- CE's UE extension calls the process-opened handler it found, none in our copy: its error opened CE's Lua window at
+-- every attach, on the user's screen under Wine. Before or after the extension loads, the chain now holds.
+local chained = MainForm.OnProcessOpened
+MainForm.OnProcessOpened = function(...) if chained then pcall(chained, ...) end end
+
 -- Our own JSON: CE before 7.7 has no json module, and 7.7's writes a number past 2^32 as hex text.
 local escapes = { ['"'] = '\\"', ["\\"] = "\\\\", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
 local unescapes = { ['"'] = '"', ["\\"] = "\\", ["/"] = "/", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t" }
