@@ -155,7 +155,7 @@ impl Render for NearbyToast {
                     .gap(tk.u(1.))
                     .p(tk.u(3.))
                     .child(head(face.name, face.group, face.color, cx))
-                    .children(note.map(|note| text(Text::Hint, note, cx).line_clamp(2).text_color(tk.color.text_3))),
+                    .children(note.map(|note| text(Text::Hint, note, cx).line_clamp(2).text_ellipsis().text_color(tk.color.text_3))),
             )
             .when(!hints.is_empty(), |card| {
                 card.child(rule(cx).my_0()).child(v_flex().gap(tk.u(1.5)).px(tk.u(3.)).py(tk.u(2.5)).children(hints))

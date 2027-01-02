@@ -1,6 +1,6 @@
 use std::{f64::consts::PI, rc::Rc, time::Duration};
 
-use client::map::{geometry::inside, state::pack_of};
+use client::map::{geometry::inside, note::plain, state::pack_of};
 use gpui_kit::{
     App, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, Stateful, Task, Window, prelude::*,
     px,
@@ -254,7 +254,9 @@ impl Stage {
                 cx.background_executor().timer(CHIP_DELAY).await;
                 stage
                     .update(cx, |stage, cx| {
-                        stage.shown.chip = stage.shown.hovered.filter(|hovered| *hovered == pin);
+                        if stage.shown.hovered == Some(pin) {
+                            stage.shown.chip = stage.map(cx).map(|map| (pin, plain(&map.pins[pin].description).into()));
+                        }
                         cx.notify();
                     })
                     .ok();

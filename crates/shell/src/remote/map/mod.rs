@@ -143,7 +143,7 @@ impl Remote {
         let State::On(on) = &mut self.state else { return };
         let maps = self.maps.read(cx);
         let game = listed_open(self.library.read(cx)).filter(|game| maps.offers_map(&game.id));
-        let (names, chosen) = if game.is_some() { maps.tabs() } else { (Vec::new(), 0) };
+        let (names, chosen) = if game.is_some() { maps.tabs(cx) } else { (Vec::new(), 0) };
         on.views.publish(&View::Maps { game: game.map(|game| self.handles.of(&game.id)), maps: names, chosen });
         let demand = on.views.map_demand();
         if demand != on.map.demand {

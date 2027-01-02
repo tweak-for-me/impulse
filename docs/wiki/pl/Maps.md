@@ -36,7 +36,7 @@ Lądujesz za nisko? Jeśli dostępne jest **⋯ > Wysokość teleportu**, ustaw 
 </details>
 
 ## Popraw źle ustawioną pinezkę
-<!-- en: fix-a-misplaced-pin b4a5ee53 -->
+<!-- en: fix-a-misplaced-pin b4a5ee53 outdated -->
 
 W zakładce **Miejsca** kliknij prawym przyciskiem myszy wbudowaną pinezkę i wybierz **Utwórz własną kopię**. Impulse ukryje oryginał. Przytrzymaj **Alt** i przeciągnij kopię we właściwe miejsce.
 

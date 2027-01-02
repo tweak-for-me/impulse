@@ -36,7 +36,7 @@
 </details>
 
 ## 잘못된 위치의 핀 수정하기
-<!-- en: fix-a-misplaced-pin b4a5ee53 -->
+<!-- en: fix-a-misplaced-pin b4a5ee53 outdated -->
 
 **장소**에서 기본 제공 핀을 마우스 오른쪽 버튼으로 클릭하고 **내 사본 만들기**를 선택하세요. Impulse가 원본을 숨깁니다. **Alt**를 누른 채 사본을 올바른 위치로 끌어다 놓으세요.
 

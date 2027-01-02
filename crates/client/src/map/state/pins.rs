@@ -1,4 +1,4 @@
-//! The user's own pins, in `presets/mine.json`: made by hand, copied from the map's, or imported.
+//! The user's own pins, in `presets/mine.json`: made by hand, in place of the map's, or imported.
 
 use std::rc::Rc;
 
@@ -60,8 +60,9 @@ pub struct UserPin {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Origin {
-    /// A copy of the map's pin of this id, which it stands in for: that one is hidden and found through this one.
-    Clone(String),
+    /// In place of the map's pin of this id: that one is hidden and found through this one. Older builds read `clone`.
+    #[serde(rename = "clone")]
+    Override(String),
 }
 
 impl UserPin {
@@ -107,9 +108,14 @@ impl UserPin {
     /// The map's pin this one stands in for.
     pub fn stands_for(&self) -> Option<&str> {
         match &self.origin {
-            Some(Origin::Clone(id)) => Some(id),
+            Some(Origin::Override(id)) => Some(id),
             None => None,
         }
+    }
+
+    /// The map's pin whose picture and clip it shows: the one it stands in for, while it has none of its own.
+    pub fn media_from(&self) -> Option<&str> {
+        self.stands_for().filter(|_| self.media.is_empty())
     }
 
     /// Mending a tie moves the drawing, not the place in the game.
@@ -144,13 +150,20 @@ impl Saved {
         self.push(UserPin { name, group, ..UserPin::new(at, position, color) })
     }
 
-    /// `map`'s `pin` as one of the user's in its group, standing in for it: the original hides. Its id.
-    pub fn clone_pin(&mut self, map: &Map, pin: &Pin) -> Rc<str> {
-        let (name, description, origin) = (pin.name.clone(), pin.description.clone(), Some(Origin::Clone(pin.id.clone())));
+    /// The user's pin in place of `map`'s `pin`, which hides: the one there is, else a new one like it in its group. Its id.
+    pub fn override_pin(&mut self, map: &Map, pin: &Pin) -> Rc<str> {
+        self.set_hidden(&pin.id, true);
+        if let Some(mine) = self.override_of(&pin.id) {
+            return mine;
+        }
+        let (name, description, origin) = (pin.name.clone(), pin.description.clone(), Some(Origin::Override(pin.id.clone())));
         let category = &map.categories[pin.group.0];
         let group = Some(Link::Map(category.groups[pin.group.1].id.clone()));
-        self.set_hidden(&pin.id, true);
         self.push(UserPin { name, description, group, origin, ..UserPin::new(pin.at, pin.position.map(|p| (map, p)), category.color) })
+    }
+
+    pub(super) fn override_of(&self, original: &str) -> Option<Rc<str>> {
+        self.my_pins().rev().find(|pin| pin.stands_for() == Some(original)).map(|pin| pin.id.clone())
     }
 
     pub(super) fn push(&mut self, mut pin: UserPin) -> Rc<str> {
@@ -241,6 +254,11 @@ mod tests {
 
     const CENTER: Point = Point { x: 0.5, y: 0.5 };
     const HERE: [f64; 3] = [0., 0., 7.];
+
+    #[test]
+    fn a_pin_in_place_of_another_is_written_as_older_builds_read_it() {
+        assert_eq!(serde_json::to_string(&Origin::Override("a".into())).unwrap(), r#"{"clone":"a"}"#);
+    }
 
     #[test]
     fn new_pin_numbers_do_not_repeat_after_deletion() {

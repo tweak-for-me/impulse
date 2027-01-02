@@ -231,10 +231,12 @@ impl OwnMaps {
         file.edit(|file| touch(&mut file.ties, &id, change));
     }
 
-    pub fn untie(&self, game: &GameId, map: &Ref) {
+    /// Whether it was tied.
+    pub fn untie(&self, game: &GameId, map: &Ref) -> bool {
         let mut file = self.file.lock();
-        let Some(id) = file.tie(&self.owners(&file, game), map).filter(|tie| !tie.deleted).map(|tie| tie.id.clone()) else { return };
+        let Some(id) = file.tie(&self.owners(&file, game), map).filter(|tie| !tie.deleted).map(|tie| tie.id.clone()) else { return false };
         file.edit(|file| delete(&mut file.ties, &id));
+        true
     }
 
     pub fn load(

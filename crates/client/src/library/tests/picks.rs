@@ -64,6 +64,49 @@ fn a_program_kept_as_two_games_is_the_one_known_by_it() {
 }
 
 #[test]
+fn a_program_added_before_its_launchers_install_was_listed_joins_that_row() {
+    let all = Arc::new(catalog());
+    let launcher = gog(&[(&all[0].id, Some(1))]);
+    let row = GameId::of(&launcher.install);
+    let pick = |path: &str, record: &Ref| Pick {
+        key: GameId::exe(Path::new(path)),
+        record: Some(record.clone()),
+        found: Some(found(Origin::Picked(path.into()), "c:/games/echoes", &[(record, None)])),
+        used: true,
+    };
+    let list_of = |picks| list(&all, vec![launcher.clone()], picks, Vec::new(), &temp_paths());
+    let inside = r"C:\Games\Echoes\Binaries\Win64\Echoes.exe";
+    let own = GameId::exe(Path::new(inside));
+
+    let mut joined = list_of(vec![pick(inside, &all[0].id)]);
+    assert_eq!(joined.games.iter().map(|game| &game.id).collect::<Vec<_>>(), [&row]);
+    assert!(joined.games[0].install_in_use().unwrap().origin.is_picked() && joined.games[0].other.is_some());
+    assert_eq!(joined.moved_to(&own), Some(&row));
+
+    let paths = temp_paths();
+    let (mut picked, mut selections) = (Picked::load(&paths), Selections::load(&paths));
+    picked.set(&own, inside.into(), Some(&all[0].id));
+    joined.migrate(&mut picked, &mut Links::maps(&paths), &mut selections);
+    assert_eq!(picked.games().collect::<Vec<_>>(), [&row]);
+
+    // Another copy, one changed to it, another game of the folder, and a second program stay rows apart.
+    let copy = || pick(r"D:\Echoes\Echoes.exe", &all[0].id);
+    for apart in [copy(), Pick { key: own.clone(), ..copy() }, pick(inside, &all[2].id)] {
+        assert_eq!(list_of(vec![apart]).games.len(), 2);
+    }
+    let other = || pick(r"C:\Games\Echoes\Other.exe", &all[0].id);
+    assert_eq!(list_of(vec![pick(inside, &all[0].id), other()]).games.len(), 2);
+
+    // The pick of a launcher's copy that is gone waits for it, and one whose install moved keeps its row.
+    let gone = GameId::parse(r"store:epic:1@d:\echoes").unwrap();
+    let kept = || Pick { key: gone.clone(), ..pick(inside, &all[0].id) };
+    let apart = list_of(vec![kept()]);
+    assert!(apart.games.len() == 2 && apart.moved_to(&gone).is_none());
+    let moved = list(&all, vec![launcher.clone()], vec![other(), kept()], vec![(gone.clone(), row.clone())], &temp_paths());
+    assert!(moved.moved_to(&gone) == Some(&row) && moved.moved_to(&other().key).is_none());
+}
+
+#[test]
 fn a_pick_kept_by_its_record_goes_to_that_records_launcher_row_else_to_a_row_of_its_own() {
     let all = Arc::new(catalog());
     let launcher = gog(&[(&all[0].id, Some(1))]);

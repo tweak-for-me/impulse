@@ -13,11 +13,12 @@ use std::{
 };
 
 use launchers::Found;
-use model::{AppKind, Origin, Ref, StoreId};
+use model::{AppKind, Origin, Ref, StoreId, normalize_folder};
 
 use super::{
     Game, GameId, Library, Release, Stamp, Support, by_name,
     edition::known_by,
+    executable,
     game::{Title, store, title},
 };
 use crate::{
@@ -118,7 +119,9 @@ pub(super) fn list(
         rows.add(id, found);
     }
     // A row's own pick holds it even when its file is gone: an older key never takes it.
-    let (keyed, mut older): (Vec<Pick>, Vec<Pick>) = picks.into_iter().partition(|pick| pick.key.as_record().is_none());
+    let (mut keyed, mut older): (Vec<Pick>, Vec<Pick>) = picks.into_iter().partition(|pick| pick.key.as_record().is_none());
+    // A row's own pick follows its move before `around` gives the row to another.
+    keyed.sort_by_key(|pick| pick.key.picked_path().is_some());
     // Of two games that kept one program, the one known by it takes the row.
     older.sort_by_key(|pick| {
         let record = pick.record.as_ref().and_then(|record| catalog.by_id.get(record));
@@ -209,7 +212,7 @@ impl<'a> Rows<'a> {
         let moved = moves.iter().find(|(from, _)| *from == pick.key).map(|(_, to)| to).filter(|id| !self.held.contains(*id));
         let older = pick.key.as_record();
         let row = match &older {
-            None => self.at.get(&pick.key).or_else(|| self.at.get(moved?)).copied(),
+            None => self.at.get(&pick.key).or_else(|| self.at.get(moved?)).copied().or_else(|| self.around(&pick)),
             Some(record) => bindings(self.games.iter()).find(|(of, row)| *of == record && self.free(&self.games[*row])).map(|(_, row)| row),
         };
         if let Some(row) = row {
@@ -238,6 +241,17 @@ impl<'a> Rows<'a> {
         if !taken && self.add(id.clone(), found) {
             self.relocate(pick.key, id, pick.record);
         }
+    }
+
+    /// Shim for picks added before their launcher's install was listed: the record's launcher row whose folder holds the
+    /// program.
+    fn around(&self, pick: &Pick) -> Option<usize> {
+        let (_, record) = (pick.key.picked_path()?, pick.record.as_ref()?);
+        let Origin::Picked(exe) = &pick.found.as_ref()?.install.origin else { return None };
+        let path = normalize_folder(exe);
+        let holds = |game: &Game| game.install_in_use().is_some_and(|install| executable::relative(install, &path).is_some());
+        let mut rows = bindings(self.games.iter()).filter(|(of, _)| *of == record).map(|(_, row)| row);
+        rows.find(|&row| self.free(&self.games[row]) && holds(&self.games[row]))
     }
 
     /// Whether an older pick may go to `game`'s row.

@@ -5,7 +5,10 @@ mod tests;
 
 use std::{cell::OnceCell, mem, rc::Rc};
 
-use client::map::state::{Face, pack_of};
+use client::map::{
+    note::plain,
+    state::{Face, pack_of},
+};
 use gpui_kit::{
     AnyElement, App, Context, Div, IntoElement, MouseButton, Pixels, SharedString, Stateful, Window,
     component::{h_flex, v_flex},
@@ -31,9 +34,8 @@ use crate::{
         board::{Board, Place},
         markers::legible,
         packs::pack_badge,
-        plain,
         screen::MapScreen,
-        words::{Reading, mark_name, note_preview},
+        words::{Reading, mark_name},
     },
     ui::{
         key, line_height,
@@ -249,7 +251,9 @@ impl Sidebar {
                 (false, true) => tk.color.text_3,
                 (false, false) => tk.color.text_1,
             }))
-            .when(!about.is_empty(), |words| words.child(text(Text::Hint, about, cx).line_clamp(2).text_color(tk.color.text_3)));
+            .when(!about.is_empty(), |words| {
+                words.child(text(Text::Hint, about, cx).line_clamp(2).text_ellipsis().text_color(tk.color.text_3))
+            });
         let opened = place.clone();
         let option = list_option("map-place", name, selected, cx)
             .on_mouse_down(MouseButton::Right, Self::on_right(MenuTarget::Place(place.clone()), cx))
@@ -274,11 +278,11 @@ impl Sidebar {
 
 fn snippet<'a>(words: &'a mut FxHashMap<Place, Words>, map: &Map, board: &Board, place: &Place) -> &'a mut Words {
     words.entry(place.clone()).or_insert_with(|| {
-        let about = match place {
-            Place::Map(index) => plain(&map.pins[*index].description).into(),
-            Place::Mine(id) => board.saved.pin(id).map(note_preview).unwrap_or_default(),
+        let note = match place {
+            Place::Map(index) => Some(&map.pins[*index].description),
+            Place::Mine(id) => board.saved.pin(id).map(|pin| &pin.description),
         };
-        Words { about, far: None }
+        Words { about: note.map(|note| plain(note)).unwrap_or_default().into(), far: None }
     })
 }
 

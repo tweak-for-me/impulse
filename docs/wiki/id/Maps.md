@@ -36,7 +36,7 @@ Mendarat terlalu rendah? Jika **⋯ > Ketinggian teleport** tersedia, coba tamba
 </details>
 
 ## Perbaiki pin yang meleset
-<!-- en: fix-a-misplaced-pin b4a5ee53 -->
+<!-- en: fix-a-misplaced-pin b4a5ee53 outdated -->
 
 Di **Tempat**, klik kanan pin bawaan lalu pilih **Buat salinan saya**. Impulse akan menyembunyikan pin aslinya. Tahan **Alt** dan seret salinan Anda ke posisi yang benar.
 

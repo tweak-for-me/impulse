@@ -56,9 +56,9 @@ impl Card {
         (width, width / ASPECT)
     }
 
-    /// The selected pin's clip or picture over the whole map, paged when it has both; a click anywhere but an arrow closes it.
+    /// The map's pin's clip or picture over the whole map, paged when it has both; a click anywhere but an arrow closes it.
     pub(super) fn pin_lightbox(&mut self, map: &Map, board: &Board, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        let index = board.selected().filter(|_| self.lightbox.open)?;
+        let index = self.media_pin(board).filter(|&index| self.lightbox.open && pages(&map.pins[index]) > 0)?;
         let pin = &map.pins[index];
         let clip = self.clip.as_ref().map(|clip| clip.view.clone().into_any_element());
         // The preview is on disk already: it holds the place while the full size loads, or under the clip.

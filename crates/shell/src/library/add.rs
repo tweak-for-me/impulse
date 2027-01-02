@@ -83,10 +83,16 @@ impl Library {
 
     /// A scan with every pick landed: the games added before it open, and their adds learn whether their file was there.
     pub(super) fn landed(&mut self, cx: &mut Context<Self>) {
-        let adding = mem::take(&mut self.adding);
+        let mut adding = mem::take(&mut self.adding);
         let mut several = false;
-        for (id, _) in &adding {
-            several |= self.list.as_ref().is_some_and(|list| list.added(id, &mut self.selections));
+        if let Some(list) = &self.list {
+            for (id, _) in &mut adding {
+                // The same scan may have found the launcher's install around it.
+                if let Some(row) = list.moved_to(id) {
+                    *id = row.clone();
+                }
+                several |= list.added(id, &mut self.selections);
+            }
         }
         if several {
             self.relink(cx);

@@ -36,7 +36,7 @@
 </details>
 
 ## 修正偏移的標記
-<!-- en: fix-a-misplaced-pin b4a5ee53 -->
+<!-- en: fix-a-misplaced-pin b4a5ee53 outdated -->
 
 在 **地點** 中對內建標記按右鍵，選擇 **建立我的複本**。Impulse 會隱藏原始標記；按住 **Alt** 並拖曳複本，即可移到正確位置。
 

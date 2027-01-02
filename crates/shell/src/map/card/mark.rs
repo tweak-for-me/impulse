@@ -17,7 +17,7 @@ use gpui_kit::{
 use model::Map;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Popover, Press, icon, icon_button, text, text_field, textarea},
+    widgets::{Pager, Popover, Press, icon, icon_button, text, text_field, textarea},
 };
 
 use super::{
@@ -226,7 +226,11 @@ impl Card {
             None if pack.is_some() => owner,
             None => t(cx, key::MAP_MY_PIN),
         };
-        let face = (badge(color, glyph, cx), line);
+        let picture = match self.media_pin(board) {
+            Some(original) => self.pin_picture(map, board, original, window, cx),
+            None => self.mark_picture(mark, pack.is_none(), cx),
+        };
+        let face = (picture, badge(color, glyph, cx), line);
         let parts = match pack {
             None => self.mark_parts(map, board, mark, face, window, cx),
             Some(_) => self.pack_pin_parts(map, number, mark, face, cx),
@@ -241,7 +245,7 @@ impl Card {
         map: &Map,
         board: &Board,
         mark: &UserPin,
-        (face, line): (Div, SharedString),
+        (picture, face, line): (Option<Pager>, Div, SharedString),
         window: &Window,
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
@@ -255,7 +259,7 @@ impl Card {
         let name = text_field(&self.form.name, t(cx, key::MAP_NAME_FIELD)).editor(move |editor| editor.on_paste(paste_name));
         let note = textarea(&self.form.note, t(cx, key::MAP_NOTE_FIELD), cx).editor(move |editor| editor.on_paste(paste_note));
         let icon_row = self.icon_row(board, mark, window, cx);
-        let head = head(self.mark_picture(mark, true, cx), face, title(name, line, cx), self.close_button(cx), cx);
+        let head = head(picture, face, title(name, line, cx), self.close_button(cx), cx);
         let edits = v_flex()
             .px(tk.u(3.5))
             .gap(tk.u(2.5))
@@ -274,16 +278,18 @@ impl Card {
         map: &Map,
         number: usize,
         mark: &UserPin,
-        (face, line): (Div, SharedString),
+        (picture, face, line): (Option<Pager>, Div, SharedString),
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
         let tk = tokens(cx);
         let caption = title(name(mark_name(number, mark, cx), cx), line, cx);
-        let head = head(self.mark_picture(mark, false, cx), face, caption, self.close_button(cx), cx);
+        let head = head(picture, face, caption, self.close_button(cx), cx);
         let position = mark.position_on(map);
         let about = (position.is_some() || !mark.description.is_empty() || !mark.media.is_empty()).then(|| {
-            let description =
-                (!mark.description.is_empty()).then(|| text(Text::Body, mark.description.clone(), cx).text_color(tk.color.text_2));
+            // A pack is a stranger's: its pictures are never fetched.
+            let description = self
+                .note(SharedString::from(mark.id.to_string()), &mark.description, cx)
+                .map(|note| note.image_source(|_| (|_: &mut Window, _: &mut App| None).into()));
             let media = (!mark.media.is_empty()).then(|| self.mark_strip(mark, false, cx));
             let at = position.map(|position| self.coordinates(position, cx));
             v_flex().px(tk.u(3.5)).gap(tk.u(3.)).children(at).children(description).children(media).into_any_element()

@@ -36,7 +36,7 @@ Vous atterrissez trop bas ? Si **⋯ > Hauteur de téléportation** est disponib
 </details>
 
 ## Corriger un repère mal placé
-<!-- en: fix-a-misplaced-pin b4a5ee53 -->
+<!-- en: fix-a-misplaced-pin b4a5ee53 outdated -->
 
 Dans **Lieux**, faites un clic droit sur un repère intégré et choisissez **Créer ma copie**. Impulse masque l'original. Maintenez **Alt** et glissez votre copie au bon endroit.
 

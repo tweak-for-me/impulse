@@ -213,7 +213,13 @@ impl Maps {
             return;
         }
         let moved = matches!(event, LibraryEvent::Listed) && self.move_own(cx);
+        let title = |maps: &Self| maps.asked.as_ref().and_then(|(title, _)| title.clone());
+        let (old, left) = (title(self), matches!(event, LibraryEvent::Linked).then(|| self.discovered.clone()));
         self.gather(moved, cx);
+        let linked = self.game.as_ref().is_some_and(|game| self.library.read(cx).link(game).is_some());
+        if let Some(left) = left.filter(|_| !linked && old != title(self)) {
+            self.unlinked(&left, cx);
+        }
     }
 
     pub fn mapped(&self) -> bool {

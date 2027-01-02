@@ -34,7 +34,6 @@ use crate::{
         markers::HEAD_ABOVE,
         more::{More, WIDTH as MORE_WIDTH},
         pictures::{fill, picture, stand_in},
-        plain,
     },
     ui::{
         anchor,
@@ -107,21 +106,20 @@ impl Stage {
 
     /// The pin the cursor rests on, beside it: its picture across the top, then what it is.
     pub(super) fn chip(&mut self, map: &Map, board: &Board, window: &Window, cx: &App) -> Option<AnyElement> {
-        let (index, camera) = (self.shown.chip.filter(|pin| board.selected() != Some(*pin))?, self.camera?);
+        let ((index, about), camera) = (self.shown.chip.clone().filter(|(pin, _)| board.selected() != Some(*pin))?, self.camera?);
         let tk = tokens(cx);
         let pin = &map.pins[index];
         let ((x, y), (width, height)) = (camera.to_view(pin.at, self.size()), self.size());
         let (wide, tall) = (f64::from(CHIP_WIDTH), f64::from(CHIP_TEXT + if pin.image.is_some() { CHIP_PICTURE } else { 0. }));
         let left = if x + 24. + wide > width { x - 24. - wide } else { x + 24. };
         let top = (y - HEAD_ABOVE - 40.).min(height - tall - f64::from(MARGIN)).max(f64::from(MARGIN));
-        let about = plain(&pin.description);
         let info = v_flex()
             .p(tk.u(2.5))
             .gap(tk.u(0.75))
             .child(text(Text::Name, pin.name.clone(), cx).truncate().text_color(tk.color.text_1))
             .child(text(Text::Tag, kind(&board.layers, pin.group), cx).truncate().text_color(tk.color.text_3))
             .when(!about.is_empty(), |info| {
-                info.child(text(Text::Hint, about, cx).pt(tk.u(0.75)).line_clamp(2).text_color(tk.color.text_2))
+                info.child(text(Text::Hint, about, cx).pt(tk.u(0.75)).line_clamp(2).text_ellipsis().text_color(tk.color.text_2))
             })
             .when(board.saved.found(&pin.id), |info| {
                 let accent = tk.color.accent.ink;

@@ -68,7 +68,7 @@ fn duplicate_occurrences_and_a_copy_have_distinct_handles_but_one_mark() {
     m.pins[1].at.x = 0.8;
     let m = Rc::new(m);
     let mut saved = Saved::default();
-    let copy = saved.clone_pin(&m, &m.pins[0]);
+    let copy = saved.override_pin(&m, &m.pins[0]);
     saved.toggle_hidden("a");
     let loose = saved.add_pin(m.pins[0].at, None, "Camp".into(), None);
     let first = content(&m, &saved);
@@ -107,7 +107,7 @@ fn comparison_and_desktop_filters_do_not_change_the_enabled_pack_stack() {
     m.pins = vec![pin("replaced"), pin("visible")];
     let m = Rc::new(m);
     let mut author = Saved::default();
-    author.clone_pin(&m, &m.pins[0]);
+    author.override_pin(&m, &m.pins[0]);
     let export = author.export(&id("map"), "Bay", PackInfo::default(), PackShare { progress: false, views: false });
     let file = PackFile::new(Default::default(), export.json, None, |_| None).unwrap();
     let mut saved = Saved::default();
@@ -218,6 +218,23 @@ fn a_video_only_pin_has_no_gallery_and_a_still_without_a_preview_uses_the_public
     assert!(index.picture(&data, 0, 0).is_none());
     assert_eq!(index.card(&data, 1).unwrap()().pictures, 1);
     assert!(index.picture(&data, 1, 0).is_some());
+}
+
+#[test]
+fn a_pin_in_place_of_the_maps_shows_its_photo_until_it_has_its_own() {
+    let mut m = map();
+    m.pins = vec![pin("photo")];
+    m.pins[0].image = Some(Picture { preview: "https://private.test/preview".into(), full: String::new() });
+    let m = Rc::new(m);
+    let mut saved = Saved::default();
+    let mine = saved.override_pin(&m, &m.pins[0]);
+    let pictures = |saved: &Saved| {
+        let data = content(&m, saved);
+        project(&data).0.card(&data, 0).unwrap()().pictures
+    };
+    assert_eq!(pictures(&saved), 1);
+    saved.edit_pin(&mine, PinEdit::AddMedia("own.png".into()));
+    assert_eq!(pictures(&saved), 0, "its own, which this phone is not shown");
 }
 
 #[test]

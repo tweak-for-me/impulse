@@ -10,31 +10,18 @@ use client::{
         media,
         state::{PinEdit, UserPin, pack_of},
     },
-    media::Media,
     storage::Paths,
 };
 use gpui_kit::Context;
 use image::ImageFormat;
-use model::{Pin, Ref};
+use model::Ref;
 
 use super::Board;
-use crate::ui::art::Router;
 
 /// What to keep as a pin's picture or clip.
 pub enum Attach {
     File(PathBuf),
     Bytes(Vec<u8>),
-    /// A map pin's media, through its cache folder.
-    Cached(PathBuf, String),
-}
-
-impl Attach {
-    /// The map `pin`'s full picture and its clip.
-    pub fn of(pin: &Pin, board: &Board) -> Vec<Self> {
-        let picture = pin.image.as_ref().map(|image| Self::Cached(Media::Pictures.dir(&board.paths), image.full.clone()));
-        let clip = pin.video.clone().map(|url| Self::Cached(Media::Videos.dir(&board.paths), url));
-        picture.into_iter().chain(clip).collect()
-    }
 }
 
 /// The map shown when something was asked for, and a user's pin on it (`None`: the map alone, as for a group made
@@ -95,12 +82,11 @@ impl Board {
         if items.is_empty() || !self.holds(&target) {
             return;
         }
-        let (dir, registry) = (self.paths.map_media(), Router::registry(cx));
+        let dir = self.paths.map_media();
         let kept = unblock(move || {
             let keep = |item| match item {
                 Attach::File(file) => media::import(&dir, &file),
                 Attach::Bytes(bytes) => media::keep(&dir, &png_if_bitmap(bytes)?),
-                Attach::Cached(cache, url) => client::media::path(&cache, &url, &registry).and_then(|file| media::import(&dir, &file)),
             };
             items.into_iter().filter_map(|item| keep(item).inspect_err(|e| log::warn!("pin media not kept: {e:#}")).ok()).collect()
         });

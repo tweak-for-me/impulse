@@ -1,14 +1,14 @@
 use std::fmt::{self, Write};
 
 use comrak::{
-    Arena, Options,
+    Arena,
     html::{self, ChildRendering},
     nodes::{Node, NodeValue},
     try_parse_document,
 };
 
 use super::{CARD_BYTES, MapIndex, MapTeleport, encode};
-use crate::map::{Content, Destination, PinRef};
+use crate::map::{Content, Destination, PinRef, note};
 
 const TEXT_BYTES: usize = 64 << 10;
 const MAX_NODES: usize = 2048;
@@ -26,7 +26,7 @@ impl MapIndex {
     /// Capture only the selected pin. Parse its markdown off the UI thread.
     pub fn card(&self, content: &Content, handle: u32) -> Option<impl FnOnce() -> MapCard + Send + use<>> {
         let pin = self.resolve(content, handle)?.1;
-        let pictures = self.photos(pin).count();
+        let pictures = self.photos(content, pin).count();
         let (text, position) = match pin {
             PinRef::Map(pin) => (&pin.description, pin.position),
             PinRef::Mine(pin) => (&pin.description, pin.position_on(content.map())),
@@ -54,11 +54,7 @@ fn description(text: &str) -> String {
     if text.is_empty() {
         return String::new();
     }
-    let mut options = Options::default();
-    options.extension.table = true;
-    options.extension.autolink = true;
-    options.extension.strikethrough = true;
-    options.extension.tasklist = true;
+    let mut options = note::markdown();
     options.render.hardbreaks = true;
     let arena = Arena::new();
     // A short row expands to one node per column, including the missing cells.

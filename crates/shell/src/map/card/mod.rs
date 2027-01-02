@@ -167,7 +167,7 @@ impl Card {
     /// The map's key for the next or the previous of the open card's media (a pin's video and picture, a mark's list).
     pub fn turn(&mut self, forward: bool, cx: &mut Context<Self>) {
         let board = self.board.read(cx);
-        let (at, count, of_map) = match (&board.map, board.selected()) {
+        let (at, count, of_map) = match (&board.map, self.media_pin(board)) {
             (Load::Ready(map), Some(index)) => (self.page_of(&map.pins[index]), pages(&map.pins[index]), true),
             _ if board.open_mark().is_some() => (self.mark_page(), self.media_count(), false),
             _ => return,
@@ -182,6 +182,11 @@ impl Card {
             self.show_media(to);
         }
         cx.notify();
+    }
+
+    /// The map's pin whose picture and clip the card shows: the open one, or the original of the user's pin with none.
+    fn media_pin(&self, board: &Board) -> Option<usize> {
+        board.selected().or_else(|| self.details.original.filter(|_| board.open_mark().is_some_and(|mark| mark.media_from().is_some())))
     }
 
     /// The page of a map pin that shows: its video (0) or, when it has both and the picture is asked for, its picture (1).
@@ -218,7 +223,7 @@ impl Card {
 
     /// The clip due on screen, on the card or in the lightbox, and the window's GPU it plays on.
     fn clip_due(&self, board: &Board, window: &Window) -> Option<(Playing, ID3D11Device)> {
-        let playing = match (&board.map, board.selected()) {
+        let playing = match (&board.map, self.media_pin(board)) {
             (Load::Ready(map), Some(index)) => {
                 let pin = &map.pins[index];
                 (pin.video.is_some() && self.page_of(pin) == 0).then_some(Playing::Pin(index))

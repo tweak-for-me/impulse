@@ -36,7 +36,7 @@ Atterri troppo in basso? Se è disponibile **⋯ > Altezza del teletrasporto**, 
 </details>
 
 ## Sposta un pin fuori posto
-<!-- en: fix-a-misplaced-pin b4a5ee53 -->
+<!-- en: fix-a-misplaced-pin b4a5ee53 outdated -->
 
 In **Luoghi**, fai clic destro su un pin integrato e scegli **Crea una mia copia**. Impulse nasconde l'originale. Tieni premuto **Alt** e trascina la tua copia nel punto giusto.
 

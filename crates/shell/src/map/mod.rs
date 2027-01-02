@@ -77,7 +77,7 @@ pub use tie::walked;
 pub use titles::TitlePicker;
 use views::Reminder;
 pub use words::reading;
-use words::{axis, decimal, group, kind, named_regions, plain, position_text, whole};
+use words::{axis, decimal, group, kind, named_regions, position_text, whole};
 
 pub(crate) const PINS_WIDTH: f32 = 372.;
 const CARD_WIDTH: f32 = 340.;

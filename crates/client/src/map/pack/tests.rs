@@ -100,14 +100,14 @@ fn a_pack_is_a_layer_of_its_own_over_the_map() {
     let camp = author.add_category("Camp".to_owned(), 0xFF0000);
     let tents = author.add_group("Tents".to_owned(), Link::Own(camp.to_string()), None, None);
     let tent = author.add_pin(Point { x: 0.25, y: 0.25 }, None, "Tent".to_owned(), Some(Link::Own(tents.to_string())));
-    author.clone_pin(&map, &map.pins[0]);
+    let theirs = author.override_pin(&map, &map.pins[0]);
     author.toggle_hidden("p2");
     author.toggle_found_mine(&tent);
     let file = paths.root().join("camp.impack");
     write(&file, &author.reserve(&id("m"), "Rivers", about("Camp Spots"), PROGRESS), &paths.map_media()).unwrap();
     let offer = read(&file).unwrap();
     let mut friend = Saved::load(&other, &id("m"), &map);
-    let own_copy = friend.clone_pin(&map, &map.pins[0]);
+    let own_copy = friend.override_pin(&map, &map.pins[0]);
     install(&offer, &other.map_media(), &other.map_files(&id("m"))).unwrap();
     friend.add_pack(&map, &offer, true).unwrap();
 
@@ -142,6 +142,7 @@ fn a_pack_is_a_layer_of_its_own_over_the_map() {
     let copy = friend.adopt(&map, &layers, &key(&tent)).unwrap();
     let kept = friend.pin(&copy).unwrap();
     assert!(pack_of(&kept.id).is_none() && kept.group.is_none() && kept.color == 0xFF0000 && kept.name == "Tent");
+    assert_eq!(friend.adopt(&map, &layers, &key(&theirs)).unwrap(), own_copy, "the friend's own in place of p1 is kept");
     friend.toggle_pack(&pack);
     assert!(friend.pin(&key(&tent)).is_none() && !friend.hides("p2"), "off, all of it goes");
     friend.remove_pack(&other.map_files(&id("m")), &pack).unwrap();

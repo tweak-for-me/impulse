@@ -118,14 +118,14 @@ fn search_intersects_the_view_across_groups_loose_pins_and_bulk_actions() {
 }
 
 #[test]
-fn personal_notes_keep_literal_markup_in_the_preview() {
+fn personal_notes_read_as_markdown_in_the_preview() {
     let map = blank();
     let mut board = Board::new(Paths::new(""), PathBuf::new());
     let saved = Rc::make_mut(&mut board.saved);
     let id = saved.add_pin(Point { x: 0., y: 0. }, None, String::new(), None);
-    saved.edit_pin(&id, PinEdit::Description("\n Lift #2 > [A]*\nNext floor".into()));
+    saved.edit_pin(&id, PinEdit::Description("***\n#\n**Lift #2** by the [gate](pin:a)\nNext floor".into()));
     let mut words = FxHashMap::default();
-    assert_eq!(snippet(&mut words, &map, &board, &Place::Mine(id)).about, "Lift #2 > [A]*");
+    assert_eq!(snippet(&mut words, &map, &board, &Place::Mine(id)).about, "Lift #2 by the gate Next floor");
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn copies_share_one_bulk_change_even_when_the_original_was_unhidden() {
     let mut board = Board::new(Paths::new(""), PathBuf::new());
     board.map = Load::Ready(map.clone());
     let saved = Rc::make_mut(&mut board.saved);
-    let id = saved.clone_pin(&map, &map.pins[0]);
+    let id = saved.override_pin(&map, &map.pins[0]);
     saved.toggle_hidden("a");
     board.layers = Rc::new(Layers::new(&map, saved));
     let all = Results::new(&map, &board);

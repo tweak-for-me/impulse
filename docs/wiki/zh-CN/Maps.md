@@ -36,7 +36,7 @@
 </details>
 
 ## 修正位置有误的标记
-<!-- en: fix-a-misplaced-pin b4a5ee53 -->
+<!-- en: fix-a-misplaced-pin b4a5ee53 outdated -->
 
 在 **地点** 中右键内置标记，选择 **创建我的副本**，Impulse 会隐藏原标记。按住 **Alt** 将副本拖到正确位置。
 

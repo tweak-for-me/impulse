@@ -45,5 +45,6 @@ The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The 
 - A closed map forgets its pins after 3 minutes unless a trainer is live in its game.
 - Autofind leaves the user's own pins alone: they mark places to come back to, and a hidden Found would take a camp off the map. A pin with no known height takes a stay, or a flight over it would find it. One the user marks unfound on the spot waits for the next visit.
 - COMPARE ON MAP's original is memory only.
+- UNLINK MAP also unties the maps its title gave: a tie alone keeps a tab, for it syncs and the link does not. Linking another title leaves the ties, one of its maps may be the same.
 - The layers are one choice for every map (`MapScreen`), as a phone's are: set per map, each map had to be told again. A view that keeps its own changes its map alone; `View::look` is what a map shows, a projection.
 - An AV1 clip with no decoder says so in its place, with the extension's link, not as a `Trouble` dialog: it concerns the one clip on screen.

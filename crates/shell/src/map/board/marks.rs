@@ -1,4 +1,4 @@
-//! The user's own pins on the board, by id: added, changed, moved, deleted; and the map's pins they stand in for.
+//! The user's own pins on the board, by id: added, changed, moved, deleted; and the map's pins they are in place of.
 
 use std::rc::Rc;
 
@@ -125,16 +125,12 @@ impl Board {
         self.select_mark(copy, false, cx);
     }
 
-    /// MOVE: the map's pin `pin` as one of the user's, opened, which stands in for the original, now hidden.
-    pub fn clone_pin(&mut self, pin: usize, cx: &mut Context<Self>) {
+    /// REPLACE WITH MY OWN: the user's pin in place of the map's pin `pin`, opened; the original hides.
+    pub fn override_pin(&mut self, pin: usize, cx: &mut Context<Self>) {
         let Load::Ready(map) = &self.map else { return };
         let map = map.clone();
-        let pin = &map.pins[pin];
-        let id = self.content_mut(cx).clone_pin(&map, pin);
+        let id = self.content_mut(cx).override_pin(&map, &map.pins[pin]);
         self.edited(cx);
-        if let Some(target) = self.target(id.clone()) {
-            self.attach(target, Attach::of(pin, self), cx);
-        }
         self.select_mark(id, false, cx);
     }
 

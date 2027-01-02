@@ -21,7 +21,7 @@ impl MapView {
         let maps = self.maps.read(cx);
         let chosen = maps.chosen();
         let tab = |(index, offer): (usize, &MapOffer)| {
-            let tab = toggle(("map-tab", index), offer.name.clone(), index == chosen, Size::Sm, cx)
+            let tab = toggle(("map-tab", index), maps.title(offer, cx), index == chosen, Size::Sm, cx)
                 .on_press(cx.listener(move |view, _, _, cx| view.maps.update(cx, |maps, cx| maps.pick(index, cx))));
             if OwnMaps::holds(&offer.id) { self.own_tab(tab, offer, cx).into_any_element() } else { tab.into_any_element() }
         };

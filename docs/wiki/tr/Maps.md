@@ -36,7 +36,7 @@ Destekleniyorsa bir işareti aç, **Işınlan** düğmesine tıkla ve onayla. İ
 </details>
 
 ## Yanlış konumdaki bir işareti düzelt
-<!-- en: fix-a-misplaced-pin b4a5ee53 -->
+<!-- en: fix-a-misplaced-pin b4a5ee53 outdated -->
 
 **Yerler** listesinde yerleşik bir işarete sağ tıkla ve **Kendi kopyamı oluştur** de. Impulse orijinalini gizler. **Alt** tuşunu basılı tut ve kopyanı doğru yere sürükle.
 

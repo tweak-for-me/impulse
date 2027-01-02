@@ -2,12 +2,12 @@
 
 use client::library::{GameId, titles::matched};
 use futures::StreamExt;
-use gpui_kit::{App, Context, Task};
+use gpui_kit::{App, Context, SharedString, Task};
 use model::{Locale, MapOffer, Ref, Snapshot, SourceId};
 use rustc_hash::FxHashSet;
 
 use super::{Maps, MapsEvent};
-use crate::ui::text::content_locale;
+use crate::ui::text::{content_locale, text};
 
 #[derive(Clone, Copy)]
 pub(super) enum Listing {
@@ -39,6 +39,15 @@ impl Maps {
         let discovered = if self.game.as_ref() == Some(game) { self.discovered.as_slice() } else { &[] };
         let ties = self.own.calibration_offers(game, &self.registry, matches!(list, Listing::Live { .. }));
         combined(list, self.native(game, cx), discovered, ties, self.own.of(game))
+    }
+
+    /// The name of the open game's map `offer`, with whose it is while another goes by the same.
+    pub fn title(&self, offer: &MapOffer, cx: &App) -> SharedString {
+        let twin = self.offers.iter().any(|other| other.id != offer.id && other.name == offer.name);
+        match self.registry.name(offer.id.source()).filter(|_| twin) {
+            Some(source) => format!("{} · {}", offer.name, text(cx, &source)).into(),
+            None => offer.name.clone().into(),
+        }
     }
 
     pub(super) fn offer_index(&self, map: &Ref) -> Option<usize> {
@@ -93,6 +102,16 @@ impl Maps {
         }
         self.follow_minimap(reselect, cx);
         self.list_desktop(!moved, cx);
+    }
+
+    /// The link that gave the open game the maps in `left` is gone: a tie to one would keep its tab.
+    pub(super) fn unlinked(&mut self, left: &[MapOffer], cx: &mut Context<Self>) {
+        let Some(game) = &self.game else { return };
+        let native = self.native(game, cx);
+        let gone = left.iter().filter(|offer| native.iter().all(|kept| kept.id != offer.id));
+        if gone.filter(|offer| self.own.untie(game, &offer.id)).count() > 0 {
+            self.tie_edited(cx);
+        }
     }
 
     pub(super) fn refresh_offers(&mut self, reselect: bool, cx: &mut Context<Self>) {

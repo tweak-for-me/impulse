@@ -1,4 +1,4 @@
-//! How the map words what it shows: a position, a pin's kind, a region's name, a description as plain text.
+//! How the map words what it shows: a position, a pin's kind, a region's name.
 
 mod reading;
 
@@ -66,60 +66,5 @@ pub(super) fn mark_name(number: usize, mark: &UserPin, cx: &App) -> SharedString
         tf(cx, key::MAP_PIN_NAME, &[("number", Arg::Str(&number.to_string())), ("count", Arg::Num(number as f64))])
     } else {
         mark.name.clone().into()
-    }
-}
-
-/// Personal and pack notes are literal text, not markdown.
-pub(super) fn note_preview(mark: &UserPin) -> SharedString {
-    first_line(&mark.description).to_owned().into()
-}
-
-fn first_line(text: &str) -> &str {
-    text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default()
-}
-
-/// The first paragraph of markdown as plain text.
-pub(super) fn plain(markdown: &str) -> String {
-    let mut rest = first_line(markdown);
-    // Links keep their text.
-    let mut text = String::new();
-    while let Some(at) = rest.find("](") {
-        text.push_str(&rest[..at]);
-        rest = closing(&rest[at + 1..]).map_or("", |end| &rest[at + end + 2..]);
-    }
-    text.push_str(rest);
-    // An underscore between letters is the text's own (`red_key`); one at a word's edge marks emphasis.
-    let chars: Vec<char> = text.chars().collect();
-    let inner = |at: usize| at > 0 && chars[at - 1].is_alphanumeric() && chars.get(at + 1).is_some_and(|next| next.is_alphanumeric());
-    let kept = chars.iter().enumerate().filter(|&(at, &c)| if c == '_' { inner(at) } else { !"*#>`[".contains(c) });
-    kept.map(|(_, c)| c).collect::<String>().trim().to_owned()
-}
-
-/// The `)` closing the `(` that `text` starts with, past pairs inside it.
-fn closing(text: &str) -> Option<usize> {
-    let mut depth = 0;
-    text.char_indices().find_map(|(at, c)| {
-        match c {
-            '(' => depth += 1,
-            ')' => depth -= 1,
-            _ => {}
-        }
-        (depth == 0).then_some(at)
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn plain_text_keeps_what_links_say() {
-        assert_eq!(
-            super::plain(
-                "
-**Read** [Fallout](https://w/Fallout_(series)) or [Gate](pin:a).
-More"
-            ),
-            "Read Fallout or Gate."
-        );
-        assert_eq!(super::plain("Use the red_key, _not_ this"), "Use the red_key, not this");
     }
 }

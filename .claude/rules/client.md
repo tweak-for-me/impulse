@@ -49,6 +49,7 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 - A game's trainer is chosen per engine (`selection.json`). `trainer-links.json` is taken once as pending links, each given its engine when a listed trainer names it (a `Ref` does not say its engine), and is never written. A chosen release is kept per game and trainer (`games.json`) only until a newer one comes out: an old one kept for good would hide the trainer's updates.
 - `games`, `sign_in`, `form`, `log_in` are the first source's: one game source is assumed; a second one needs them merged.
 - Sync files are one object each (`f-<name>`), never packed: already compressed, and one copy serves every map and PC.
+- A user's pin in place of the map's shows that one's picture and clip, by its id, while it has none of its own: a copy would weigh on disk, sync and packs, and a URL kept in a pin would let a stranger's pack name any address. It goes if the source drops the pin.
 - A view, `Preset.pack` and packs are not synced (a view is this device's; packs not yet).
 - A pin download's room is measured once: what browsing stores meanwhile waits for the next sweep. Counting every writer took a global lock and rescans.
 - Steps preserve fractional starts as well as fractional strides. Numeric presets keep source order and use their actual values, not option indices.

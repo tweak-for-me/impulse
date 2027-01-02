@@ -33,9 +33,9 @@ Landing too low? If **⋯ > Teleport height** is available, try a small positive
 
 ## Fix a misplaced pin
 
-In **Places**, right-click a built-in pin and choose **Make my own copy**. Impulse hides the original. Hold **Alt** and drag your copy to the right spot.
+In **Places**, right-click a built-in pin and choose **Replace with my own**. Impulse hides the original and puts your pin in its place. Hold **Alt** and drag it to the right spot.
 
-![Make my own copy in a place's menu](images/move-pin.webp)
+![Replace with my own in a place's menu](images/move-pin.webp)
 
 Missing a pin? Right-click the map and choose **Add my pin here**. To share your changes, use **⋯ > Export pack**. Other players can use **Import pack**.
 

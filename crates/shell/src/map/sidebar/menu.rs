@@ -274,7 +274,7 @@ fn offer_place(place: &Place, map: &Map, board: &Board, offer: &mut MenuItems, c
         }
         &Place::Map(index) => {
             offer.board(item(key::MAP_PIN_HIDE, cx).rule(), move |board, cx| board.toggle_hidden(index, cx));
-            offer.board(item(key::MAP_PIN_COPY, cx), move |board, cx| board.clone_pin(index, cx));
+            offer.board(item(key::MAP_PIN_OVERRIDE, cx), move |board, cx| board.override_pin(index, cx));
         }
         Place::Mine(id) if pack_of(id).is_some() => {
             let id = id.clone();

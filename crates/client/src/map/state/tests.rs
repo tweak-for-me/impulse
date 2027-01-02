@@ -181,7 +181,7 @@ fn a_copy_hides_its_original_and_a_move_keeps_the_height() {
     };
     let map = Map { pins: vec![pin("chest"), pin("gone"), pin("tree")], ..map() };
     saved.view_mut().toggle_pins();
-    let copy = saved.clone_pin(&map, &map.pins[0]);
+    let copy = saved.override_pin(&map, &map.pins[0]);
     assert!(!saved.view().pins_shown(), "a copy in a group leaves MY PINS as they were");
     saved.toggle_hidden("gone");
     saved.toggle_found_mine(&copy);
@@ -190,7 +190,8 @@ fn a_copy_hides_its_original_and_a_move_keeps_the_height() {
     assert_eq!(total(&saved), Tally { found: 1, total: 2 }, "the copy counts in its group, the hidden one not");
     saved.toggle_hidden("chest");
     assert_eq!(total(&saved), Tally { found: 1, total: 2 }, "the original shown again: one place still");
-    saved.toggle_hidden("chest");
+    assert_eq!(saved.override_pin(&map, &map.pins[0]), copy, "one pin in place of the original, never two");
+    assert!(saved.hidden("chest") && saved.my_pins().filter(|pin| pin.stands_for() == Some("chest")).count() == 1);
     let pin = saved.pin(&copy).unwrap();
     let group = Some(Link::Map("g".to_owned()));
     assert_eq!((pin.name.as_str(), pin.description.as_str(), &pin.group, pin.stands_for()), ("Chest", "gold", &group, Some("chest")));

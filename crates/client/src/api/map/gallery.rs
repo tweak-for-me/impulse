@@ -7,7 +7,7 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use super::{MapIndex, TILE_BYTES};
 use crate::{
     Registry,
-    map::{Content, PinRef, media as kept},
+    map::{Content, PinRef, Pinned, media as kept},
     media::{self, Fetched},
     storage::Paths,
 };
@@ -16,11 +16,14 @@ const ITEMS: usize = 128;
 const PREVIEW: u32 = 750;
 
 impl MapIndex {
-    pub(super) fn photos<'a>(&self, pin: PinRef<'a>) -> impl Iterator<Item = &'a str> + use<'a> {
+    pub(super) fn photos<'a>(&self, content: &'a Content, pin: PinRef<'a>) -> impl Iterator<Item = &'a str> + use<'a> {
         let (image, files): (_, &[String]) = match pin {
             PinRef::Map(pin) => (pin.image.as_ref(), &[]),
-            PinRef::Mine(pin) if self.local_media => (None, &pin.media),
-            PinRef::Mine(_) => (None, &[]),
+            PinRef::Mine(pin) => match pin.media_from().and_then(|id| Pinned::source_index(content.map(), id)) {
+                Some(original) => (content.map().pins[original].image.as_ref(), &[]),
+                None if self.local_media => (None, &pin.media),
+                None => (None, &[]),
+            },
         };
         let source = image.and_then(|p| [p.preview.as_str(), &p.full].into_iter().find(|url| url.starts_with("https://")));
         let local = files.iter().take(ITEMS).filter(|name| kept::canonical(name, false) && !kept::is_clip(name));
@@ -29,8 +32,8 @@ impl MapIndex {
 
     pub fn picture(&self, content: &Content, pin: u32, item: u32) -> Option<impl FnOnce(&Paths, &Registry) -> Fetched + Send + use<>> {
         let (_, pin) = self.resolve(content, pin)?;
-        let name = self.photos(pin).nth(item as usize)?.to_owned();
-        let local = matches!(pin, PinRef::Mine(_));
+        let name = self.photos(content, pin).nth(item as usize)?.to_owned();
+        let local = kept::canonical(&name, false);
         Some(move |paths: &Paths, registry: &Registry| {
             let picture = if local {
                 match disk::bounded_file(&kept::path(&paths.map_media(), &name), TILE_BYTES as u64) {

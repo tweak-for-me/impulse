@@ -62,8 +62,8 @@ struct Shown {
     counts: HashMap<usize, SharedString>,
     rises: HashMap<i64, SharedString>,
     hovered: Option<usize>,
-    // The hovered pin once the cursor has rested on it.
-    chip: Option<usize>,
+    // The hovered pin once the cursor has rested on it, and what its note starts with.
+    chip: Option<(usize, SharedString)>,
     hovered_region: Option<usize>,
     hovered_mark: Option<Rc<str>>,
     // The cursor is on what the user moves to say where they stand.

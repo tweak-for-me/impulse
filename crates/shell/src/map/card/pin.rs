@@ -2,14 +2,17 @@
 
 use client::map::state::Face;
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, Div, Role as Aria, SharedString, Stateful, Window, component::v_flex, div, img, prelude::*,
+    AnyElement, App, ClipboardItem, Context, Div, ElementId, Role as Aria, SharedString, Stateful, Window,
+    component::{text::TextView, v_flex},
+    div, img,
+    prelude::*,
     px, rgb,
 };
 use i18n::Arg;
 use model::{Map, PIN_LINK};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{ListBox, Press, clipped, collapsible, control, list_option, markdown, text, well},
+    widgets::{ListBox, Pager, Press, clipped, collapsible, control, list_option, markdown, text, well},
 };
 
 use super::{
@@ -20,7 +23,7 @@ use crate::{
     Load,
     map::{
         CARD_WIDTH,
-        board::{Board, Place},
+        board::{Board, Pinned, Place},
         group, kind,
         markers::{MarkerPalette, ink, legible},
         pictures::{fill, picture, stand_in},
@@ -46,11 +49,17 @@ pub(super) struct Details {
     hide_group: SharedString,
     /// HIDDEN BY the user and the packs that hide it; `None` while it shows.
     hidden_by: Option<SharedString>,
+    /// The map's pin the open pin of the user's stands in for.
+    pub(super) original: Option<usize>,
 }
 
 impl Details {
     pub(super) fn of(board: &Board, cx: &App) -> Self {
-        let (Load::Ready(map), Some(index)) = (&board.map, board.selected()) else { return Self::default() };
+        let Load::Ready(map) = &board.map else { return Self::default() };
+        let Some(index) = board.selected() else {
+            let original = board.open_mark().and_then(|mark| Pinned::source_index(map, mark.stands_for()?));
+            return Self { original, ..Self::default() };
+        };
         let pin = &map.pins[index];
         let hidden_by = board.layers.hides(index).then(|| {
             let you = board.saved.hidden(&pin.id).then(|| t(cx, key::MAP_HIDDEN_BY_YOU));
@@ -59,7 +68,7 @@ impl Details {
             tf(cx, key::MAP_PIN_HIDDEN_BY, &[("who", Arg::Str(&who.join(", ")))])
         });
         let hide_group = tf(cx, key::MAP_HIDE_GROUP, &[("group", Arg::Str(&group(map, pin).name))]);
-        Self { near: nearest(board), hide_group, hidden_by }
+        Self { near: nearest(board), hide_group, hidden_by, original: None }
     }
 }
 
@@ -115,44 +124,51 @@ impl Card {
         let color = map.categories[pin.group.0].color;
         let face = Face::Map(pin.group);
         let glyph = self.images.glyph(board.icon(Some(&face), cx), rgb(ink(color, MarkerPalette::of(cx))), 20., window, cx);
-        // Under the lightbox the card's clip does not play.
-        let clip = self.clip.as_ref().filter(|_| !self.lightbox.open).map(|clip| clip.view.clone().into_any_element());
-        let preview = pin.image.as_ref().map(|image| fill(img(image.preview.clone()), ("pin-media", index)));
-        let shown = (pin.image.is_some() || pin.video.is_some()).then(|| {
-            let under = stand_in(pin.group, map, board, &mut self.images, window, cx);
-            let box_ = div().id("pin-picture").relative().h(px(PICTURE)).flex_none().cursor_pointer().bg(tk.color.sunken).child(picture(
-                ("pin-pictures", index),
-                under,
-                preview.into_iter().chain(clip),
-                (CARD_WIDTH - 2., PICTURE),
-            ));
-            let open = control(box_, Aria::Button, t(cx, key::MAP_MEDIA), cx)
-                .on_press(cx.listener(|card, _, window, cx| card.open_lightbox(window, cx)));
-            self.pages("pin-pages", self.page_of(pin), pages(pin), |card, at| card.photo = at == 1, cx).child(open)
-        });
+        let shown = self.pin_picture(map, board, index, window, cx);
         let title = title(name(pin.name.clone(), cx), kind(&board.layers, pin.group), cx);
         let head = head(shown, badge(color, glyph, cx), title, self.close_button(cx), cx);
         let coordinates = pin.position.map(|position| self.coordinates(position, cx).mx(tk.u(3.5)).into_any_element());
-        let description = (!pin.description.is_empty()).then(|| {
-            let board = self.board.downgrade();
-            let body = markdown(("pin-text", index), pin.description.clone(), cx).on_link_click(move |url, _, _, cx| {
-                match url.strip_prefix(PIN_LINK) {
-                    Some(id) => {
-                        let id = id.to_owned();
-                        board.update(cx, |board, cx| board.select_id(&id, cx)).ok();
-                    }
-                    None => open_web(url, cx),
-                }
-            });
-            div().px(tk.u(3.5)).child(body).into_any_element()
-        });
+        let note = self.note(("pin-text", index), &pin.description, cx);
+        let description = note.map(|note| div().px(tk.u(3.5)).child(note).into_any_element());
         let this_pin = self.this_pin(map, board, index, cx);
         let parts = [Some(head.into_any_element()), coordinates, description, Some(this_pin), self.nearby(map, board, window, cx)];
         Some(self.frame("pin-card", parts.into_iter().flatten(), self.foot(&Place::Map(index), map, board, cx), cx))
     }
 
-    /// HIDE THIS PIN (or SHOW it again; SHOW ANYWAY while a pack hides it, saying who does), HIDE ALL of its group, MAKE
-    /// MY OWN COPY.
+    /// The picture or clip of the map's pin `index` across the card's top, paged when it has both.
+    pub(super) fn pin_picture(&mut self, map: &Map, board: &Board, index: usize, window: &Window, cx: &Context<Self>) -> Option<Pager> {
+        let pin = &map.pins[index];
+        if pages(pin) == 0 {
+            return None;
+        }
+        // Under the lightbox the card's clip does not play.
+        let clip = self.clip.as_ref().filter(|_| !self.lightbox.open).map(|clip| clip.view.clone().into_any_element());
+        let preview = pin.image.as_ref().map(|image| fill(img(image.preview.clone()), ("pin-media", index)));
+        let under = stand_in(pin.group, map, board, &mut self.images, window, cx);
+        let layers = preview.into_iter().chain(clip);
+        let framed = picture(("pin-pictures", index), under, layers, (CARD_WIDTH - 2., PICTURE));
+        let box_ = div().id("pin-picture").relative().h(px(PICTURE)).flex_none().cursor_pointer().bg(tokens(cx).color.sunken).child(framed);
+        let open = control(box_, Aria::Button, t(cx, key::MAP_MEDIA), cx)
+            .on_press(cx.listener(|card, _, window, cx| card.open_lightbox(window, cx)));
+        Some(self.pages("pin-pages", self.page_of(pin), pages(pin), |card, at| card.photo = at == 1, cx).child(open))
+    }
+
+    /// What a pin says of itself: a link to another pin opens its card.
+    pub(super) fn note(&self, id: impl Into<ElementId>, note: &str, cx: &App) -> Option<TextView> {
+        let board = self.board.downgrade();
+        (!note.is_empty()).then(|| {
+            markdown(id, note.to_owned(), cx).on_link_click(move |url, _, _, cx| match url.strip_prefix(PIN_LINK) {
+                Some(id) => {
+                    let id = id.to_owned();
+                    board.update(cx, |board, cx| board.select_id(&id, cx)).ok();
+                }
+                None => open_web(url, cx),
+            })
+        })
+    }
+
+    /// HIDE THIS PIN (or SHOW it again; SHOW ANYWAY while a pack hides it, saying who does), HIDE ALL of its group,
+    /// REPLACE WITH MY OWN.
     fn this_pin(&self, map: &Map, board: &Board, index: usize, cx: &Context<Self>) -> AnyElement {
         let pin = &map.pins[index];
         let hidden = board.layers.hides(index);
@@ -172,12 +188,11 @@ impl Card {
         let hide_group = action("pin-hide-group", Icon::Layers, hide_all, key::MAP_HIDE_GROUP_HINT, Role::Neutral, cx).on_press(
             cx.listener(move |card, _, _, cx| card.board.update(cx, |board, cx| board.filter(|view| view.hide(&group_id, true), cx))),
         );
-        // The copy stands in for the pin, which it hides.
-        let copy = (!hidden).then(|| {
-            action("pin-copy", Icon::Copy, t(cx, key::MAP_PIN_COPY), key::MAP_PIN_COPY_HINT, Role::Neutral, cx)
-                .on_press(cx.listener(move |card, _, _, cx| card.board.update(cx, |board, cx| board.clone_pin(index, cx))))
+        let replace = (!hidden).then(|| {
+            action("pin-override", Icon::Copy, t(cx, key::MAP_PIN_OVERRIDE), key::MAP_PIN_OVERRIDE_HINT, Role::Neutral, cx)
+                .on_press(cx.listener(move |card, _, _, cx| card.board.update(cx, |board, cx| board.override_pin(index, cx))))
         });
-        section(cx).child(named(key::MAP_THIS_PIN, cx)).children(by).child(hide).child(hide_group).children(copy).into_any_element()
+        section(cx).child(named(key::MAP_THIS_PIN, cx)).children(by).child(hide).child(hide_group).children(replace).into_any_element()
     }
 
     /// The pins closest to this one, folded until opened.

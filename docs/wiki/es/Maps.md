@@ -36,7 +36,7 @@ Cuando sea compatible, abre un marcador, pulsa **Teletransportar** y confirma. P
 </details>
 
 ## Corrige un marcador mal colocado
-<!-- en: fix-a-misplaced-pin b4a5ee53 -->
+<!-- en: fix-a-misplaced-pin b4a5ee53 outdated -->
 
 En **Lugares**, haz clic derecho en un marcador integrado y elige **Crear mi propia copia**. Impulse oculta el original. Mantén pulsado **Alt** y arrastra tu copia al sitio correcto.
 

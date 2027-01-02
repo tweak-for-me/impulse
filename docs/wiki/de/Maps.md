@@ -36,7 +36,7 @@ Landest du zu tief? Ist **⋯ > Teleport-Höhe** verfügbar, probiere einen klei
 </details>
 
 ## Einen falsch gesetzten Marker korrigieren
-<!-- en: fix-a-misplaced-pin b4a5ee53 -->
+<!-- en: fix-a-misplaced-pin b4a5ee53 outdated -->
 
 Klicke unter **Orte** mit der rechten Maustaste auf einen eingebauten Marker und wähle **Eigene Kopie erstellen**. Impulse blendet das Original aus. Halte **Alt** gedrückt und ziehe deine Kopie an die richtige Stelle.
 

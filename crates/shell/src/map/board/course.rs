@@ -165,7 +165,7 @@ mod tests {
     use crate::map::fixture::{blank, pin};
 
     #[test]
-    fn tracking_a_hidden_pin_goes_to_its_top_copy_or_ends_and_a_filter_leaves_it() {
+    fn tracking_a_hidden_pin_goes_to_the_one_in_its_place_or_ends_and_a_filter_leaves_it() {
         let pins = ["a", "b"].map(|id| Pin { id: id.into(), ..pin(0.5, 0.5) }).into();
         let map = Rc::new(Map { pins, ..blank() });
         let mut board = Board::new(Paths::new(""), PathBuf::new());
@@ -176,13 +176,12 @@ mod tests {
         saved.toggle_hidden("a");
         assert_eq!((board.followed(&a), board.followed(&b)), (None, Some(b.clone())));
         let saved = Rc::make_mut(&mut board.saved);
-        saved.clone_pin(&map, &map.pins[1]);
-        let top = Place::Mine(saved.clone_pin(&map, &map.pins[1]));
+        let mine = Place::Mine(saved.override_pin(&map, &map.pins[1]));
         // Compared with the original too, as the phone has it.
         for original in [false, true] {
             Rc::make_mut(&mut board.saved).set_original(original);
-            assert_eq!(board.followed(&b), Some(top.clone()));
-            assert!(!board.trackable(&b) && board.trackable(&top));
+            assert_eq!(board.followed(&b), Some(mine.clone()));
+            assert!(!board.trackable(&b) && board.trackable(&mine));
         }
     }
 }

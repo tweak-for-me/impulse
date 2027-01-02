@@ -113,7 +113,7 @@ impl Maps {
         }
     }
 
-    fn tie_edited(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn tie_edited(&mut self, cx: &mut Context<Self>) {
         cx.emit(MapsEvent::Edited);
         self.retie(cx);
     }

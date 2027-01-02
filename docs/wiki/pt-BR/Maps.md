@@ -36,7 +36,7 @@ Caiu baixo demais? Se **⋯ > Altura do teleporte** estiver disponível, tente u
 </details>
 
 ## Corrigir um marcador fora do lugar
-<!-- en: fix-a-misplaced-pin b4a5ee53 -->
+<!-- en: fix-a-misplaced-pin b4a5ee53 outdated -->
 
 Em **Locais**, clique com o botão direito em um marcador nativo e escolha **Criar minha cópia**. O Impulse oculta o original. Segure **Alt** e arraste sua cópia para o lugar certo.
 

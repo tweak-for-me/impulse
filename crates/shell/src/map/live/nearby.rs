@@ -6,18 +6,18 @@ use std::rc::Rc;
 use client::map::{
     media,
     nearby::{Settings, nearest},
+    note::plain,
     state::Saved,
 };
 use gpui_kit::{App, Context, Entity, EntityId, Hsla, SharedString, Task, rgb};
-use model::{Map, Point, Ref};
+use model::{Map, Pin, Point, Ref};
 
 use super::{Place, candidates, plane};
 use crate::{
     Load,
     map::{
         board::{Board, BoardEvent, Pinned, Spot},
-        plain,
-        words::{mark_name, note_preview},
+        words::mark_name,
     },
 };
 
@@ -230,7 +230,8 @@ pub(super) fn group_name(board: &Board, map: &Map, place: &Place) -> Option<Shar
 /// What the toast says of `place`, as the board has it now; none for the user's pin gone.
 fn toast_of(board: &Board, map: &Map, id: &Ref, place: Place, cx: &App) -> Option<Toast> {
     let group = group_name(board, map, &place);
-    let about = |text: SharedString| (!text.is_empty()).then_some(text);
+    let about = |note: &str| Some(plain(note)).filter(|text| !text.is_empty()).map(SharedString::from);
+    let preview = |pin: &Pin| pin.image.as_ref().map(|image| Picture::Url(image.preview.clone().into()));
     let pin = place.pinned(map);
     let (face, at, position) = match place {
         Place::Map(index) => {
@@ -239,19 +240,21 @@ fn toast_of(board: &Board, map: &Map, id: &Ref, place: Place, cx: &App) -> Optio
                 name: pin.name.clone().into(),
                 group,
                 color: rgb(map.categories[pin.group.0].color).into(),
-                picture: pin.image.as_ref().map(|image| Picture::Url(image.preview.clone().into())),
-                description: about(plain(&pin.description).into()),
+                picture: preview(pin),
+                description: about(&pin.description),
             };
             (face, pin.at, pin.position)
         }
         Place::Mine(id) => {
             let (number, pin) = board.saved.numbered_pin(&id)?;
+            let original = pin.media_from().and_then(|id| Pinned::source_index(map, id));
+            let own = pin.media.iter().find(|name| !media::is_clip(name)).map(|name| Picture::Kept(name.as_str().into()));
             let face = Face {
                 name: mark_name(number, pin, cx),
                 group,
                 color: rgb(pin.color).into(),
-                picture: pin.media.iter().find(|name| !media::is_clip(name)).map(|name| Picture::Kept(name.as_str().into())),
-                description: about(note_preview(pin)),
+                picture: own.or_else(|| preview(&map.pins[original?])),
+                description: about(&pin.description),
             };
             (face, plane(pin.at), pin.position_on(map))
         }

@@ -21,13 +21,13 @@ impl Maps {
     }
 
     /// The open game's maps by name and the chosen one, as the desktop's tabs.
-    pub fn tabs(&self) -> (Vec<String>, u32) {
-        (self.offers.iter().map(|offer| offer.name.clone()).collect(), self.chosen as u32)
+    pub fn tabs(&self, cx: &App) -> (Vec<String>, u32) {
+        (self.offers.iter().map(|offer| self.title(offer, cx).into()).collect(), self.chosen as u32)
     }
 
     /// A tab press from another screen: `false` when `game` no longer has that tab, as a refreshed list may move it.
     pub fn choose_shared(&mut self, game: &GameId, index: usize, name: &str, cx: &mut Context<Self>) -> bool {
-        if self.game.as_ref() != Some(game) || self.offers.get(index).is_none_or(|offer| offer.name != name) {
+        if self.game.as_ref() != Some(game) || self.offers.get(index).is_none_or(|offer| self.title(offer, cx) != name) {
             return false;
         }
         self.pick(index, cx);

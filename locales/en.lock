@@ -708,7 +708,8 @@ map-pin-hide-hint 17b867f8bb1097d2
 map-pin-unhide 90646ea3e222380c
 map-pin-unhide-hint bc364ad3343d3fa4
 map-pin-copy 41d2b60f428ac59d
-map-pin-copy-hint e83c29cb4910c916
+map-pin-override 31b0046ed20ab913
+map-pin-override-hint 39768487830be2c5
 map-add-media ccae5bf2f59b1cf4
 map-media-remove 58ecff3d2d37e08a
 map-hidden-pins d5528b95eba619e6

@@ -247,10 +247,18 @@ impl Saved {
     }
 
     /// MAKE MY OWN COPY of a pack's pin `id`: one of My map's, in the map's group it is in (a pack's group stays the
-    /// pack's), looking as it does (a pack's icon becomes one of My icons); a copy of the map's pin stands in for it too,
-    /// and the user hides that one. Its id.
+    /// pack's), looking as it does (a pack's icon becomes one of My icons). In place of the map's pin, it is so for the
+    /// user too, who hides that one: the user's own there already is kept. Its id.
     pub fn adopt(&mut self, map: &Map, layers: &Layers, id: &str) -> Option<Rc<str>> {
         let pin = self.pin(id).filter(|_| pack_of(id).is_some())?.clone();
+        if let Some(original) = pin.stands_for() {
+            if map.pins.iter().any(|pin| pin.id == original) {
+                self.set_hidden(original, true);
+            }
+            if let Some(mine) = self.override_of(original) {
+                return Some(mine);
+            }
+        }
         let icon = match layers.face_of(&pin) {
             Some(Face::Mine(media)) => Some(self.add_icon(&media.clone())),
             Some(&Face::Map(at)) => match &layers.group(at).id {
@@ -259,9 +267,6 @@ impl Saved {
             },
             None => None,
         };
-        if let Some(original) = pin.stands_for().filter(|original| map.pins.iter().any(|pin| pin.id == *original)) {
-            self.set_hidden(original, true);
-        }
         let color = layers.color_of(&pin);
         let group = pin.group.filter(|group| matches!(group, Link::Map(_)));
         Some(self.push(UserPin { color, group, icon, ..pin }))
