@@ -1,6 +1,7 @@
 //! Hotkey chords use virtual-key codes and reserve two codes for mouse wheel input.
 
 mod key;
+pub mod keyboard;
 pub mod mouse;
 mod names;
 

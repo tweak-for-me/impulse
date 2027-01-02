@@ -1,27 +1,33 @@
 //! Numpad keys moved to the main block with Alt, for keyboards without a numpad (TKL).
 
-use model::{Cheat, Chord, Ref, Trigger};
+use model::{
+    Cheat, Chord, Ref, Trigger,
+    keyboard::{
+        EQUALS, LEFT_ALT, LEFT_CONTROL, LEFT_SHIFT, MINUS, NUM_0, NUM_9, NUM_ADD, NUM_DECIMAL, NUM_DIVIDE, NUM_MULTIPLY, NUM_SUBTRACT,
+        PERIOD, SLASH,
+    },
+};
 
 use super::{
     Store,
     layer::{Kept, Record, slot_key},
 };
 
-const CTRL: u16 = 0xA2;
-const SHIFT: u16 = 0xA0;
-const ALT: u16 = 0xA4;
+const CTRL: u16 = LEFT_CONTROL as u16;
+const SHIFT: u16 = LEFT_SHIFT as u16;
+const ALT: u16 = LEFT_ALT as u16;
 /// Tried in turn: a bare digit row is the game's (weapons, abilities).
 const ADDED: [&[u16]; 3] = [&[ALT], &[ALT, SHIFT], &[CTRL, ALT]];
 
 /// The main block's key for a numpad one, and whether it needs Shift there (`*`).
 fn main_key(vk: u8) -> Option<(u8, bool)> {
     match vk {
-        0x60..=0x69 => Some((vk - 0x60 + 0x30, false)),
-        0x6A => Some((0x38, true)),
-        0x6B => Some((0xBB, false)),
-        0x6D => Some((0xBD, false)),
-        0x6E => Some((0xBE, false)),
-        0x6F => Some((0xBF, false)),
+        NUM_0..=NUM_9 => Some((vk - NUM_0 + b'0', false)),
+        NUM_MULTIPLY => Some((b'8', true)),
+        NUM_ADD => Some((EQUALS, false)),
+        NUM_SUBTRACT => Some((MINUS, false)),
+        NUM_DECIMAL => Some((PERIOD, false)),
+        NUM_DIVIDE => Some((SLASH, false)),
         _ => None,
     }
 }

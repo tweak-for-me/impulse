@@ -2,6 +2,7 @@
 
 use model::{
     Key, Modifiers, Trigger,
+    keyboard::{DELETE, DOWN, ENTER, EQUALS, ESCAPE, LEFT, LEFT_SHIFT, MINUS, PAGE_DOWN, PAGE_UP, RIGHT, RIGHT_SHIFT, UP},
     mouse::{MBUTTON, RBUTTON, WHEEL_DOWN, WHEEL_UP},
 };
 
@@ -9,7 +10,6 @@ use self::Group::{Aiming, Always, Editing, Focus, Wheel};
 
 const CTRL_SHIFT: Modifiers = Modifiers { control: true, shift: true, alt: false, win: false };
 const NONE: Modifiers = Modifiers { control: false, shift: false, alt: false, win: false };
-const RIGHT_SHIFT: u8 = 0xA1;
 
 /// What goes on with the pins in the game: some keys act only meanwhile.
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -101,8 +101,8 @@ const fn lone(vk: u8) -> Option<Key> {
 const ROWS: &[Row] = &[
     row(Global::Overlay, "overlay", chord(b'O'), Always).required(),
     row(Global::Minimap, "minimap", chord(b'M'), Always),
-    row(Global::ZoomIn, "zoom-in", chord(0xBB), Always),
-    row(Global::ZoomOut, "zoom-out", chord(0xBD), Always),
+    row(Global::ZoomIn, "zoom-in", chord(EQUALS), Always),
+    row(Global::ZoomOut, "zoom-out", chord(MINUS), Always),
     row(Global::Pins, "pins", None, Always),
     row(Global::PinHere, "pin-here", chord(b'P'), Always),
     row(Global::PinShot, "pin-shot", chord(b'S'), Always),
@@ -119,16 +119,16 @@ const ROWS: &[Row] = &[
     row(Global::PinEdit, "pin-edit", chord(b'E'), Focus),
     row(Global::PinShow, "pin-show", chord(b'L'), Focus),
     row(Global::PinWheel, "pin-wheel", lone(MBUTTON), Wheel),
-    row(Global::PinLeft, "pin-left", lone(0x25), Editing),
-    row(Global::PinRight, "pin-right", lone(0x27), Editing),
-    row(Global::PinUp, "pin-up", lone(0x26), Editing),
-    row(Global::PinDown, "pin-down", lone(0x28), Editing),
-    row(Global::PinFar, "pin-far", lone(0x21), Editing),
-    row(Global::PinNear, "pin-near", lone(0x22), Editing),
-    row(Global::PinFast, "pin-fast", lone(0xA0), Editing),
-    row(Global::PinSave, "pin-save", lone(0x0D), Editing),
-    row(Global::PinCancel, "pin-cancel", lone(0x1B), Editing).required(),
-    row(Global::PinDelete, "pin-delete", lone(0x2E), Editing),
+    row(Global::PinLeft, "pin-left", lone(LEFT), Editing),
+    row(Global::PinRight, "pin-right", lone(RIGHT), Editing),
+    row(Global::PinUp, "pin-up", lone(UP), Editing),
+    row(Global::PinDown, "pin-down", lone(DOWN), Editing),
+    row(Global::PinFar, "pin-far", lone(PAGE_UP), Editing),
+    row(Global::PinNear, "pin-near", lone(PAGE_DOWN), Editing),
+    row(Global::PinFast, "pin-fast", lone(LEFT_SHIFT), Editing),
+    row(Global::PinSave, "pin-save", lone(ENTER), Editing),
+    row(Global::PinCancel, "pin-cancel", lone(ESCAPE), Editing).required(),
+    row(Global::PinDelete, "pin-delete", lone(DELETE), Editing),
 ];
 
 /// The actions of `group`; one more or fewer than `N` does not compile.
