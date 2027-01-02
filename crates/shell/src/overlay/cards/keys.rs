@@ -49,8 +49,11 @@ impl KeysBar {
     fn words(hints: &Hints, cx: &Context<Self>) -> (SharedString, SharedString) {
         let Some([along, up]) = hints.moved else {
             let far = tf(cx, key::OVERLAY_NEARBY_METRES, &[("n", Arg::Num(hints.distance.into()))]);
-            let under = hints.group.iter().map(|group| group.to_string()).chain([far.to_string()]).collect::<Vec<_>>().join(" · ");
-            return (hints.name.clone(), under.into());
+            let under = match &hints.group {
+                Some(group) => format!("{group} · {far}").into(),
+                None => far,
+            };
+            return (hints.name.clone(), under);
         };
         let number = |n: f64, signed: bool| digits(cx, &if signed { format!("{n:+.1}") } else { format!("{n:.1}") });
         let (along, up) = (number(along, false), number(up, true));

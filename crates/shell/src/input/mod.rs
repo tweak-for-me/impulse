@@ -32,14 +32,15 @@ pub enum Scope {
     Hud,
 }
 
-/// The overlay as the keys see it.
+/// The overlay as the keys see it; the hook thread reads it from an atomic, by its discriminant.
 #[derive(Clone, Copy, PartialEq, Default)]
+#[repr(u8)]
 pub enum Hud {
     #[default]
-    Off,
-    Over,
+    Off = 0,
+    Over = 1,
     /// Inside the game's frame and ready: the game keeps the focus, so the HUD's keys come from here.
-    Inside,
+    Inside = 2,
 }
 
 /// What a binding does; it runs on the hook thread, so it only forwards to a channel.
@@ -102,8 +103,8 @@ struct Shared {
 impl Shared {
     fn hud(&self) -> Hud {
         match self.hud.load(Relaxed) {
-            1 => Hud::Over,
-            2 => Hud::Inside,
+            hud if hud == Hud::Over as u8 => Hud::Over,
+            hud if hud == Hud::Inside as u8 => Hud::Inside,
             _ => Hud::Off,
         }
     }
