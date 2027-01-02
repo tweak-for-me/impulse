@@ -12,7 +12,7 @@ use model::{Map, Region};
 use rustc_hash::FxHashSet;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Check, Press, badge, checkbox, clipped, control, eyebrow, icon, list_row, rows as list_rows, text},
+    widgets::{Check, Press, Shade, badge, checkbox, clipped, control, eyebrow, icon, list_row, rows as list_rows, text},
 };
 
 use super::{
@@ -206,7 +206,7 @@ fn region_row(index: usize, region: &Region, parts: Vec<String>, hidden: &FxHash
         .gap(tk.u(2.5))
         .text_color(if shown { tk.color.text_2 } else { tk.color.text_4 })
         .child(checkbox(("map-region-box", index), region.name.clone(), shown, cx))
-        .child(div().size(px(8.)).flex_none().bg(rgb(region.color)))
+        .child(Shade::Solid(rgb(region.color).into()).square(8.))
         .child(clipped(("map-region-name", index), Text::Name, region.name.clone()).flex_1().min_w_0());
     let toggle = cx.listener(move |sidebar, _, _, cx| flip(&sidebar.board, |view| &mut view.filters.hidden_regions, &parts, shown, cx));
     control(row, Aria::CheckBox, region.name.clone(), cx).aria_toggled(shown.into()).on_press(toggle).into_any_element()

@@ -4,11 +4,11 @@ use std::cell::RefCell;
 
 use gpui_kit::{
     App, Background, Bounds, Div, Entity, Hsla, IntoElement, Path, PathBuilder, Pixels, Point, SharedString, Stateful, Window,
-    WindowControlArea, canvas, component::h_flex, div, fill, linear_color_stop, linear_gradient, point, prelude::*, px, size,
+    WindowControlArea, canvas, component::h_flex, fill, linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, capped, icon, icon_button, pressable, text, tip},
+    widgets::{Edge, Press, Shade, Size, Variant, WithTip, anchor, bar, capped, icon, icon_button, pressable, text, tip},
 };
 
 use super::{Page, decor};
@@ -187,7 +187,7 @@ fn remote_button(remote: &Entity<RemoteView>, cx: &App) -> impl IntoElement {
     let remote = remote.clone();
     header_control("remote", t(cx, key::REMOTE_OPEN), Icon::Phone, cx)
         .gap(tk.u(1.75))
-        .when(remote.read(cx).serving(cx), |button| button.child(div().size(px(6.)).flex_none().bg(tk.color.accent.base)))
+        .when(remote.read(cx).serving(cx), |button| button.child(Shade::Solid(tk.color.accent.base).square(6.)))
         .on_press(move |_, window, cx| remote.update(cx, |view, cx| view.open(window, cx)))
         .tipped()
 }

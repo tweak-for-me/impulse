@@ -1,12 +1,11 @@
 //! Where hotkeys fire, as the session panel shows it; a click switches it.
 
-use gpui_kit::{AnyElement, App, Entity, IntoElement, component::h_flex, div, prelude::*, px};
+use client::library::GameId;
+use gpui_kit::{AnyElement, App, Entity, IntoElement, component::h_flex, prelude::*};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, pressable, text},
+    widgets::{Press, Shade, Size, Variant, pressable, text},
 };
-
-use client::library::GameId;
 
 use super::Hotkeys;
 use crate::ui::{key, text::t};
@@ -21,7 +20,7 @@ pub fn hotkeys_scope(hotkeys: &Entity<Hotkeys>, game: &GameId, cx: &App) -> AnyE
         (true, false) => t(cx, key::HOTKEYS_GLOBAL),
     };
     let hotkeys = hotkeys.clone();
-    let dot = div().size(px(7.)).flex_none().bg(if enabled { tk.color.accent.base } else { tk.color.text_4 });
+    let dot = Shade::Solid(if enabled { tk.color.accent.base } else { tk.color.text_4 }).square(7.);
     match enabled {
         true => pressable("hotkeys-scope", scope.clone(), Variant::Ghost, Role::Neutral, Size::Sm, cx)
             .px(tk.u(2.))

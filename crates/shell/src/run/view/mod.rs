@@ -20,7 +20,9 @@ use i18n::{Arg, Key};
 use model::FailureKind;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Callout, Press, Size, Variant, callout, capped, icon, markdown_as, panel, pressable, pressable_on_media, styled, text},
+    widgets::{
+        Callout, Press, Shade, Size, Variant, callout, capped, icon, markdown_as, panel, pressable, pressable_on_media, styled, text,
+    },
 };
 
 use super::{
@@ -147,7 +149,7 @@ fn leave_button(runs: &Entity<Runs>, game: &GameId, solo: Solo, covered: bool, c
 
 fn stop_face(id: &'static str, caption: SharedString, covered: bool, cx: &App) -> Stateful<Div> {
     pressable_on_media(covered, id, caption.clone(), Variant::Outline, Role::Accent, Size::Lg, cx)
-        .child(div().size(px(9.)).flex_none().bg(tokens(cx).color.accent.base))
+        .child(Shade::Solid(tokens(cx).color.accent.base).square(9.))
         .child(caption)
 }
 
@@ -239,8 +241,7 @@ pub fn session_panel(runs: &Runs, trainers: &Trainers, game: &Game, scope: AnyEl
 pub fn run_note(runs: &Runs, game: &GameId, cx: &App) -> Option<Div> {
     let tk = tokens(cx);
     let line = |words: SharedString, color| text(Text::Meta, words, cx).text_color(color);
-    let dotted =
-        |words, color| h_flex().items_center().gap(tk.u(2.)).child(div().size(px(7.)).flex_none().bg(color)).child(line(words, color));
+    let dotted = |words, color| h_flex().items_center().gap(tk.u(2.)).child(Shade::Solid(color).square(7.)).child(line(words, color));
     if let Some(listed) = runs.library.read(cx).game(game)
         && let Some(reason @ (Blocked::Incompatible | Blocked::MustStartFirst | Blocked::NoLauncher)) = runs.blocked(listed, cx)
     {

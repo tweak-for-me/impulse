@@ -25,7 +25,8 @@ use journal::{Level, Record};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        Edge, Press, Size, Variant, WithTip, bar, button, chrome, icon, icon_button, list_row, pressable, styled, text, text_field, toggle,
+        Edge, Press, Shade, Size, Variant, WithTip, bar, button, chrome, icon, icon_button, list_row, pressable, styled, text, text_field,
+        toggle,
     },
 };
 
@@ -288,7 +289,7 @@ impl LogView {
                 view.picked[slot] = !on;
                 view.refilter(cx);
             }))
-            .child(div().size(px(7.)).flex_none().bg(mark))
+            .child(Shade::Solid(mark).square(7.))
             .child(text(Text::Tag, label, cx))
             .child(text(Text::Tag, self.counts[slot].to_string(), cx).text_color(tk.color.text_4))
     }
@@ -366,7 +367,7 @@ impl LogView {
                     .w(px(58.))
                     .flex_none()
                     .gap(tk.u(1.5))
-                    .child(div().size(px(7.)).flex_none().bg(mark))
+                    .child(Shade::Solid(mark).square(7.))
                     .child(text(Text::Tag, label, cx).text_color(ink)),
             )
             .child(text(Text::Code, record.source.clone(), cx).w(px(150.)).flex_none().truncate().text_color(tk.color.text_3))

@@ -14,7 +14,8 @@ use model::Image;
 use tweak_ui::{
     Radius, Role, Text, tokens,
     widgets::{
-        Press, Side, Tip, WithTip, badge, clipped, control, dot, eyebrow, flush_row, icon, icon_button, list_row, ring, text, tip, tipped,
+        Press, Shade, Side, Tip, WithTip, badge, clipped, control, dot, eyebrow, flush_row, icon, icon_button, list_row, ring, text, tip,
+        tipped,
     },
 };
 
@@ -186,8 +187,7 @@ impl Sidebar {
                 }),
                 Lead::Thumbnail => thumb(face.thumbnail, face.faint, LEAD, cx),
             };
-            let mark =
-                div().w(px(MARK)).flex_none().when(current, |cell| cell.child(div().size(px(6.)).flex_none().bg(tk.color.accent.base)));
+            let mark = div().w(px(MARK)).flex_none().when(current, |cell| cell.child(Shade::Solid(tk.color.accent.base).square(6.)));
             let line = h_flex().gap(tk.u(2.5)).min_w_0().child(mark).child(with_label(lead, face)).child(name);
             v_flex().gap(px(3.)).child(line).children(words.map(|words| words.pl(px(MARK + LEAD) + tk.u(5.))))
         };

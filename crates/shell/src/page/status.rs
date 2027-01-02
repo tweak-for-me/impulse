@@ -4,7 +4,7 @@ use gpui_kit::{App, Div, Entity, Hsla, IntoElement, SharedString, component::h_f
 use i18n::{Arg, Key};
 use tweak_ui::{
     Text, tokens,
-    widgets::{Edge, Press, WithTip, anchor, bar, icon, icon_button, separator, text},
+    widgets::{Edge, Press, Shade, WithTip, anchor, bar, icon, icon_button, separator, text},
 };
 
 use super::{Page, owners::Owners};
@@ -55,7 +55,7 @@ fn run_status(library: &Library, runs: &Runs, cx: &App) -> Vec<Div> {
     };
     let live = h_flex()
         .gap(tk.u(2.))
-        .child(div().size(px(7.)).flex_none().bg(tk.color.accent.base))
+        .child(Shade::Solid(tk.color.accent.base).square(7.))
         .child(text(Text::Meta, t(cx, key::PAGE_LIVE), cx).text_color(tk.color.accent.ink));
     let name = text(Text::Meta, game.name.clone(), cx);
     if runs.solo(&game.id).is_some() {
@@ -73,10 +73,7 @@ fn log_button(log: &Entity<LogView>, cx: &App) -> impl IntoElement {
     let (label, open) = (t(cx, key::PAGE_LOG), log.read(cx).is_open());
     let (errors, warnings) = log.read(cx).problems();
     let problem = |count: usize, mark: Hsla, ink: Hsla| {
-        h_flex()
-            .gap(tk.u(1.5))
-            .child(div().size(px(7.)).flex_none().bg(mark))
-            .child(text(Text::Meta, count.to_string(), cx).text_color(ink))
+        h_flex().gap(tk.u(1.5)).child(Shade::Solid(mark).square(7.)).child(text(Text::Meta, count.to_string(), cx).text_color(ink))
     };
     let log = log.clone();
     status_button("log", label.clone(), cx)

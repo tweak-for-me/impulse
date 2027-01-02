@@ -1,10 +1,10 @@
 //! The status bar's mark that an update waits for a restart, and the question a click asks.
 
-use gpui_kit::{App, Entity, IntoElement, Window, div, prelude::*, px};
+use gpui_kit::{App, Entity, IntoElement, Window, prelude::*};
 use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, button, dialog, text},
+    widgets::{Press, Shade, Size, Variant, button, dialog, text},
 };
 
 use super::{Mode, Status, Updates};
@@ -32,7 +32,7 @@ pub fn chip(updates: &Entity<Updates>, cx: &App) -> Option<impl IntoElement> {
                 true => ask(updates.clone(), &version, window, cx),
                 false => updates.update(cx, |updates, cx| updates.present(Mode::Available, cx)),
             })
-            .child(div().size(px(7.)).flex_none().bg(tk.color.accent.base))
+            .child(Shade::Solid(tk.color.accent.base).square(7.))
             .child(text(Text::Meta, label, cx).text_color(tk.color.accent.ink)),
     )
 }

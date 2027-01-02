@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Radius, Text, tokens,
-    widgets::{Press, WithTip, control, genie, icon, icon_button, text},
+    widgets::{Press, Shade, WithTip, control, genie, icon, icon_button, text},
 };
 
 use super::{
@@ -98,7 +98,7 @@ fn header(docks: &Entity<Docks>, spec: &'static Spec, full: bool, tweaks: Option
         .border_b_1()
         .border_color(tk.color.stroke_1)
         .on_mouse_down(MouseButton::Left, grab(docks, spec, false))
-        .child(div().size(px(7.)).flex_none().bg(tk.color.accent.base))
+        .child(Shade::Solid(tk.color.accent.base).square(7.))
         .child(text(Text::Label, t(cx, spec.title), cx).text_color(tk.color.text_1))
         .child(div().flex_1())
         .children(tweaks.map(|tweaks| cog(docks, spec, tweaks, cx)))

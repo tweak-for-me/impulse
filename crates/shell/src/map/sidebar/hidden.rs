@@ -3,11 +3,11 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{AnyElement, Context, Div, IntoElement, MouseButton, Stateful, component::v_flex, div, prelude::*, px, rgb};
+use gpui_kit::{AnyElement, Context, Div, IntoElement, MouseButton, Stateful, component::v_flex, prelude::*, px, rgb};
 use model::Map;
 use tweak_ui::{
     Text, tokens,
-    widgets::{ListBox, Press, clipped, list_option, text},
+    widgets::{ListBox, Press, Shade, clipped, list_option, text},
 };
 
 use super::{
@@ -66,7 +66,7 @@ impl Sidebar {
             .pl(tk.u(8.))
             .pr(tk.u(3.5))
             .gap(tk.u(2.5))
-            .child(div().size(px(10.)).flex_none().bg(rgb(map.categories[pin.group.0].color)))
+            .child(Shade::Solid(rgb(map.categories[pin.group.0].color).into()).square(10.))
             .child(clipped("map-hidden-name", Text::Name, pin.name.clone()).flex_1().min_w_0().text_color(tk.color.text_4))
             .child(text(Text::Tag, group(map, pin).name.clone(), cx).text_color(tk.color.text_4))
             .children(hiding_pack(board, map, index).map(pack_badge))
